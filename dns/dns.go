@@ -14,7 +14,7 @@ import (
 // DNSEntry 表示 DNS 缓存条目。
 type DNSEntry struct {
 	Name string
-	Data string
+	Data net.IP
 	Type uint16
 	TTL  uint32
 }
@@ -39,16 +39,16 @@ func Cache() ([]DNSEntry, error) {
 
 		rec := entry.Entries
 		for rec != nil {
-			data := ""
+			data := net.IP(nil)
 			dataPtr := unsafe.Pointer(uintptr(unsafe.Pointer(rec)) + unsafe.Sizeof(dnsRecord{}))
 
 			switch {
 			case rec.DataType == 1 && rec.DataLength >= 4:
 				ipData := (*[4]byte)(dataPtr)
-				data = fmt.Sprintf("%d.%d.%d.%d", ipData[0], ipData[1], ipData[2], ipData[3])
+				data = net.IP(ipData[:])
 			case rec.DataType == 28 && rec.DataLength >= 16:
 				ipData := (*[16]byte)(dataPtr)
-				data = net.IP(ipData[:]).String()
+				data = net.IP(ipData[:])
 			}
 
 			entries = append(entries, DNSEntry{

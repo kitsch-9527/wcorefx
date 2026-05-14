@@ -5,6 +5,7 @@ package evtx
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"time"
@@ -277,6 +278,8 @@ type Bookmark EvtHandle
 func (b Bookmark) Close() error {
 	return evtClose(EvtHandle(b))
 }
+
+var _ io.Closer = Bookmark(0)
 
 // NewBookmarkFromXML 从XML创建书签。
 //   xml - 书签的XML字符串

@@ -399,9 +399,7 @@ func driveTypeString(dt uint32) string {
 }
 
 func rtlGetNtVersionNumbers() (major, minor, build uint32) {
-	mod := windows.NewLazySystemDLL("ntdll.dll")
-	proc := mod.NewProc("RtlGetNtVersionNumbers")
-	proc.Call(
+	procRtlGetNtVersionNumbers.Call(
 		uintptr(unsafe.Pointer(&major)),
 		uintptr(unsafe.Pointer(&minor)),
 		uintptr(unsafe.Pointer(&build)),

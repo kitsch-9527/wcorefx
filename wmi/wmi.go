@@ -5,6 +5,7 @@ package wmi
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"reflect"
 	"strings"
@@ -26,7 +27,7 @@ type Session struct {
 //   namespace - 可选参数，WMI 命名空间（默认 root\cimv2）
 //   返回 - WMI 会话对象
 //   返回 - 错误信息
-func Connect(namespace ...string) (*Session, error) {
+func Connect(namespace ...string) (s *Session, err error) {
 	ns := `root\cimv2`
 	if len(namespace) > 0 && namespace[0] != "" {
 		ns = namespace[0]
@@ -35,24 +36,26 @@ func Connect(namespace ...string) (*Session, error) {
 	if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err != nil {
 		return nil, fmt.Errorf("CoInitializeEx 失败: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			ole.CoUninitialize()
+		}
+	}()
 
 	unknown, err := oleutil.CreateObject("WbemScripting.SWbemLocator")
 	if err != nil {
-		ole.CoUninitialize()
 		return nil, fmt.Errorf("创建 SWbemLocator 失败: %w", err)
 	}
 	defer unknown.Release()
 
 	locator, err := unknown.QueryInterface(ole.IID_IDispatch)
 	if err != nil {
-		ole.CoUninitialize()
 		return nil, fmt.Errorf("QueryInterface SWbemLocator 失败: %w", err)
 	}
 	defer locator.Release()
 
 	serviceVar, err := oleutil.CallMethod(locator, "ConnectServer", ns)
 	if err != nil {
-		ole.CoUninitialize()
 		return nil, fmt.Errorf("ConnectServer 失败: %w", err)
 	}
 
@@ -60,7 +63,6 @@ func Connect(namespace ...string) (*Session, error) {
 	serviceVar.Clear()
 
 	if service == nil {
-		ole.CoUninitialize()
 		return nil, fmt.Errorf("ConnectServer 返回空的 service 对象")
 	}
 
@@ -68,18 +70,21 @@ func Connect(namespace ...string) (*Session, error) {
 }
 
 // Close 关闭 WMI 连接并释放 COM 资源
-func (s *Session) Close() {
+func (s *Session) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return
+		return nil
 	}
 	s.closed = true
 	if s.service != nil {
 		s.service.Release()
 	}
 	ole.CoUninitialize()
+	return nil
 }
+
+var _ io.Closer = (*Session)(nil)
 
 // QueryResult 存储 WMI 查询结果
 type QueryResult struct {

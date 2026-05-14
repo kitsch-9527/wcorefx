@@ -69,8 +69,8 @@ type ARPEntry struct {
 
 // RouteEntry 表示路由表条目。
 type RouteEntry struct {
-	Destination string
-	NextHop     string
+	Destination net.IPNet
+	NextHop     net.IP
 	IfIndex     uint32
 	Metric      uint32
 }
@@ -461,30 +461,26 @@ func Route() ([]RouteEntry, error) {
 		r := *(*mibIpForwardRow2)(unsafe.Pointer(uintptr(firstRow) + rowSize*uintptr(i)))
 
 		destFamily := *(*uint16)(unsafe.Pointer(&r.DestinationPrefix[0]))
-		var destIP string
+		var dest net.IPNet
 		if destFamily == windows.AF_INET {
-			destIP = net.IP(r.DestinationPrefix[4:8]).String()
+			dest.IP = net.IP(r.DestinationPrefix[4:8])
+			dest.Mask = net.CIDRMask(int(r.DestinationPrefix[28]), 32)
 		} else if destFamily == windows.AF_INET6 {
-			destIP = net.IP(r.DestinationPrefix[8:24]).String()
+			dest.IP = net.IP(r.DestinationPrefix[8:24])
+			dest.Mask = net.CIDRMask(int(r.DestinationPrefix[28]), 128)
 		}
-		prefixLen := r.DestinationPrefix[28]
 
 		nextHopFamily := *(*uint16)(unsafe.Pointer(&r.NextHop[0]))
-		var nextHopIP string
+		var nextHop net.IP
 		if nextHopFamily == windows.AF_INET {
-			nextHopIP = net.IP(r.NextHop[4:8]).String()
+			nextHop = net.IP(r.NextHop[4:8])
 		} else if nextHopFamily == windows.AF_INET6 {
-			nextHopIP = net.IP(r.NextHop[8:24]).String()
-		}
-
-		dest := destIP
-		if prefixLen > 0 {
-			dest = fmt.Sprintf("%s/%d", destIP, prefixLen)
+			nextHop = net.IP(r.NextHop[8:24])
 		}
 
 		entries = append(entries, RouteEntry{
 			Destination: dest,
-			NextHop:     nextHopIP,
+			NextHop:     nextHop,
 			IfIndex:     r.InterfaceIndex,
 			Metric:      r.Metric,
 		})

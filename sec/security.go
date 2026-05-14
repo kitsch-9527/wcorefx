@@ -57,7 +57,7 @@ func VerifyFileSignature(path string) error {
 	}
 	err := windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
 	if err != nil {
-		return fmt.Errorf("WinVerifyTrustEx failed: %v", err)
+		return fmt.Errorf("WinVerifyTrustEx failed: %w", err)
 	}
 	return nil
 }
@@ -127,14 +127,14 @@ func adjustPrivilegeByAPI(privName string, op privilegeOperate) error {
 	hProcess := windows.CurrentProcess()
 	err := windows.OpenProcessToken(hProcess, windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token)
 	if err != nil {
-		return fmt.Errorf("OpenProcessToken failed: %v", err)
+		return fmt.Errorf("OpenProcessToken failed: %w", err)
 	}
 	defer token.Close()
 
 	var luid windows.LUID
 	err = windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(privName), &luid)
 	if err != nil {
-		return fmt.Errorf("LookupPrivilegeValue failed: %v", err)
+		return fmt.Errorf("LookupPrivilegeValue failed: %w", err)
 	}
 
 	attr := uint32(0)
@@ -156,7 +156,7 @@ func adjustPrivilegeByAPI(privName string, op privilegeOperate) error {
 
 	err = windows.AdjustTokenPrivileges(token, false, &tp, 0, nil, nil)
 	if err != nil {
-		return fmt.Errorf("AdjustTokenPrivileges failed: %v", err)
+		return fmt.Errorf("AdjustTokenPrivileges failed: %w", err)
 	}
 	return nil
 }
@@ -168,7 +168,7 @@ func adjustPrivilegeByNative(privNumber uint32, op privilegeOperate) error {
 	var wasEnabled bool
 	err := RtlAdjustPrivilege(privNumber, enable, false, &wasEnabled)
 	if err != nil {
-		return fmt.Errorf("RtlAdjustPrivilege failed: %v", err)
+		return fmt.Errorf("RtlAdjustPrivilege failed: %w", err)
 	}
 	return nil
 }
@@ -184,13 +184,13 @@ func IsAdmin() (bool, error) {
 		windows.DOMAIN_ALIAS_RID_ADMINS,
 		0, 0, 0, 0, 0, 0, &adminGroup)
 	if err != nil {
-		return false, fmt.Errorf("AllocateAndInitializeSid failed: %v", err)
+		return false, fmt.Errorf("AllocateAndInitializeSid failed: %w", err)
 	}
 	defer windows.FreeSid(adminGroup)
 
 	isElevated, err := CheckTokenMembership(0, adminGroup)
 	if err != nil {
-		return false, fmt.Errorf("CheckTokenMembership failed: %v", err)
+		return false, fmt.Errorf("CheckTokenMembership failed: %w", err)
 	}
 	return isElevated, nil
 }
@@ -371,7 +371,7 @@ func GetDomainJoinInfo() (Domain, error) {
 
 	err := windows.NetGetJoinInformation(&server, &name, &bufferByte)
 	if err != nil {
-		return Domain{}, fmt.Errorf("NetGetJoinInformation failed: %v", err)
+		return Domain{}, fmt.Errorf("NetGetJoinInformation failed: %w", err)
 	}
 
 	status = NETSETUP_JOIN_STATUS(bufferByte)

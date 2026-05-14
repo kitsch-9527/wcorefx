@@ -4,6 +4,7 @@ package evtx
 
 import (
 	"fmt"
+	"io"
 	"syscall"
 	"time"
 	"unsafe"
@@ -23,6 +24,8 @@ const NilHandle EvtHandle = 0
 func (h EvtHandle) Close() error {
 	return evtClose(h)
 }
+
+var _ io.Closer = EvtHandle(0)
 
 // Error codes.
 const (
@@ -238,6 +241,8 @@ type EvtObjectArrayPropertyHandle uint32
 func (h EvtObjectArrayPropertyHandle) Close() error {
 	return evtClose(EvtHandle(h))
 }
+
+var _ io.Closer = EvtObjectArrayPropertyHandle(0)
 
 // EventLevel 标识事件的六个级别。
 type EventLevel uint16

@@ -4,6 +4,7 @@ package netapi
 
 import (
 	"fmt"
+	"io"
 	"reflect"
 	"unsafe"
 
@@ -39,6 +40,8 @@ func (s *WfpSession) Close() error {
 	return FwpmEngineClose(s.engine)
 }
 
+var _ io.Closer = (*WfpSession)(nil)
+
 // Callouts 枚举所有 WFP 标注。
 func (s *WfpSession) Callouts() ([]FwpmCallout, error) {
 	enumH, err := FwpmCalloutCreateEnumHandle(s.engine, nil)
@@ -62,16 +65,7 @@ func (s *WfpSession) Callouts() ([]FwpmCallout, error) {
 
 	result := make([]FwpmCallout, 0, numEntries)
 	for _, c := range entries {
-		result = append(result, FwpmCallout{
-			CalloutKey:   c.CalloutKey,
-			CalloutId:    c.CalloutId,
-			Name:         windows.UTF16PtrToString(c.DisplayData.Name),
-			Description:  windows.UTF16PtrToString(c.DisplayData.Description),
-			Flags:        c.Flags,
-			ProviderKey:  c.ProviderKey,
-			ProviderData: c.ProviderData,
-			LayerKey:     c.LayerKey,
-		})
+		result = append(result, c.ToGo())
 	}
 	return result, nil
 }
@@ -99,25 +93,7 @@ func (s *WfpSession) Filters() ([]FwpmFilter, error) {
 
 	result := make([]FwpmFilter, 0, numEntries)
 	for _, f := range entries {
-		result = append(result, FwpmFilter{
-			FilterKey:           f.FilterKey,
-			Name:                windows.UTF16PtrToString(f.DisplayData.Name),
-			Description:         windows.UTF16PtrToString(f.DisplayData.Description),
-			Flags:               f.Flags,
-			ProviderKey:         f.ProviderKey,
-			ProviderData:        f.ProviderData,
-			LayerKey:            f.LayerKey,
-			SublayerKey:         f.SublayerKey,
-			Weight:              f.Weight,
-			NumFilterConditions: f.NumFilterConditions,
-			FilterConditions:    f.FilterConditions,
-			Action:              f.Action,
-			RawContext:          f.RawContext,
-			ProviderContextKey:  f.ProviderContextKey,
-			Reserved:            f.Reserved,
-			FilterID:            f.FilterID,
-			EffectiveWeight:     f.EffectiveWeight,
-		})
+		result = append(result, f.ToGo())
 	}
 	return result, nil
 }

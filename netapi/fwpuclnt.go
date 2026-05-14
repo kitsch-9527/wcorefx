@@ -226,6 +226,43 @@ type FwpmFilter0 struct {
 	EffectiveWeight     FwpValue0
 }
 
+// ToGo 将 C 结构体转换为 Go 友好的 FwpmCallout。
+func (c *FwpmCallout0) ToGo() FwpmCallout {
+	return FwpmCallout{
+		CalloutKey:   c.CalloutKey,
+		CalloutId:    c.CalloutId,
+		Name:         windows.UTF16PtrToString(c.DisplayData.Name),
+		Description:  windows.UTF16PtrToString(c.DisplayData.Description),
+		Flags:        c.Flags,
+		ProviderKey:  c.ProviderKey,
+		ProviderData: c.ProviderData,
+		LayerKey:     c.LayerKey,
+	}
+}
+
+// ToGo 将 C 结构体转换为 Go 友好的 FwpmFilter。
+func (f *FwpmFilter0) ToGo() FwpmFilter {
+	return FwpmFilter{
+		FilterKey:           f.FilterKey,
+		Name:                windows.UTF16PtrToString(f.DisplayData.Name),
+		Description:         windows.UTF16PtrToString(f.DisplayData.Description),
+		Flags:               f.Flags,
+		ProviderKey:         f.ProviderKey,
+		ProviderData:        f.ProviderData,
+		LayerKey:            f.LayerKey,
+		SublayerKey:         f.SublayerKey,
+		Weight:              f.Weight,
+		NumFilterConditions: f.NumFilterConditions,
+		FilterConditions:    f.FilterConditions,
+		Action:              f.Action,
+		RawContext:          f.RawContext,
+		ProviderContextKey:  f.ProviderContextKey,
+		Reserved:            f.Reserved,
+		FilterID:            f.FilterID,
+		EffectiveWeight:     f.EffectiveWeight,
+	}
+}
+
 // FwpmEngineOpen 打开与 WFP 引擎的连接。
 func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte, session *FwpmSession0) (windows.Handle, error) {
 	var engineHandle windows.Handle

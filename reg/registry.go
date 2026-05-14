@@ -13,7 +13,7 @@ import (
 type ValueInfo struct {
 	Name  string // 值名称
 	Type  string // 值类型（如 REG_SZ, REG_DWORD, REG_EXPAND_SZ 等）
-	Value string // 值的字符串表示
+	Value any    // 值的原始数据（string, uint64, []byte, []string）
 }
 
 var rootKeyMap = map[string]registry.Key{

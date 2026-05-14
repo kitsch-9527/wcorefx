@@ -70,12 +70,12 @@ func TestVersionInfo(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			version, err := VersionInfo(tt.path)
+			ver, err := VersionInfo(tt.path)
 			if err != nil {
 				t.Fatalf("VersionInfo(%q) failed: %v", tt.path, err)
 			}
-			if version == "" {
-				t.Errorf("VersionInfo(%q) = empty string, want non-empty", tt.path)
+			if ver.Major == 0 && ver.Minor == 0 && ver.Build == 0 && ver.Revision == 0 {
+				t.Errorf("VersionInfo(%q) = zero value, want non-zero", tt.path)
 			}
 		})
 	}

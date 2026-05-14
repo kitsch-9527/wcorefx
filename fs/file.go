@@ -289,13 +289,26 @@ func queryVolume(root string) (VolumeInfo, error) {
 	}, nil
 }
 
-// VersionInfo 返回文件的版本字符串（主版本.次版本.构建号.修订号）。
+// FileVersion 表示文件的四段式版本号。
+type FileVersion struct {
+	Major    uint32
+	Minor    uint32
+	Build    uint32
+	Revision uint32
+}
+
+// String 返回 "major.minor.build.revision" 格式的版本字符串。
+func (v FileVersion) String() string {
+	return fmt.Sprintf("%d.%d.%d.%d", v.Major, v.Minor, v.Build, v.Revision)
+}
+
+// VersionInfo 返回文件的四段式版本号。
 //   path - 目标文件路径。
-//   返回 - 格式为 "major.minor.build.revision" 的版本字符串，失败时返回错误。
-func VersionInfo(path string) (string, error) {
+//   返回 - 版本号结构体，失败时返回错误。
+func VersionInfo(path string) (FileVersion, error) {
 	versionInfo, err := getResourceVersionInfo(path)
 	if err != nil {
-		return "", fmt.Errorf("getResourceVersionInfo failed: %w", err)
+		return FileVersion{}, fmt.Errorf("getResourceVersionInfo failed: %w", err)
 	}
 
 	var fixedInfo *windows.VS_FIXEDFILEINFO
@@ -307,15 +320,15 @@ func VersionInfo(path string) (string, error) {
 		&bufferSize,
 	)
 	if err != nil || fixedInfo == nil {
-		return "", fmt.Errorf("VerQueryValue failed: %w", err)
+		return FileVersion{}, fmt.Errorf("VerQueryValue failed: %w", err)
 	}
 
-	major := fixedInfo.FileVersionMS >> 16
-	minor := fixedInfo.FileVersionMS & 0xFFFF
-	build := fixedInfo.FileVersionLS >> 16
-	revision := fixedInfo.FileVersionLS & 0xFFFF
-
-	return fmt.Sprintf("%d.%d.%d.%d", major, minor, build, revision), nil
+	return FileVersion{
+		Major:    fixedInfo.FileVersionMS >> 16,
+		Minor:    fixedInfo.FileVersionMS & 0xFFFF,
+		Build:    fixedInfo.FileVersionLS >> 16,
+		Revision: fixedInfo.FileVersionLS & 0xFFFF,
+	}, nil
 }
 
 // Sha1 返回指定文件的 SHA1 哈希值（十六进制小写字符串）。
