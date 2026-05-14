@@ -21,12 +21,63 @@ const (
 	privilegeDisable
 )
 
-// PrivilegeDetail 表示权限名称及其格式化状态的结构体。
+// PrivilegeAttributes 表示权限属性标志位，与 Windows TOKEN_PRIVILEGES Attributes 一致。
+type PrivilegeAttributes uint32
+
+const (
+	AttribEnabledByDefault PrivilegeAttributes = 0x01
+	AttribEnabled          PrivilegeAttributes = 0x02
+	AttribRemoved          PrivilegeAttributes = 0x04
+	AttribUsedForAccess    PrivilegeAttributes = 0x80000000
+)
+
+// ToPrivilegeAttributes 将原始 uint32 属性值转换为 PrivilegeAttributes。
+func ToPrivilegeAttributes(raw uint32) PrivilegeAttributes {
+	return PrivilegeAttributes(raw)
+}
+
+func (a PrivilegeAttributes) IsEnabledByDefault() bool { return a&AttribEnabledByDefault != 0 }
+func (a PrivilegeAttributes) IsEnabled() bool          { return a&AttribEnabled != 0 }
+func (a PrivilegeAttributes) IsRemoved() bool          { return a&AttribRemoved != 0 }
+func (a PrivilegeAttributes) IsUsedForAccess() bool    { return a&AttribUsedForAccess != 0 }
+
+func (a PrivilegeAttributes) String() string {
+	c1 := charOrSpace(a&AttribEnabledByDefault != 0, 'D')
+	c2 := charOrSpace(a&AttribEnabled != 0, 'E')
+	c3 := charOrSpace(a&AttribRemoved != 0, 'R')
+	c4 := charOrSpace(a&AttribUsedForAccess != 0, 'A')
+	return fmt.Sprintf("P:[%c%c%c%c]", c1, c2, c3, c4)
+}
+
+func charOrSpace(ok bool, c byte) byte {
+	if ok {
+		return c
+	}
+	return ' '
+}
+
+// SIDAccount 表示 SID 对应的账户信息。
+type SIDAccount struct {
+	// Attributes SID 属性标志位，格式如 "g:[M DE   ]"。
+	Attributes string
+	// Name 账户名，格式 "DOMAIN\username"。
+	Name       string
+}
+
+// PrivilegeDetail 表示权限名称及其属性标志。
 type PrivilegeDetail struct {
-	// Status 权限状态（如启用/禁用等）。
-	Status string
-	// Name 权限名称。
-	Name   string
+	// Attributes 权限属性标志位。
+	Attributes PrivilegeAttributes
+	// Name 权限名称，如 "SeDebugPrivilege"。
+	Name string
+}
+
+// PrivilegeList 包含令牌中所有权限的解析结果。
+type PrivilegeList struct {
+	// Count 权限数量。
+	Count uint32
+	// Privileges 权限详情列表。
+	Privileges []PrivilegeDetail
 }
 
 // Domain 表示域加入信息的结构体。
@@ -229,18 +280,18 @@ func TokenElevation(procH windows.Handle) (ElevationInfo, error) {
 //   userType - SID 类型标签，用于格式化 SID 属性。
 //   count    - SID 结构的数量。
 //   sids     - SID 属性数组的指针。
-//   返回 - 解析后的 PrivilegeDetail 切片，失败时返回错误。
-func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttributes) ([]PrivilegeDetail, error) {
-	pList := make([]PrivilegeDetail, count)
+//   返回 - 解析后的 SIDAccount 切片，失败时返回错误。
+func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttributes) ([]SIDAccount, error) {
+	pList := make([]SIDAccount, count)
 	for i := 0; i < int(count); i++ {
 		sid := &unsafe.Slice(sids, count)[i]
 		d, n, err := LookupSIDAccount(sid.Sid)
 		if err != nil {
 			return nil, err
 		}
-		pList[i] = PrivilegeDetail{
-			Status: FormatSIDAttributes(userType, sid.Attributes),
-			Name:   fmt.Sprint(d, "/", n),
+		pList[i] = SIDAccount{
+			Attributes: FormatSIDAttributes(userType, sid.Attributes),
+			Name:       fmt.Sprint(d, "/", n),
 		}
 	}
 	return pList, nil
@@ -284,28 +335,47 @@ func LookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
 	return windows.UTF16ToString(domainName[:domainSize]), windows.UTF16ToString(userName[:userNameSize]), nil
 }
 
-// GetTokenGroupsAndPrivileges 获取指定令牌的 TOKEN_GROUPS_AND_PRIVILEGES 结构体。
-//   token - 目标令牌对象。
-//   返回 - 解析后的 TokenGroupsAndPrivileges 指针，失败时返回错误。
-func GetTokenGroupsAndPrivileges(token windows.Token) (*TokenGroupsAndPrivileges, error) {
-	buffer, err := GetTokenInformation(token, windows.TokenGroupsAndPrivileges)
+// GetProcessPrivileges 获取指定令牌的所有权限。
+func GetProcessPrivileges(token windows.Token) (*PrivilegeList, error) {
+	buffer, err := getTokenInformation(token, windows.TokenGroupsAndPrivileges)
 	if err != nil {
 		return nil, err
 	}
-	return (*TokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0])), nil
+	tg := (*TokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0]))
+
+	count := tg.PrivilegeCount
+	privs := make([]PrivilegeDetail, count)
+	for i := uint32(0); i < count; i++ {
+		luid := &unsafe.Slice(tg.Privileges, count)[i]
+		name, err := LookupPrivilegeNameByLUID(luid.Luid)
+		if err != nil {
+			return nil, err
+		}
+		privs[i] = PrivilegeDetail{
+			Attributes: PrivilegeAttributes(luid.Attributes),
+			Name:       name,
+		}
+	}
+	return &PrivilegeList{Count: count, Privileges: privs}, nil
 }
 
-// GetTokenInformation 以原始字节缓冲区形式检索令牌信息。
-//   token     - 目标令牌对象。
-//   infoClass - 要检索的令牌信息类别（如 TokenGroupsAndPrivileges）。
-//   返回 - 包含令牌信息的字节切片，失败时返回错误。
-func GetTokenInformation(token windows.Token, infoClass uint32) ([]byte, error) {
+// GetProcessPrivilegesByHandle 打开指定进程的令牌并获取其所有权限。
+func GetProcessPrivilegesByHandle(procHandle windows.Handle) (*PrivilegeList, error) {
+	var token windows.Token
+	err := windows.OpenProcessToken(procHandle, windows.TOKEN_QUERY, &token)
+	if err != nil {
+		return nil, fmt.Errorf("OpenProcessToken failed: %w", err)
+	}
+	defer token.Close()
+	return GetProcessPrivileges(token)
+}
+
+// getTokenInformation 以原始字节缓冲区形式检索令牌信息。
+func getTokenInformation(token windows.Token, infoClass uint32) ([]byte, error) {
 	var size uint32
 	err := windows.GetTokenInformation(token, infoClass, nil, 0, &size)
-	if err != nil {
-		if err != windows.ERROR_INSUFFICIENT_BUFFER {
-			return nil, fmt.Errorf("GetTokenInformation failed: %w", err)
-		}
+	if err != windows.ERROR_INSUFFICIENT_BUFFER {
+		return nil, fmt.Errorf("GetTokenInformation failed: %w", err)
 	}
 
 	buffer := make([]byte, size)
@@ -316,47 +386,20 @@ func GetTokenInformation(token windows.Token, infoClass uint32) ([]byte, error) 
 	return buffer, nil
 }
 
-// GetTokenPrivilegeNames 将 TokenGroupsAndPrivileges 中的 LUID 解析为可读的权限名称和状态。
-//   tokenGroups - 包含权限 LUID 和属性的令牌组信息。
-//   返回 - 解析后的 PrivilegeDetail 切片，失败时返回错误。
-func GetTokenPrivilegeNames(tokenGroups TokenGroupsAndPrivileges) ([]PrivilegeDetail, error) {
-	tokenGroupsCount := tokenGroups.PrivilegeCount
-	groups := make([]PrivilegeDetail, tokenGroupsCount)
-	for i := uint32(0); i < tokenGroupsCount; i++ {
-		luid := &unsafe.Slice(tokenGroups.Privileges, tokenGroupsCount)[i]
-		attributes := luid.Attributes
-		name, err := LookupPrivilegeNameByLUID(luid.Luid)
-		if err != nil {
-			return nil, err
-		}
-		groups[i] = PrivilegeDetail{
-			Status: FormatPrivilegeStatus(attributes),
-			Name:   name,
-		}
-	}
-	return groups, nil
-}
-
 // LookupPrivilegeNameByLUID 将 LUID 解析为对应的显示名称。
-//   luid - 要查询的权限 LUID。
-//   返回 - 权限显示名称，失败时返回错误。
 func LookupPrivilegeNameByLUID(luid windows.LUID) (string, error) {
-	var (
-		Name            = make([]uint16, 256)
-		NameSize uint32
-	)
-
-	err := LookupPrivilegeName(nil, &luid, nil, &NameSize)
+	var nameSize uint32
+	err := LookupPrivilegeName(nil, &luid, nil, &nameSize)
 	if err != windows.ERROR_INSUFFICIENT_BUFFER {
 		return "", fmt.Errorf("LookupPrivilegeName size query failed: %w", err)
 	}
 
-	err = LookupPrivilegeName(nil, &luid, &Name[0], &NameSize)
+	name := make([]uint16, nameSize)
+	err = LookupPrivilegeName(nil, &luid, &name[0], &nameSize)
 	if err != nil {
 		return "", fmt.Errorf("LookupPrivilegeName failed: %w", err)
 	}
-
-	return windows.UTF16ToString(Name[:NameSize]), nil
+	return windows.UTF16ToString(name), nil
 }
 
 // GetDomainJoinInfo 检索本地计算机的域加入状态。

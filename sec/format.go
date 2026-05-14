@@ -50,30 +50,10 @@ func FormatSIDAttributes(label string, sidsAttr uint32) string {
 }
 
 // FormatPrivilegeStatus 格式化权限属性标志为可读字符串。
-//   privAttr - 权限属性标志位组合。
+//   privAttr - 权限属性标志位。
 //   返回 - 格式化后的权限状态字符串，如 "P:[ DE  ]"。
-func FormatPrivilegeStatus(privAttr uint32) string {
-	// 检查每个标志位并确定对应的字符
-	c1 := ' '
-	if privAttr&windows.SE_PRIVILEGE_ENABLED_BY_DEFAULT != 0 {
-		c1 = 'D'
-	}
-
-	c2 := ' '
-	if privAttr&windows.SE_PRIVILEGE_ENABLED != 0 {
-		c2 = 'E'
-	}
-
-	c3 := ' '
-	if privAttr&windows.SE_PRIVILEGE_REMOVED != 0 {
-		c3 = 'R'
-	}
-
-	c4 := ' '
-	if privAttr&windows.SE_PRIVILEGE_USED_FOR_ACCESS != 0 {
-		c4 = 'A'
-	}
-	return fmt.Sprintf("P:[%c%c%c%c]", c1, c2, c3, c4)
+func FormatPrivilegeStatus(privAttr PrivilegeAttributes) string {
+	return privAttr.String()
 }
 
 // FormatJoinStatus 格式化域加入状态为可读字符串。

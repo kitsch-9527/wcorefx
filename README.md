@@ -104,12 +104,11 @@ import "github.com/kitsch-9527/wcorefx/sec"
 | `DisableDebugPrivilege(useNative)` | 禁用 SeDebugPrivilege |
 | `EnablePrivilege(name, number)` | 启用指定权限（名称或编号方式） |
 | `DisablePrivilege(name, number)` | 禁用指定权限 |
-| `GetTokenGroupsAndPrivileges(token)` | 获取令牌的组和权限信息 |
-| `GetTokenPrivilegeNames(groups)` | 获取令牌中权限的名称和状态列表 |
+| `GetProcessPrivileges(token)` | 获取指定令牌的所有权限列表 |
+| `GetProcessPrivilegesByHandle(procHandle)` | 获取指定进程的所有权限列表 |
 | `GetTokenAccountSIDs(type, count, sids)` | 获取令牌中 SID 对应的账户名列表 |
 | `LookupSIDAccount(sid)` | 将 SID 解析为域名\账户名 |
 | `LookupPrivilegeNameByLUID(luid)` | 将 LUID 权限值解析为权限名称 |
-| `GetTokenInformation(token, class)` | 获取令牌的原始信息数据 |
 | `VerifyFileSignature(path)` | 验证文件的数字签名（WinVerifyTrust） |
 | `GetDomainJoinInfo()` | 获取系统域加入状态信息 |
 | `CheckTokenMembership(handle, sid)` | 检查令牌是否属于指定 SID 组 |
