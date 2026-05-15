@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -116,21 +117,24 @@ func VerifyFileSignature(path string) error {
 // EnableDebugPrivilege 启用 SeDebugPrivilege，useNative 为 true 时使用 ntdll RtlAdjustPrivilege，否则使用标准 AdjustTokenPrivileges。
 //   useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
 //   返回 - 操作成功返回 true，否则返回 false。
-func EnableDebugPrivilege(useNative bool) bool {
-	if useNative {
-		return EnablePrivilege("", windows.SE_GROUP_INTEGRITY)
-	}
+// EnableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 启用 SeDebugPrivilege。
+func EnableDebugPrivilegeWin32() bool {
 	return EnablePrivilege(debugName, 0)
 }
 
-// DisableDebugPrivilege 禁用 SeDebugPrivilege，useNative 为 true 时使用 ntdll RtlAdjustPrivilege，否则使用标准 AdjustTokenPrivileges。
-//   useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
-//   返回 - 操作成功返回 true，否则返回 false。
-func DisableDebugPrivilege(useNative bool) bool {
-	if useNative {
-		return DisablePrivilege("", windows.SE_GROUP_INTEGRITY)
-	}
+// EnableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 启用 SeDebugPrivilege。
+func EnableDebugPrivilegeNative() bool {
+	return EnablePrivilege("", windows.SE_GROUP_INTEGRITY)
+}
+
+// DisableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 禁用 SeDebugPrivilege。
+func DisableDebugPrivilegeWin32() bool {
 	return DisablePrivilege(debugName, 0)
+}
+
+// DisableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 禁用 SeDebugPrivilege。
+func DisableDebugPrivilegeNative() bool {
+	return DisablePrivilege("", windows.SE_GROUP_INTEGRITY)
 }
 
 // EnablePrivilege 启用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。
@@ -303,36 +307,7 @@ func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttr
 //   返回2 - 账户名。
 //   返回3 - 操作失败时返回错误信息。
 func LookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
-	var (
-		userNameSize uint32
-		domainSize   uint32
-		sidNameUse   uint32
-	)
-
-	err = windows.LookupAccountSid(nil, sid, nil, &userNameSize, nil, &domainSize, &sidNameUse)
-	if err != nil {
-		if err != windows.ERROR_INSUFFICIENT_BUFFER {
-			return "", "", fmt.Errorf("LookupAccountSid failed: %w", err)
-		}
-	}
-
-	userName := make([]uint16, userNameSize)
-	domainName := make([]uint16, domainSize)
-
-	err = windows.LookupAccountSid(
-		nil,
-		sid,
-		&userName[0],
-		&userNameSize,
-		&domainName[0],
-		&domainSize,
-		&sidNameUse,
-	)
-	if err != nil {
-		return "", "", fmt.Errorf("LookupAccountSid failed: %w", err)
-	}
-
-	return windows.UTF16ToString(domainName[:domainSize]), windows.UTF16ToString(userName[:userNameSize]), nil
+	return winapi.LookupSIDAccount(sid)
 }
 
 // GetProcessPrivileges 获取指定令牌的所有权限。

@@ -8,7 +8,6 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/os"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
@@ -59,13 +58,7 @@ func DriverPath(driver uintptr) (string, error) {
 	}
 	path := windows.UTF16ToString(lpFilename[:])
 
-	sysroot := `\SystemRoot`
-	if strings.HasPrefix(path, sysroot) {
-		winDir, err := os.WinDir()
-		if err == nil {
-			path = strings.Replace(path, sysroot, winDir, 1)
-		}
-	}
+	path = winapi.ExpandSystemRoot(path)
 	path = strings.ReplaceAll(path, `\??\`, "")
 	return path, nil
 }

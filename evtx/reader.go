@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"time"
 	"unsafe"
@@ -118,7 +117,10 @@ func (r *Reader) Read() ([]Record, error) {
 		}
 	}()
 
-	var records []Record
+	var (
+		records []Record
+		errs    []error
+	)
 	for _, h := range handles {
 		r.outputBuf.Reset()
 		err := RenderEventXML(h, r.renderBuf, r.outputBuf)
@@ -128,14 +130,14 @@ func (r *Reader) Read() ([]Record, error) {
 			err = RenderEventXML(h, r.renderBuf, r.outputBuf)
 		}
 		if err != nil {
-			log.Printf("warn: render event: %v", err)
+			errs = append(errs, fmt.Errorf("render event: %w", err))
 			continue
 		}
 
 		xmlData := r.outputBuf.Bytes()
 		evt, err := UnmarshalXML(xmlData)
 		if err != nil {
-			log.Printf("warn: unmarshal xml: %v", err)
+			errs = append(errs, fmt.Errorf("unmarshal xml: %w", err))
 			continue
 		}
 
@@ -156,7 +158,7 @@ func (r *Reader) Read() ([]Record, error) {
 			r.query = q
 		}
 	}
-	return records, nil
+	return records, errors.Join(errs...)
 }
 
 // Close 关闭读取器。
@@ -200,24 +202,19 @@ func (r *Reader) getEventHandles() ([]EvtHandle, error) {
 // GetEvents 读取匹配指定eventID的事件列表。
 //   target - 通道名称或.evtx文件路径
 //   eventID - 要过滤的事件ID字符串
-//   返回 - 事件记录切片，出错或未找到时返回nil
-func GetEvents(target, eventID string) []Record {
+//   返回1 - 事件记录切片
+//   返回2 - 读取过程中的错误，成功时为nil
+func GetEvents(target, eventID string) ([]Record, error) {
 	reader, err := NewReader(target, eventID)
 	if err != nil {
-		log.Printf("warn: create reader: %v", err)
-		return nil
+		return nil, fmt.Errorf("create reader: %w", err)
 	}
 	defer reader.Close()
 
 	if err := reader.Open(1); err != nil {
-		log.Printf("warn: open log: %v", err)
-		return nil
+		return nil, fmt.Errorf("open log: %w", err)
 	}
-	records, err := reader.Read()
-	if err != nil {
-		log.Printf("warn: read log: %v", err)
-	}
-	return records
+	return reader.Read()
 }
 
 // isFileLog checks if target is a .evtx file path.

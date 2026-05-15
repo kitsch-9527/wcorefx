@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"github.com/kitsch-9527/wcorefx/os"
 	"golang.org/x/sys/windows"
 )
@@ -259,20 +260,7 @@ func User(pid uint32) (domain, username string, err error) {
 
 // lookupSIDAccount resolves a SID to domain\username.
 func lookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
-	var userSize, domainSize uint32
-	var sidNameUse uint32
-	windows.LookupAccountSid(nil, sid, nil, &userSize, nil, &domainSize, &sidNameUse)
-	if userSize == 0 && domainSize == 0 {
-		return "", "", fmt.Errorf("LookupAccountSid returned zero sizes")
-	}
-
-	userName := make([]uint16, userSize)
-	domainName := make([]uint16, domainSize)
-	err = windows.LookupAccountSid(nil, sid, &userName[0], &userSize, &domainName[0], &domainSize, &sidNameUse)
-	if err != nil {
-		return "", "", fmt.Errorf("LookupAccountSid failed: %w", err)
-	}
-	return windows.UTF16ToString(domainName[:domainSize]), windows.UTF16ToString(userName[:userSize]), nil
+	return winapi.LookupSIDAccount(sid)
 }
 
 // IsTerminated 检查指定PID的进程是否已终止

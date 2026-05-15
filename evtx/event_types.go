@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -306,7 +307,7 @@ func PopulateAccount(sid *SID) error {
 	if err != nil {
 		return err
 	}
-	account, domain, accType, err := s.LookupAccount("")
+	account, domain, accType, err := winapi.LookupSIDAccountEx(s)
 	if err != nil {
 		return err
 	}

@@ -100,8 +100,10 @@ import "github.com/kitsch-9527/wcorefx/sec"
 |------|------|
 | `IsAdmin()` | 检测当前进程是否以管理员权限运行 |
 | `TokenElevation(procHandle)` | 获取指定进程的令牌提权状态 |
-| `EnableDebugPrivilege(useNative)` | 启用 SeDebugPrivilege（API 或原生路径） |
-| `DisableDebugPrivilege(useNative)` | 禁用 SeDebugPrivilege |
+| `EnableDebugPrivilegeWin32()` | 使用 AdjustTokenPrivileges 启用 SeDebugPrivilege |
+| `EnableDebugPrivilegeNative()` | 使用 RtlAdjustPrivilege 启用 SeDebugPrivilege |
+| `DisableDebugPrivilegeWin32()` | 使用 AdjustTokenPrivileges 禁用 SeDebugPrivilege |
+| `DisableDebugPrivilegeNative()` | 使用 RtlAdjustPrivilege 禁用 SeDebugPrivilege |
 | `EnablePrivilege(name, number)` | 启用指定权限（名称或编号方式） |
 | `DisablePrivilege(name, number)` | 禁用指定权限 |
 | `GetProcessPrivileges(token)` | 获取指定令牌的所有权限列表 |

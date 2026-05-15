@@ -289,7 +289,11 @@ func udpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 }
 
 // WfpCallouts 枚举所有 WFP 标注。
-func WfpCallouts() ([]FwpmCallout, error) {
+//   session - 可选的 WFP 会话；省略时自动创建并关闭。
+func WfpCallouts(session ...*WfpSession) ([]FwpmCallout, error) {
+	if len(session) > 0 {
+		return session[0].Callouts()
+	}
 	s, err := NewWfpSession()
 	if err != nil {
 		return nil, err
@@ -299,7 +303,11 @@ func WfpCallouts() ([]FwpmCallout, error) {
 }
 
 // WfpFilters 枚举所有 WFP 过滤器。
-func WfpFilters() ([]FwpmFilter, error) {
+//   session - 可选的 WFP 会话；省略时自动创建并关闭。
+func WfpFilters(session ...*WfpSession) ([]FwpmFilter, error) {
+	if len(session) > 0 {
+		return session[0].Filters()
+	}
 	s, err := NewWfpSession()
 	if err != nil {
 		return nil, err

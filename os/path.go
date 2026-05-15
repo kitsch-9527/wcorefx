@@ -4,8 +4,8 @@ package os
 
 import (
 	"fmt"
-	"strings"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -13,13 +13,7 @@ import (
 func NativePathToDosPath(nativePath string) (string, error) {
 	const maxPath = 260
 
-	sysroot := `\SystemRoot`
-	if strings.HasPrefix(nativePath, sysroot) {
-		winDir, err := WinDir()
-		if err == nil {
-			nativePath = strings.Replace(nativePath, sysroot, winDir, 1)
-		}
-	}
+	nativePath = winapi.ExpandSystemRoot(nativePath)
 
 	if len(nativePath) >= 2 && nativePath[1] == ':' {
 		return nativePath, nil

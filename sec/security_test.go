@@ -20,19 +20,19 @@ func TestIsAdmin(t *testing.T) {
 }
 
 func TestEnableDisableDebugPrivilege(t *testing.T) {
-	// API-based path (AdjustTokenPrivileges)
-	result := EnableDebugPrivilege(false)
-	t.Logf("EnableDebugPrivilege(api) = %v", result)
+	// Win32 API path (AdjustTokenPrivileges)
+	result := EnableDebugPrivilegeWin32()
+	t.Logf("EnableDebugPrivilegeWin32 = %v", result)
 
-	result = DisableDebugPrivilege(false)
-	t.Logf("DisableDebugPrivilege(api) = %v", result)
+	result = DisableDebugPrivilegeWin32()
+	t.Logf("DisableDebugPrivilegeWin32 = %v", result)
 
 	// Native path (RtlAdjustPrivilege)
-	result = EnableDebugPrivilege(true)
-	t.Logf("EnableDebugPrivilege(native) = %v", result)
+	result = EnableDebugPrivilegeNative()
+	t.Logf("EnableDebugPrivilegeNative = %v", result)
 
-	result = DisableDebugPrivilege(true)
-	t.Logf("DisableDebugPrivilege(native) = %v", result)
+	result = DisableDebugPrivilegeNative()
+	t.Logf("DisableDebugPrivilegeNative = %v", result)
 }
 
 func TestLookupSIDAccount(t *testing.T) {
