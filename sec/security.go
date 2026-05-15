@@ -370,6 +370,16 @@ func GetProcessPrivilegesByHandle(procHandle windows.Handle) (*PrivilegeList, er
 	return GetProcessPrivileges(token)
 }
 
+// GetTokenSIDs 获取指定令牌的 SID 账户列表。
+func GetTokenSIDs(token windows.Token) ([]SIDAccount, error) {
+	buffer, err := getTokenInformation(token, windows.TokenGroupsAndPrivileges)
+	if err != nil {
+		return nil, err
+	}
+	tg := (*TokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0]))
+	return GetTokenAccountSIDs("TokenGroups", tg.SidCount, tg.Sids)
+}
+
 // getTokenInformation 以原始字节缓冲区形式检索令牌信息。
 func getTokenInformation(token windows.Token, infoClass uint32) ([]byte, error) {
 	var size uint32

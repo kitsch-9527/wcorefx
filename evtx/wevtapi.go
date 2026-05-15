@@ -344,6 +344,28 @@ func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags E
 	return EvtHandle(h), nil
 }
 
+// ExportLog 将事件日志导出到指定的 .evtx 文件。
+//   session        - 会话句柄，0 表示本地会话。
+//   path           - 通道名称（如 "System"、"Security"）或 .evtx 文件的完整路径。
+//   targetFilePath - 导出的目标 .evtx 文件路径。
+//   query          - 查询条件 XML，为空时导出所有事件。
+//   flags          - 导出标志，指定 path 参数的类型和其他选项。
+func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_EXPORTLOG_FLAGS) error {
+	pathPtr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	targetPtr, err := windows.UTF16PtrFromString(targetFilePath)
+	if err != nil {
+		return err
+	}
+	queryPtr, err := windows.UTF16PtrFromString(query)
+	if err != nil {
+		return err
+	}
+	return evtExportLog(session, pathPtr, targetPtr, queryPtr, flags)
+}
+
 func evtExportLog(session EvtHandle, path, targetFilePath, query *uint16, flags EVT_EXPORTLOG_FLAGS) error {
 	return procEvtExportLog.Call(
 		uintptr(session),
