@@ -12,36 +12,18 @@ import (
 )
 
 const (
-	errStatusBufferTooSmall       = syscall.Errno(0xC0000023)
-	errStatusInfoLengthMismatch   = syscall.Errno(0xC0000004)
+	ntStatusBufferTooSmall     = syscall.Errno(0xC0000023)
+	ntStatusInfoLengthMismatch = syscall.Errno(0xC0000004)
 )
-
-type objectInformationClass int32
-
-const (
-	objectBasicInformation objectInformationClass = 0
-	objectNameInformation  objectInformationClass = 1
-	objectTypeInformation  objectInformationClass = 2
-)
-
-type publicObjectTypeInformation struct {
-	TypeName struct {
-		Length    uint16
-		MaxLength uint16
-		Buffer    *uint16
-	}
-	_ [22]byte
-}
-
-type unicodeString struct {
-	Length    uint16
-	MaxLength uint16
-	Buffer    *uint16
-}
 
 var (
-	procNtQueryObject     = winapi.NewProc("ntdll.dll", "NtQueryObject", winapi.ConvNTSTATUS)
-	procNtDuplicateObject = winapi.NewProc("ntdll.dll", "NtDuplicateObject", winapi.ConvNTSTATUS)
+	procNtQueryObject             = winapi.NewProc("ntdll.dll", "NtQueryObject", winapi.ConvNTSTATUS)
+	procNtDuplicateObject         = winapi.NewProc("ntdll.dll", "NtDuplicateObject", winapi.ConvNTSTATUS)
+	procNtQueryInformationProcess = winapi.NewProc("ntdll.dll", "NtQueryInformationProcess", winapi.ConvNTSTATUS)
+	procNtReadVirtualMemory       = winapi.NewProc("ntdll.dll", "NtReadVirtualMemory", winapi.ConvNTSTATUS)
+	procNtSuspendProcess          = winapi.NewProc("ntdll.dll", "NtSuspendProcess", winapi.ConvNTSTATUS)
+	procNtResumeProcess           = winapi.NewProc("ntdll.dll", "NtResumeProcess", winapi.ConvNTSTATUS)
+	procNtQuerySystemInformation  = winapi.NewProc("ntdll.dll", "NtQuerySystemInformation", winapi.ConvNTSTATUS)
 )
 
 func ntQueryObject(handle windows.Handle, infoClass objectInformationClass, buf []byte) ([]byte, error) {
@@ -58,7 +40,7 @@ func ntQueryObject(handle windows.Handle, infoClass objectInformationClass, buf 
 		uintptr(bufSize),
 		uintptr(unsafe.Pointer(&returnLength)),
 	)
-	if err != nil && err != errStatusBufferTooSmall && err != errStatusInfoLengthMismatch {
+	if err != nil && err != ntStatusBufferTooSmall && err != ntStatusInfoLengthMismatch {
 		return nil, err
 	}
 	if err != nil {

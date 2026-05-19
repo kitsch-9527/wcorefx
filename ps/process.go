@@ -6,6 +6,7 @@ package ps
 import (
 	"fmt"
 	"strings"
+	"syscall"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
@@ -13,21 +14,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ProcessTimes 保存进程时间信息
-type ProcessTimes struct {
-	// CreationTime 进程创建时间
-	CreationTime windows.Filetime
-	// ExitTime 进程退出时间
-	ExitTime     windows.Filetime
-	// KernelTime 进程内核态时间
-	KernelTime   windows.Filetime
-	// UserTime 进程用户态时间
-	UserTime     windows.Filetime
-}
-
-const (
-	maxPath = 260
-)
 
 // List 返回所有正在运行的进程列表
 //   返回 - 进程条目列表
@@ -117,45 +103,35 @@ func CommandLine(pid uint32) (string, error) {
 	}
 	defer windows.CloseHandle(h)
 
-	basicInfo, err := getBasicInfo(h)
+	is32Bit := Is32BitProcess(h)
+
+	if is32Bit {
+		params, err := getUserProcessParams32(h)
+		if err != nil {
+			return "", fmt.Errorf("getUserProcessParams32 failed: %w", err)
+		}
+		if params.CommandLineAddress == 0 || params.CommandLineLength == 0 {
+			return "", nil
+		}
+		buf := readProcessMemory(syscall.Handle(h), true, uint64(params.CommandLineAddress), uint(params.CommandLineLength))
+		if buf == nil {
+			return "", fmt.Errorf("readProcessMemory command line failed")
+		}
+		return convertUTF16ToString(buf), nil
+	}
+
+	params, err := getUserProcessParams64(h)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("getUserProcessParams64 failed: %w", err)
 	}
-	pebAddr := basicInfo.PebBaseAddress
-	if pebAddr == nil {
-		return "", fmt.Errorf("PEB address is nil")
-	}
-
-	var peb windows.PEB
-	var bytesRead uintptr
-	err = windows.ReadProcessMemory(h, uintptr(unsafe.Pointer(pebAddr)), (*byte)(unsafe.Pointer(&peb)), uintptr(unsafe.Sizeof(peb)), &bytesRead)
-	if err != nil {
-		return "", fmt.Errorf("ReadProcessMemory PEB failed: %w", err)
-	}
-
-	procParamsAddr := peb.ProcessParameters
-	if procParamsAddr == nil {
-		return "", fmt.Errorf("ProcessParameters is nil")
-	}
-
-	var procParams windows.RTL_USER_PROCESS_PARAMETERS
-	err = windows.ReadProcessMemory(h, uintptr(unsafe.Pointer(procParamsAddr)), (*byte)(unsafe.Pointer(&procParams)), uintptr(unsafe.Sizeof(procParams)), &bytesRead)
-	if err != nil {
-		return "", fmt.Errorf("ReadProcessMemory ProcessParameters failed: %w", err)
-	}
-
-	cmdLine := procParams.CommandLine
-	if cmdLine.Buffer == nil || cmdLine.Length == 0 {
+	if params.CommandLineAddress == 0 || params.CommandLineLength == 0 {
 		return "", nil
 	}
-
-	bufSize := uintptr(cmdLine.Length)
-	buf := make([]uint16, bufSize/2)
-	err = windows.ReadProcessMemory(h, uintptr(unsafe.Pointer(cmdLine.Buffer)), (*byte)(unsafe.Pointer(&buf[0])), bufSize, &bytesRead)
-	if err != nil {
-		return "", fmt.Errorf("ReadProcessMemory command line failed: %w", err)
+	buf := readProcessMemory(syscall.Handle(h), false, params.CommandLineAddress, uint(params.CommandLineLength))
+	if buf == nil {
+		return "", fmt.Errorf("readProcessMemory command line failed")
 	}
-	return windows.UTF16ToString(buf), nil
+	return convertUTF16ToString(buf), nil
 }
 
 // MemoryInfo 返回指定PID进程的内存计数器信息
@@ -169,6 +145,24 @@ func MemoryInfo(pid uint32) (processMemoryCounters, error) {
 	}
 	defer windows.CloseHandle(h)
 	return getProcessMemoryInfo(h)
+}
+
+// HandleCount 返回指定PID进程的句柄数量
+//   pid - 进程ID
+//   返回 - 当前句柄数
+//   返回 - 错误信息
+func HandleCount(pid uint32) (uint32, error) {
+	h, err := openWithMinimalAccess(pid)
+	if err != nil {
+		return 0, err
+	}
+	defer windows.CloseHandle(h)
+
+	current, err := getProcessHandleCount(h)
+	if err != nil {
+		return 0, fmt.Errorf("GetProcessHandleCount failed: %w", err)
+	}
+	return current, nil
 }
 
 // Times 返回指定PID进程的时间信息
@@ -310,16 +304,22 @@ func SessionID(pid uint32) (uint32, error) {
 	return sessionID, nil
 }
 
-// ModuleInfo 保存已加载模块的信息
-type ModuleInfo struct {
-	// Base 模块基址句柄
-	Base   windows.Handle
-	// Size 模块镜像大小
-	Size   uint32
-	// Path 模块完整路径
-	Path   string
-	// Name 模块文件名
-	Name   string
+// Exists checks whether a process with the given PID exists.
+func Exists(pid uint32) (bool, error) {
+	if pid == 0 {
+		return true, nil
+	}
+
+	procs, err := List()
+	if err != nil {
+		return false, err
+	}
+	for _, p := range procs {
+		if p.ProcessID == pid {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Modules 返回指定PID进程加载的模块列表

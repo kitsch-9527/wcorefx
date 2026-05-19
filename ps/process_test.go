@@ -67,6 +67,17 @@ func TestMemoryInfo(t *testing.T) {
 	}
 }
 
+func TestHandleCount(t *testing.T) {
+	count, err := HandleCount(uint32(os.Getpid()))
+	if err != nil {
+		t.Fatalf("HandleCount() failed: %v", err)
+	}
+	if count == 0 {
+		t.Log("HandleCount: count is 0 (unexpected for live process)")
+	}
+	t.Logf("Current process handle count: %d", count)
+}
+
 func TestTimes(t *testing.T) {
 	times, err := Times(uint32(os.Getpid()))
 	if err != nil {

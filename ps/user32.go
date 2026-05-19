@@ -19,14 +19,6 @@ var (
 	procIsWindowVisible = winapi.NewProc("user32.dll", "IsWindowVisible")
 )
 
-// WindowInfo 表示窗口信息
-type WindowInfo struct {
-	HWND      uintptr
-	Title     string
-	ClassName string
-	Visible   bool
-}
-
 // Windows 返回所有顶层窗口列表
 func Windows() ([]WindowInfo, error) {
 	var wins []WindowInfo

@@ -29,6 +29,12 @@ var rootKeyMap = map[string]registry.Key{
 	"HKCC":                registry.CURRENT_CONFIG,
 }
 
+// ParsePath 解析注册表路径，返回根键和子键。
+// 例如 "HKLM\Software\Foo" -> (LOCAL_MACHINE, "Software\Foo", nil)
+func ParsePath(path string) (registry.Key, string, error) {
+	return parsePath(path)
+}
+
 // parsePath 解析注册表路径，返回根键和子键
 func parsePath(path string) (registry.Key, string, error) {
 	parts := strings.SplitN(path, "\\", 2)

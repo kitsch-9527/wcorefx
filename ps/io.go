@@ -1,0 +1,30 @@
+//go:build windows
+
+package ps
+
+import (
+	"fmt"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+// IOCounters returns I/O counters for the given process.
+func IOCounters(pid uint32) (*ProcessIOCounters, error) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return nil, fmt.Errorf("OpenProcess failed: %w", err)
+	}
+	defer windows.CloseHandle(h)
+
+	var counters ProcessIOCounters
+	err = procGetProcessIoCounters.Call(
+		uintptr(h),
+		uintptr(unsafe.Pointer(&counters)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("GetProcessIoCounters failed: %w", err)
+	}
+
+	return &counters, nil
+}

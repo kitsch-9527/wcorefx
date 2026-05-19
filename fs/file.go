@@ -134,6 +134,64 @@ func getFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windo
 	return nil
 }
 
+// setFileTime opens the file and sets its timestamps.
+func setFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windows.Filetime) error {
+	handle, err := windows.CreateFile(
+		windows.StringToUTF16Ptr(path),
+		windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil,
+		windows.OPEN_EXISTING,
+		windows.FILE_ATTRIBUTE_NORMAL,
+		0,
+	)
+	if err != nil {
+		return fmt.Errorf("CreateFile failed: %w", err)
+	}
+	defer windows.CloseHandle(handle)
+
+	err = windows.SetFileTime(handle, creationTime, lastAccessTime, lastWriteTime)
+	if err != nil {
+		return fmt.Errorf("SetFileTime failed: %w", err)
+	}
+	return nil
+}
+
+// GetAttrs 返回文件的 Windows 属性标志（FILE_ATTRIBUTE_READONLY 等）。
+func GetAttrs(path string) (uint32, error) {
+	ptr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	attrs, err := windows.GetFileAttributes(ptr)
+	if err != nil {
+		return 0, fmt.Errorf("GetFileAttributes failed: %w", err)
+	}
+	return attrs, nil
+}
+
+// SetAttrs 设置文件的 Windows 属性标志。
+func SetAttrs(path string, attrs uint32) error {
+	ptr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	if err := windows.SetFileAttributes(ptr, attrs); err != nil {
+		return fmt.Errorf("SetFileAttributes failed: %w", err)
+	}
+	return nil
+}
+
+// CopyCreationTime 将 src 文件的创建时间复制到 dst 文件。
+// 在 FILETIME 层面操作，避免 Unix 时间转换精度丢失。
+func CopyCreationTime(src, dst string) error {
+	var creationTime windows.Filetime
+	if err := getFileTime(src, &creationTime, nil, nil); err != nil {
+		return err
+	}
+	return setFileTime(dst, &creationTime, nil, nil)
+}
+
 // Info 从文件中检索指定的版本信息字段。
 //   path           - 目标文件路径。
 //   infoType       - 要检索的版本信息类型（如 FileDescription、ProductName 等）。
@@ -347,4 +405,42 @@ func Sha1(path string) (string, error) {
 	}
 
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// DirDel 删除路径，若不存在则返回 nil。
+func DirDel(path string) error {
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("remove %s failed: %w", path, err)
+	}
+	return nil
+}
+
+// Exists 判断路径是否存在。
+func Exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// EnsureDir 确保目录存在（类似 mkdir -p）。
+// 若路径存在且是目录则直接返回；路径存在但非目录则报错；不存在则创建。
+func EnsureDir(path string) error {
+	info, err := os.Stat(path)
+	if err == nil {
+		if info.IsDir() {
+			return nil
+		}
+		return fmt.Errorf("path exists and is not a directory: %s", path)
+	}
+	if !os.IsNotExist(err) {
+		return fmt.Errorf("access %s failed: %w", path, err)
+	}
+	return os.MkdirAll(path, 0777)
+}
+
+// ResetDir 删除并重新创建目录。
+func ResetDir(path string) error {
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("remove %s failed: %w", path, err)
+	}
+	return os.MkdirAll(path, 0777)
 }

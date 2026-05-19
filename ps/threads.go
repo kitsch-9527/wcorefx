@@ -9,16 +9,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ThreadInfo 保存线程信息
-type ThreadInfo struct {
-	// ID 线程ID
-	ID uint32
-	// OwnerPID 所属进程ID
-	OwnerPID uint32
-	// BasePri 线程基础优先级
-	BasePri int32
-}
-
 // Threads 返回指定进程的所有线程
 //   pid - 进程ID
 //   返回 - 线程信息列表

@@ -11,4 +11,5 @@ var (
 	procGetIpNetTable2       = winapi.NewProc("iphlpapi.dll", "GetIpNetTable2", winapi.ConvErrnoReturn)
 	procGetIpForwardTable2   = winapi.NewProc("iphlpapi.dll", "GetIpForwardTable2", winapi.ConvErrnoReturn)
 	procFreeMibTable         = winapi.NewProc("iphlpapi.dll", "FreeMibTable", winapi.ConvErrnoReturn)
+	procGetIfEntry2          = winapi.NewProc("iphlpapi.dll", "GetIfEntry2", winapi.ConvErrnoReturn)
 )
