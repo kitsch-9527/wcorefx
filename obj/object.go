@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
@@ -130,7 +131,7 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 		return nil, fmt.Errorf("invalid object directory name: %w", err)
 	}
 	oa.Length = uint32(unsafe.Sizeof(oa))
-	oa.ObjectName = &unicodeString{
+	oa.ObjectName = &nttypes.UnicodeString{
 		Buffer:        nameUTF16,
 		Length:        uint16(len(objectName) * 2),
 		MaximumLength: uint16((len(objectName) + 1) * 2),

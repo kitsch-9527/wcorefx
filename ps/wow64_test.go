@@ -7,6 +7,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 )
 
 func TestIs32BitProcess(t *testing.T) {
@@ -16,7 +18,7 @@ func TestIs32BitProcess(t *testing.T) {
 }
 
 func TestSystemInfoSize(t *testing.T) {
-	size := unsafe.Sizeof(systemInfo{})
+	size := unsafe.Sizeof(nttypes.SystemInfo{})
 	// On 64-bit: 48 bytes; on 32-bit: 36 bytes
 	if size != 48 && size != 36 {
 		t.Errorf("unexpected systemInfo size: got %d, expected 48 (64-bit) or 36 (32-bit)", size)

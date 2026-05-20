@@ -5,6 +5,7 @@ package ps
 import (
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
@@ -15,9 +16,9 @@ var (
 )
 
 func init() {
-	var sInfo systemInfo
+	var sInfo nttypes.SystemInfo
 	procGetNativeSystemInfo.Call(uintptr(unsafe.Pointer(&sInfo)))
-	processorArchitecture = uint(sInfo.wProcessorArchitecture)
+	processorArchitecture = uint(sInfo.WProcessorArchitecture)
 }
 
 // Is32BitProcess checks if the target process is a 32-bit process.

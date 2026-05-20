@@ -5,6 +5,7 @@ package obj
 import (
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"golang.org/x/sys/windows"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
@@ -16,19 +17,6 @@ var (
 	procGetDeviceDriverBaseNameW = winapi.NewProc("psapi.dll", "GetDeviceDriverBaseNameW")
 	procGetProcessMemoryInfo     = winapi.NewProc("psapi.dll", "GetProcessMemoryInfo")
 )
-
-type processMemoryCounters struct {
-	CB                         uint32
-	PageFaultCount             uint32
-	PeakWorkingSetSize         uint64
-	WorkingSetSize             uint64
-	QuotaPeakPagedPoolUsage    uint64
-	QuotaPagedPoolUsage        uint64
-	QuotaPeakNonPagedPoolUsage uint64
-	QuotaNonPagedPoolUsage     uint64
-	PagefileUsage              uint64
-	PeakPagefileUsage          uint64
-}
 
 func enumDeviceDrivers(drivers *uintptr, cb uint32, lpcNeeded *uint32) error {
 	return procEnumDeviceDrivers.Call(
@@ -54,7 +42,7 @@ func getDeviceDriverBaseName(driver uintptr, lpBaseName *uint16, nSize uint32) e
 	)
 }
 
-func getProcessMemoryInfo(h windows.Handle, mem *processMemoryCounters) error {
+func getProcessMemoryInfo(h windows.Handle, mem *nttypes.ProcessMemoryCounters) error {
 	return procGetProcessMemoryInfo.Call(
 		uintptr(h),
 		uintptr(unsafe.Pointer(mem)),

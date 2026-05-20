@@ -50,20 +50,7 @@ var priorityClassMap = map[uintptr]int32{
 }
 
 // --- SYSTEM_INFO (kernel32 GetNativeSystemInfo) ---
-
-type systemInfo struct {
-	wProcessorArchitecture      uint16
-	wReserved                   uint16
-	dwPageSize                  uint32
-	lpMinimumApplicationAddress uintptr
-	lpMaximumApplicationAddress uintptr
-	dwActiveProcessorMask       uintptr
-	dwNumberOfProcessors        uint32
-	dwProcessorType             uint32
-	dwAllocationGranularity     uint32
-	wProcessorLevel             uint16
-	wProcessorRevision          uint16
-}
+// Replaced by nttypes.SystemInfo; include imported in files that need it.
 
 // --- NTDLL object types ---
 
@@ -74,12 +61,6 @@ const (
 	objectNameInformation  objectInformationClass = 1
 	objectTypeInformation  objectInformationClass = 2
 )
-
-type unicodeString struct {
-	Length    uint16
-	MaxLength uint16
-	Buffer    *uint16
-}
 
 type publicObjectTypeInformation struct {
 	TypeName struct {
@@ -198,21 +179,6 @@ type rtlUserProcessParameters64 struct {
 	_                              uint32
 	CommandLineAddress             uint64
 	EnvironmentAddress             uint64
-}
-
-// --- PSAPI process memory counters ---
-
-type processMemoryCounters struct {
-	CB                         uint32
-	PageFaultCount             uint32
-	PeakWorkingSetSize         uintptr
-	WorkingSetSize             uintptr
-	QuotaPeakPagedPoolUsage    uintptr
-	QuotaPagedPoolUsage        uintptr
-	QuotaPeakNonPagedPoolUsage uintptr
-	QuotaNonPagedPoolUsage     uintptr
-	PagefileUsage              uintptr
-	PeakPagefileUsage          uintptr
 }
 
 // --- Public process types ---

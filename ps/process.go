@@ -12,6 +12,8 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"github.com/kitsch-9527/wcorefx/os"
 	"golang.org/x/sys/windows"
+
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 )
 
 
@@ -138,10 +140,10 @@ func CommandLine(pid uint32) (string, error) {
 //   pid - 进程ID
 //   返回 - 进程内存计数器信息
 //   返回 - 错误信息
-func MemoryInfo(pid uint32) (processMemoryCounters, error) {
+func MemoryInfo(pid uint32) (nttypes.ProcessMemoryCounters, error) {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
-		return processMemoryCounters{}, err
+		return nttypes.ProcessMemoryCounters{}, err
 	}
 	defer windows.CloseHandle(h)
 	return getProcessMemoryInfo(h)

@@ -5,6 +5,7 @@ package obj
 import (
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
@@ -36,24 +37,18 @@ type systemModuleInfo struct {
 	Modules      [1]systemModuleInfoEntry
 }
 
-type unicodeString struct {
-	Length        uint16
-	MaximumLength uint16
-	Buffer        *uint16
-}
-
 type objectAttributes struct {
 	Length                   uint32
 	RootDirectory            uintptr
-	ObjectName               *unicodeString
+	ObjectName               *nttypes.UnicodeString
 	Attributes               uint32
 	SecurityDescriptor       unsafe.Pointer
 	SecurityQualityOfService unsafe.Pointer
 }
 
 type objectDirectoryInformation struct {
-	Name     unicodeString
-	TypeName unicodeString
+	Name     nttypes.UnicodeString
+	TypeName nttypes.UnicodeString
 }
 
 func ntQuerySystemInformation(infoClass uint32, buf unsafe.Pointer, bufSize uint32, returnLen *uint32) error {

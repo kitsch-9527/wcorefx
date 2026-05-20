@@ -48,3 +48,17 @@ Use imperative verb phrase, sentence case, no full stop:
 - `"Add user authentication to login endpoint"`
 - `"Fix null pointer in payment processor"`
 - `"Update dependencies to latest versions"`
+
+## Agent skills
+
+### Issue tracker
+
+Issues live as GitHub issues, managed via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout — CONTEXT.md + docs/adr/ at the repo root. See `docs/agents/domain.md`.
