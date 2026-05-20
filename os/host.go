@@ -28,8 +28,6 @@ type osVersionInfoExW struct {
 	wReserved           uint8
 }
 
-var procRtlGetVersion = winapi.NewProc("ntdll.dll", "RtlGetVersion", winapi.ConvNTSTATUS)
-
 // HostInfo holds system host information.
 type HostInfo struct {
 	Platform       string
@@ -86,7 +84,7 @@ func GetHostInfo() (*HostInfo, error) {
 func getPlatformFamily() string {
 	var info osVersionInfoExW
 	info.dwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
-	err := procRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
+	err := winapi.ProcRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
 	if err != nil {
 		return ""
 	}
@@ -105,7 +103,7 @@ func getPlatformFamily() string {
 func getPlatformVersion() string {
 	var info osVersionInfoExW
 	info.dwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
-	err := procRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
+	err := winapi.ProcRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
 	if err != nil {
 		return ""
 	}

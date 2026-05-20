@@ -6,6 +6,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 var (
@@ -73,7 +75,7 @@ func queryPebAddress(procHandle syscall.Handle, is32BitTarget bool) (uint64, err
 	if is32BitTarget {
 		var pbi processBasicInformation32
 		var retLen uint32
-		_, err := procNtQueryInformationProcess.CallRet(
+		_, err := winapi.ProcNtQueryInformationProcess.CallRet(
 			uintptr(procHandle),
 			processBasicInformation,
 			uintptr(unsafe.Pointer(&pbi)),
@@ -97,7 +99,7 @@ func readProcessMemory(h syscall.Handle, is32BitTarget bool, address uint64, siz
 	if is32BitTarget {
 		buf := make([]byte, size)
 		var bytesRead uintptr
-		_, err := procNtReadVirtualMemory.CallRet(
+		_, err := winapi.ProcNtReadVirtualMemory.CallRet(
 			uintptr(h),
 			uintptr(address),
 			uintptr(unsafe.Pointer(&buf[0])),

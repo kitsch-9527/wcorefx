@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"unsafe"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 // NetIOCounters holds network I/O counters for a single interface.
@@ -106,7 +108,7 @@ func getIfEntry2(ifIndex uint32) (*mibIfRow2, error) {
 	var row mibIfRow2
 	row.InterfaceIndex = ifIndex
 
-	err := procGetIfEntry2.Call(uintptr(unsafe.Pointer(&row)))
+	err := winapi.ProcGetIfEntry2.Call(uintptr(unsafe.Pointer(&row)))
 	if err != nil {
 		return nil, fmt.Errorf("GetIfEntry2(%d) failed: %w", ifIndex, err)
 	}

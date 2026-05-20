@@ -28,15 +28,6 @@ type performanceInformation struct {
 	threadCount       uint32
 }
 
-var (
-	procGetPerformanceInfo = winapi.NewProc("psapi.dll", "GetPerformanceInfo")
-
-	procPdhOpenQuery                  = winapi.NewProc("pdh.dll", "PdhOpenQueryW", winapi.ConvErrnoReturn)
-	procPdhAddEnglishCounter          = winapi.NewProc("pdh.dll", "PdhAddEnglishCounterW", winapi.ConvErrnoReturn)
-	procPdhCollectQueryData           = winapi.NewProc("pdh.dll", "PdhCollectQueryData", winapi.ConvErrnoReturn)
-	procPdhGetFormattedCounterValue   = winapi.NewProc("pdh.dll", "PdhGetFormattedCounterValue", winapi.ConvErrnoReturn)
-	procPdhCloseQuery                 = winapi.NewProc("pdh.dll", "PdhCloseQuery", winapi.ConvErrnoReturn)
-)
 
 // SwapMemory holds paging file (swap) information.
 type SwapMemory struct {
@@ -121,7 +112,7 @@ func GetExtendedMemory() (*ExtendedMemory, error) {
 func getPerformanceInfo() (*performanceInformation, error) {
 	var pi performanceInformation
 	pi.cb = uint32(unsafe.Sizeof(pi))
-	err := procGetPerformanceInfo.Call(
+	err := winapi.ProcGetPerformanceInfo.Call(
 		uintptr(unsafe.Pointer(&pi)),
 		uintptr(pi.cb),
 	)
@@ -135,15 +126,15 @@ func getPerformanceInfo() (*performanceInformation, error) {
 // Returns -1 if PDH query fails (e.g., counter not available on this system).
 func pdhPagingFileUsage() float64 {
 	var hQuery uintptr
-	err := procPdhOpenQuery.Call(0, 0, uintptr(unsafe.Pointer(&hQuery)))
+	err := winapi.ProcPdhOpenQuery.Call(0, 0, uintptr(unsafe.Pointer(&hQuery)))
 	if err != nil {
 		return -1
 	}
-	defer procPdhCloseQuery.Call(hQuery)
+	defer winapi.ProcPdhCloseQuery.Call(hQuery)
 
 	counterPath := windows.StringToUTF16Ptr(`\Paging File(_Total)\% Usage`)
 	var hCounter uintptr
-	err = procPdhAddEnglishCounter.Call(
+	err = winapi.ProcPdhAddEnglishCounter.Call(
 		hQuery,
 		uintptr(unsafe.Pointer(counterPath)),
 		0,
@@ -153,7 +144,7 @@ func pdhPagingFileUsage() float64 {
 		return -1
 	}
 
-	err = procPdhCollectQueryData.Call(hQuery)
+	err = winapi.ProcPdhCollectQueryData.Call(hQuery)
 	if err != nil {
 		return -1
 	}
@@ -166,7 +157,7 @@ func pdhPagingFileUsage() float64 {
 
 	var value pdhFmtCounterValue
 	var dwType uint32
-	err = procPdhGetFormattedCounterValue.Call(
+	err = winapi.ProcPdhGetFormattedCounterValue.Call(
 		hCounter,
 		uintptr(0x00000200), // PDH_FMT_DOUBLE
 		uintptr(unsafe.Pointer(&dwType)),

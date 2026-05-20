@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -207,7 +208,7 @@ func Config(name string) (ServiceInfo, error) {
 
 func queryConfig(h windows.Handle) (*queryServiceConfigW, error) {
 	var bytesNeeded uint32
-	procQueryServiceConfigW.Call(
+	winapi.ProcQueryServiceConfigW.Call(
 		uintptr(h),
 		0,
 		0,
@@ -215,7 +216,7 @@ func queryConfig(h windows.Handle) (*queryServiceConfigW, error) {
 	)
 
 	buf := make([]byte, bytesNeeded)
-	err := procQueryServiceConfigW.Call(
+	err := winapi.ProcQueryServiceConfigW.Call(
 		uintptr(h),
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(bytesNeeded),

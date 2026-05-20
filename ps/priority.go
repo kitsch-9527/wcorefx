@@ -5,6 +5,7 @@ package ps
 import (
 	"fmt"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -16,7 +17,7 @@ func Priority(pid uint32) (int32, error) {
 	}
 	defer windows.CloseHandle(h)
 
-	r1, err := procGetPriorityClass.CallRet(uintptr(h))
+	r1, err := winapi.ProcGetPriorityClass.CallRet(uintptr(h))
 	if err != nil {
 		return 0, fmt.Errorf("GetPriorityClass failed: %w", err)
 	}

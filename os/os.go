@@ -12,6 +12,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 // MemoryInfo 保存系统内存信息
@@ -399,7 +401,7 @@ func driveTypeString(dt uint32) string {
 }
 
 func rtlGetNtVersionNumbers() (major, minor, build uint32) {
-	procRtlGetNtVersionNumbers.Call(
+	winapi.ProcRtlGetNtVersionNumbers.Call(
 		uintptr(unsafe.Pointer(&major)),
 		uintptr(unsafe.Pointer(&minor)),
 		uintptr(unsafe.Pointer(&build)),

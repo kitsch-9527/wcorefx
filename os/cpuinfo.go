@@ -13,8 +13,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var procGetLogicalProcessorInformationEx = winapi.NewProc("kernel32.dll", "GetLogicalProcessorInformationEx")
-
 const relationProcessorCore = 0
 
 // CPUInfo holds processor information.
@@ -63,7 +61,7 @@ func PhysicalCPUCount() int {
 	var bufSize uint32
 	// First call with NULL buffer to get required size.
 	// This is expected to fail with ERROR_INSUFFICIENT_BUFFER.
-	procGetLogicalProcessorInformationEx.Call(
+	winapi.ProcGetLogicalProcessorInformationEx.Call(
 		uintptr(relationProcessorCore),
 		0,
 		uintptr(unsafe.Pointer(&bufSize)),
@@ -73,7 +71,7 @@ func PhysicalCPUCount() int {
 	}
 
 	buf := make([]byte, bufSize)
-	err := procGetLogicalProcessorInformationEx.Call(
+	err := winapi.ProcGetLogicalProcessorInformationEx.Call(
 		uintptr(relationProcessorCore),
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(unsafe.Pointer(&bufSize)),

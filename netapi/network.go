@@ -227,7 +227,7 @@ func tcpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 		if len(buf) > 0 {
 			p = &buf[0]
 		}
-		err := procGetExtendedTcpTable.Call(
+		err := winapi.ProcGetExtendedTcpTable.Call(
 			uintptr(unsafe.Pointer(p)),
 			uintptr(unsafe.Pointer(&size)),
 			0, uintptr(af), uintptr(tableClass), 0,
@@ -266,7 +266,7 @@ func udpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 		if len(buf) > 0 {
 			p = &buf[0]
 		}
-		err := procGetExtendedUdpTable.Call(
+		err := winapi.ProcGetExtendedUdpTable.Call(
 			uintptr(unsafe.Pointer(p)),
 			uintptr(unsafe.Pointer(&size)),
 			0, uintptr(af), uintptr(tableClass), 0,
@@ -324,7 +324,7 @@ func Interfaces() ([]InterfaceInfo, error) {
 		if len(buf) > 0 {
 			p = &buf[0]
 		}
-		err := procGetAdaptersAddresses.Call(
+		err := winapi.ProcGetAdaptersAddresses.Call(
 			uintptr(windows.AF_UNSPEC),
 			uintptr(0x0010), // GAA_FLAG_INCLUDE_PREFIX
 			0,
@@ -383,7 +383,7 @@ func Interfaces() ([]InterfaceInfo, error) {
 // ARP 返回 ARP 表条目。
 func ARP() ([]ARPEntry, error) {
 	var table unsafe.Pointer
-	err := procGetIpNetTable2.Call(
+	err := winapi.ProcGetIpNetTable2.Call(
 		uintptr(windows.AF_UNSPEC),
 		uintptr(unsafe.Pointer(&table)),
 		0,
@@ -391,7 +391,7 @@ func ARP() ([]ARPEntry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("GetIpNetTable2: %w", err)
 	}
-	defer procFreeMibTable.Call(uintptr(table))
+	defer winapi.ProcFreeMibTable.Call(uintptr(table))
 
 	type mibIpNetRow2 struct {
 		Address            [28]byte
@@ -438,14 +438,14 @@ func ARP() ([]ARPEntry, error) {
 // Route 返回路由表条目。
 func Route() ([]RouteEntry, error) {
 	var table unsafe.Pointer
-	err := procGetIpForwardTable2.Call(
+	err := winapi.ProcGetIpForwardTable2.Call(
 		uintptr(windows.AF_UNSPEC),
 		uintptr(unsafe.Pointer(&table)),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("GetIpForwardTable2: %w", err)
 	}
-	defer procFreeMibTable.Call(uintptr(table))
+	defer winapi.ProcFreeMibTable.Call(uintptr(table))
 
 	type mibIpForwardRow2 struct {
 		InterfaceLUID     uint64

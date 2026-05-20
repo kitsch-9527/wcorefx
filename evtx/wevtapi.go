@@ -283,36 +283,9 @@ const (
 	EvtExportLogOverwrite            EVT_EXPORTLOG_FLAGS = 0x2000
 )
 
-// Proc declarations.
-var (
-	procEvtClearLog                     = winapi.NewProc("wevtapi.dll", "EvtClearLog")
-	procEvtClose                        = winapi.NewProc("wevtapi.dll", "EvtClose")
-	procEvtCreateBookmark               = winapi.NewProc("wevtapi.dll", "EvtCreateBookmark")
-	procEvtCreateRenderContext          = winapi.NewProc("wevtapi.dll", "EvtCreateRenderContext")
-	procEvtExportLog                    = winapi.NewProc("wevtapi.dll", "EvtExportLog")
-	procEvtFormatMessage                = winapi.NewProc("wevtapi.dll", "EvtFormatMessage")
-	procEvtGetEventMetadataProperty     = winapi.NewProc("wevtapi.dll", "EvtGetEventMetadataProperty")
-	procEvtGetObjectArrayProperty       = winapi.NewProc("wevtapi.dll", "EvtGetObjectArrayProperty")
-	procEvtGetObjectArraySize           = winapi.NewProc("wevtapi.dll", "EvtGetObjectArraySize")
-	procEvtGetPublisherMetadataProperty = winapi.NewProc("wevtapi.dll", "EvtGetPublisherMetadataProperty")
-	procEvtNext                         = winapi.NewProc("wevtapi.dll", "EvtNext")
-	procEvtNextChannelPath              = winapi.NewProc("wevtapi.dll", "EvtNextChannelPath")
-	procEvtNextEventMetadata            = winapi.NewProc("wevtapi.dll", "EvtNextEventMetadata")
-	procEvtNextPublisherId              = winapi.NewProc("wevtapi.dll", "EvtNextPublisherId")
-	procEvtOpenChannelEnum              = winapi.NewProc("wevtapi.dll", "EvtOpenChannelEnum")
-	procEvtOpenEventMetadataEnum        = winapi.NewProc("wevtapi.dll", "EvtOpenEventMetadataEnum")
-	procEvtOpenLog                      = winapi.NewProc("wevtapi.dll", "EvtOpenLog")
-	procEvtOpenPublisherEnum            = winapi.NewProc("wevtapi.dll", "EvtOpenPublisherEnum")
-	procEvtOpenPublisherMetadata        = winapi.NewProc("wevtapi.dll", "EvtOpenPublisherMetadata")
-	procEvtQuery                        = winapi.NewProc("wevtapi.dll", "EvtQuery")
-	procEvtRender                       = winapi.NewProc("wevtapi.dll", "EvtRender")
-	procEvtSeek                         = winapi.NewProc("wevtapi.dll", "EvtSeek")
-	procEvtSubscribe                    = winapi.NewProc("wevtapi.dll", "EvtSubscribe")
-	procEvtUpdateBookmark               = winapi.NewProc("wevtapi.dll", "EvtUpdateBookmark")
-)
 
 func evtClearLog(session EvtHandle, channelPath, targetFilePath *uint16, flags uint32) error {
-	return procEvtClearLog.Call(
+	return winapi.ProcEvtClearLog.Call(
 		uintptr(session),
 		uintptr(unsafe.Pointer(channelPath)),
 		uintptr(unsafe.Pointer(targetFilePath)),
@@ -321,11 +294,11 @@ func evtClearLog(session EvtHandle, channelPath, targetFilePath *uint16, flags u
 }
 
 func evtClose(object EvtHandle) error {
-	return procEvtClose.Call(uintptr(object))
+	return winapi.ProcEvtClose.Call(uintptr(object))
 }
 
 func evtCreateBookmark(bookmarkXML *uint16) (EvtHandle, error) {
-	h, err := procEvtCreateBookmark.CallRet(uintptr(unsafe.Pointer(bookmarkXML)))
+	h, err := winapi.ProcEvtCreateBookmark.CallRet(uintptr(unsafe.Pointer(bookmarkXML)))
 	if err != nil {
 		return 0, err
 	}
@@ -333,7 +306,7 @@ func evtCreateBookmark(bookmarkXML *uint16) (EvtHandle, error) {
 }
 
 func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags EvtRenderContextFlag) (EvtHandle, error) {
-	h, err := procEvtCreateRenderContext.CallRet(
+	h, err := winapi.ProcEvtCreateRenderContext.CallRet(
 		uintptr(valuePathsCount),
 		uintptr(unsafe.Pointer(valuePaths)),
 		uintptr(flags),
@@ -367,7 +340,7 @@ func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_
 }
 
 func evtExportLog(session EvtHandle, path, targetFilePath, query *uint16, flags EVT_EXPORTLOG_FLAGS) error {
-	return procEvtExportLog.Call(
+	return winapi.ProcEvtExportLog.Call(
 		uintptr(session),
 		uintptr(unsafe.Pointer(path)),
 		uintptr(unsafe.Pointer(targetFilePath)),
@@ -377,7 +350,7 @@ func evtExportLog(session EvtHandle, path, targetFilePath, query *uint16, flags 
 }
 
 func evtFormatMessage(publisherMetadata, event EvtHandle, messageID uint32, valueCount uint32, values *EvtVariant, flags EvtFormatMessageFlag, bufferSize uint32, buffer *byte, bufferUsed *uint32) error {
-	return procEvtFormatMessage.Call(
+	return winapi.ProcEvtFormatMessage.Call(
 		uintptr(publisherMetadata),
 		uintptr(event),
 		uintptr(messageID),
@@ -391,7 +364,7 @@ func evtFormatMessage(publisherMetadata, event EvtHandle, messageID uint32, valu
 }
 
 func evtGetEventMetadataProperty(eventMetadata EvtHandle, propertyID EvtEventMetadataPropertyID, flags uint32, bufferSize uint32, variant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetEventMetadataProperty.Call(
+	return winapi.ProcEvtGetEventMetadataProperty.Call(
 		uintptr(eventMetadata),
 		uintptr(propertyID),
 		uintptr(flags),
@@ -402,7 +375,7 @@ func evtGetEventMetadataProperty(eventMetadata EvtHandle, propertyID EvtEventMet
 }
 
 func evtGetObjectArrayProperty(objectArray EvtObjectArrayPropertyHandle, propertyID EvtPublisherMetadataPropertyID, arrayIndex uint32, flags uint32, bufferSize uint32, evtVariant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetObjectArrayProperty.Call(
+	return winapi.ProcEvtGetObjectArrayProperty.Call(
 		uintptr(objectArray),
 		uintptr(propertyID),
 		uintptr(arrayIndex),
@@ -414,14 +387,14 @@ func evtGetObjectArrayProperty(objectArray EvtObjectArrayPropertyHandle, propert
 }
 
 func evtGetObjectArraySize(objectArray EvtObjectArrayPropertyHandle, arraySize *uint32) error {
-	return procEvtGetObjectArraySize.Call(
+	return winapi.ProcEvtGetObjectArraySize.Call(
 		uintptr(objectArray),
 		uintptr(unsafe.Pointer(arraySize)),
 	)
 }
 
 func evtGetPublisherMetadataProperty(publisherMetadata EvtHandle, propertyID EvtPublisherMetadataPropertyID, flags uint32, bufferSize uint32, variant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetPublisherMetadataProperty.Call(
+	return winapi.ProcEvtGetPublisherMetadataProperty.Call(
 		uintptr(publisherMetadata),
 		uintptr(propertyID),
 		uintptr(flags),
@@ -432,7 +405,7 @@ func evtGetPublisherMetadataProperty(publisherMetadata EvtHandle, propertyID Evt
 }
 
 func evtNext(resultSet EvtHandle, eventArraySize uint32, eventArray *EvtHandle, timeout uint32, flags uint32, numReturned *uint32) error {
-	return procEvtNext.Call(
+	return winapi.ProcEvtNext.Call(
 		uintptr(resultSet),
 		uintptr(eventArraySize),
 		uintptr(unsafe.Pointer(eventArray)),
@@ -443,7 +416,7 @@ func evtNext(resultSet EvtHandle, eventArraySize uint32, eventArray *EvtHandle, 
 }
 
 func evtNextChannelPath(channelEnum EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return procEvtNextChannelPath.Call(
+	return winapi.ProcEvtNextChannelPath.Call(
 		uintptr(channelEnum),
 		uintptr(bufferSize),
 		uintptr(unsafe.Pointer(buffer)),
@@ -452,7 +425,7 @@ func evtNextChannelPath(channelEnum EvtHandle, bufferSize uint32, buffer *uint16
 }
 
 func evtNextEventMetadata(enumerator EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtNextEventMetadata.CallRet(uintptr(enumerator), uintptr(flags))
+	h, err := winapi.ProcEvtNextEventMetadata.CallRet(uintptr(enumerator), uintptr(flags))
 	if err != nil {
 		return 0, err
 	}
@@ -460,7 +433,7 @@ func evtNextEventMetadata(enumerator EvtHandle, flags uint32) (EvtHandle, error)
 }
 
 func evtNextPublisherId(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return procEvtNextPublisherId.Call(
+	return winapi.ProcEvtNextPublisherId.Call(
 		uintptr(enumerator),
 		uintptr(bufferSize),
 		uintptr(unsafe.Pointer(buffer)),
@@ -469,7 +442,7 @@ func evtNextPublisherId(enumerator EvtHandle, bufferSize uint32, buffer *uint16,
 }
 
 func evtOpenChannelEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenChannelEnum.CallRet(uintptr(session), uintptr(flags))
+	h, err := winapi.ProcEvtOpenChannelEnum.CallRet(uintptr(session), uintptr(flags))
 	if err != nil {
 		return 0, err
 	}
@@ -477,7 +450,7 @@ func evtOpenChannelEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
 }
 
 func evtOpenEventMetadataEnum(publisherMetadata EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenEventMetadataEnum.CallRet(uintptr(publisherMetadata), uintptr(flags))
+	h, err := winapi.ProcEvtOpenEventMetadataEnum.CallRet(uintptr(publisherMetadata), uintptr(flags))
 	if err != nil {
 		return 0, err
 	}
@@ -485,7 +458,7 @@ func evtOpenEventMetadataEnum(publisherMetadata EvtHandle, flags uint32) (EvtHan
 }
 
 func evtOpenLog(session EvtHandle, path *uint16, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenLog.CallRet(
+	h, err := winapi.ProcEvtOpenLog.CallRet(
 		uintptr(session),
 		uintptr(unsafe.Pointer(path)),
 		uintptr(flags),
@@ -497,7 +470,7 @@ func evtOpenLog(session EvtHandle, path *uint16, flags uint32) (EvtHandle, error
 }
 
 func evtOpenPublisherEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenPublisherEnum.CallRet(uintptr(session), uintptr(flags))
+	h, err := winapi.ProcEvtOpenPublisherEnum.CallRet(uintptr(session), uintptr(flags))
 	if err != nil {
 		return 0, err
 	}
@@ -505,7 +478,7 @@ func evtOpenPublisherEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
 }
 
 func evtOpenPublisherMetadata(session EvtHandle, publisherIdentity, logFilePath *uint16, locale uint32, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenPublisherMetadata.CallRet(
+	h, err := winapi.ProcEvtOpenPublisherMetadata.CallRet(
 		uintptr(session),
 		uintptr(unsafe.Pointer(publisherIdentity)),
 		uintptr(unsafe.Pointer(logFilePath)),
@@ -519,7 +492,7 @@ func evtOpenPublisherMetadata(session EvtHandle, publisherIdentity, logFilePath 
 }
 
 func evtQuery(session EvtHandle, path, query *uint16, flags uint32) (EvtHandle, error) {
-	h, err := procEvtQuery.CallRet(
+	h, err := winapi.ProcEvtQuery.CallRet(
 		uintptr(session),
 		uintptr(unsafe.Pointer(path)),
 		uintptr(unsafe.Pointer(query)),
@@ -532,7 +505,7 @@ func evtQuery(session EvtHandle, path, query *uint16, flags uint32) (EvtHandle, 
 }
 
 func evtRender(context, fragment EvtHandle, flags EvtRenderFlag, bufferSize uint32, buffer *byte, bufferUsed, propertyCount *uint32) error {
-	return procEvtRender.Call(
+	return winapi.ProcEvtRender.Call(
 		uintptr(context),
 		uintptr(fragment),
 		uintptr(flags),
@@ -544,7 +517,7 @@ func evtRender(context, fragment EvtHandle, flags EvtRenderFlag, bufferSize uint
 }
 
 func evtSeek(resultSet EvtHandle, position int64, bookmark EvtHandle, timeout uint32, flags uint32) error {
-	return procEvtSeek.Call(
+	return winapi.ProcEvtSeek.Call(
 		uintptr(resultSet),
 		uintptr(position),
 		uintptr(bookmark),
@@ -554,7 +527,7 @@ func evtSeek(resultSet EvtHandle, position int64, bookmark EvtHandle, timeout ui
 }
 
 func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *uint16, bookmark EvtHandle, context uintptr, callback syscall.Handle, flags EvtSubscribeFlag) (EvtHandle, error) {
-	h, err := procEvtSubscribe.CallRet(
+	h, err := winapi.ProcEvtSubscribe.CallRet(
 		uintptr(session),
 		uintptr(signalEvent),
 		uintptr(unsafe.Pointer(channelPath)),
@@ -571,7 +544,7 @@ func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *ui
 }
 
 func evtUpdateBookmark(bookmark, event EvtHandle) error {
-	return procEvtUpdateBookmark.Call(uintptr(bookmark), uintptr(event))
+	return winapi.ProcEvtUpdateBookmark.Call(uintptr(bookmark), uintptr(event))
 }
 
 // IsAvailable 检查wevtapi DLL是否可加载。

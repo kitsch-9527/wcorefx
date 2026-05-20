@@ -8,6 +8,7 @@ import (
 	"net"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -22,7 +23,7 @@ type DNSEntry struct {
 // Cache 返回当前 DNS 缓存内容。
 func Cache() ([]DNSEntry, error) {
 	var table unsafe.Pointer
-	_, err := procDnsGetCacheDataTable.CallRet(uintptr(unsafe.Pointer(&table)))
+	_, err := winapi.ProcDnsGetCacheDataTable.CallRet(uintptr(unsafe.Pointer(&table)))
 	if err != nil {
 		return nil, fmt.Errorf("DnsGetCacheDataTable failed: %w", err)
 	}

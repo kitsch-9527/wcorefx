@@ -11,8 +11,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var procGetSystemTimes = winapi.NewProc("kernel32.dll", "GetSystemTimes")
-
 // CPUTimes holds aggregated CPU time counters since system boot.
 type CPUTimes struct {
 	User   float64 // seconds
@@ -24,7 +22,7 @@ type CPUTimes struct {
 // KernelTime includes IdleTime, so System = KernelTime - IdleTime.
 func TotalCPUTimes() (*CPUTimes, error) {
 	var idle, kernel, user windows.Filetime
-	err := procGetSystemTimes.Call(
+	err := winapi.ProcGetSystemTimes.Call(
 		uintptr(unsafe.Pointer(&idle)),
 		uintptr(unsafe.Pointer(&kernel)),
 		uintptr(unsafe.Pointer(&user)),

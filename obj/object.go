@@ -19,7 +19,7 @@ const ptrSize = uint32(unsafe.Sizeof(uintptr(0)))
 // DriverList returns all loaded device driver base addresses.
 func DriverList() ([]uintptr, error) {
 	var lpcNeeded uint32
-	err := procEnumDeviceDrivers.Call(0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
+	err := winapi.ProcEnumDeviceDrivers.Call(0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
 	if err != nil && !winapi.IsErrInsufficientBuffer(err) {
 		return nil, fmt.Errorf("EnumDeviceDrivers first call failed: %w", err)
 	}
@@ -34,7 +34,7 @@ func DriverList() ([]uintptr, error) {
 	drivers := make([]uintptr, driverCount)
 
 	bufferSize := uint32(len(drivers)) * ptrSize
-	err = procEnumDeviceDrivers.Call(
+	err = winapi.ProcEnumDeviceDrivers.Call(
 		uintptr(unsafe.Pointer(&drivers[0])),
 		uintptr(bufferSize),
 		uintptr(unsafe.Pointer(&lpcNeeded)),
@@ -139,7 +139,7 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 	oa.Attributes = 0x40 // OBJ_CASE_INSENSITIVE
 
 	var handle windows.Handle
-	err = procNtOpenDirectoryObject.Call(
+	err = winapi.ProcNtOpenDirectoryObject.Call(
 		uintptr(unsafe.Pointer(&handle)),
 		uintptr(0x0003), // DIRECTORY_QUERY | DIRECTORY_TRAVERSE
 		uintptr(unsafe.Pointer(&oa)),

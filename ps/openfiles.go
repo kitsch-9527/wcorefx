@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -16,7 +17,7 @@ func getSystemHandleEntries() ([]systemHandleTableEntryEx, error) {
 
 	for tries := 0; tries < 3; tries++ {
 		var returnLen uint32
-		_, err := procNtQuerySystemInformation.CallRet(
+		_, err := winapi.ProcNtQuerySystemInformation.CallRet(
 			systemExtendedHandleInformation,
 			uintptr(unsafe.Pointer(&buf[0])),
 			uintptr(bufSize),
@@ -50,7 +51,7 @@ func getFinalPathName(h windows.Handle) (string, error) {
 	bufSize := uintptr(windows.MAX_PATH + 1)
 	buf := make([]uint16, bufSize)
 
-	r1, err := procGetFinalPathNameByHandle.CallRet(
+	r1, err := winapi.ProcGetFinalPathNameByHandleW.CallRet(
 		uintptr(h),
 		uintptr(unsafe.Pointer(&buf[0])),
 		bufSize,
@@ -64,7 +65,7 @@ func getFinalPathName(h windows.Handle) (string, error) {
 	if r1 > bufSize {
 		bufSize = r1
 		buf = make([]uint16, bufSize)
-		r1, err = procGetFinalPathNameByHandle.CallRet(
+			r1, err = winapi.ProcGetFinalPathNameByHandleW.CallRet(
 			uintptr(h),
 			uintptr(unsafe.Pointer(&buf[0])),
 			bufSize,

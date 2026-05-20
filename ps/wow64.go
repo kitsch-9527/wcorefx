@@ -10,14 +10,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var (
-	procGetNativeSystemInfo  = winapi.NewProc("kernel32.dll", "GetNativeSystemInfo")
-	processorArchitecture    uint
-)
+var processorArchitecture uint
 
 func init() {
 	var sInfo nttypes.SystemInfo
-	procGetNativeSystemInfo.Call(uintptr(unsafe.Pointer(&sInfo)))
+	winapi.ProcGetNativeSystemInfo.Call(uintptr(unsafe.Pointer(&sInfo)))
 	processorArchitecture = uint(sInfo.WProcessorArchitecture)
 }
 
@@ -31,7 +28,7 @@ func Is32BitProcess(h windows.Handle) bool {
 	}
 	var wow64 uint32
 	var retLen uint32
-	_, err := procNtQueryInformationProcess.CallRet(
+	_, err := winapi.ProcNtQueryInformationProcess.CallRet(
 		uintptr(h),
 		processWow64Information,
 		uintptr(unsafe.Pointer(&wow64)),

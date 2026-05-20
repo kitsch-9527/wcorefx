@@ -10,11 +10,9 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var procExitWindowsEx = winapi.NewProc("user32.dll", "ExitWindowsEx")
-
 func exitWindowsEx(flags uint32, reason uint32) error {
 	_ = enableShutdownPrivilege()
-	err := procExitWindowsEx.Call(uintptr(flags), uintptr(reason))
+	err := winapi.ProcExitWindowsEx.Call(uintptr(flags), uintptr(reason))
 	if err != nil {
 		return fmt.Errorf("ExitWindowsEx failed: %w", err)
 	}

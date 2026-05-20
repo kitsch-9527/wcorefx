@@ -11,20 +11,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var (
-	procFwpmEngineOpen               = winapi.NewProc("fwpuclnt.dll", "FwpmEngineOpen0", winapi.ConvErrnoReturn)
-	procFwpmEngineClose              = winapi.NewProc("fwpuclnt.dll", "FwpmEngineClose0", winapi.ConvErrnoReturn)
-	procFwpmFreeMemory               = winapi.NewProc("fwpuclnt.dll", "FwpmFreeMemory0", winapi.ConvErrnoReturn)
-	procFwpmCalloutCreateEnumHandle  = winapi.NewProc("fwpuclnt.dll", "FwpmCalloutCreateEnumHandle0", winapi.ConvErrnoReturn)
-	procFwpmCalloutDestroyEnumHandle = winapi.NewProc("fwpuclnt.dll", "FwpmCalloutDestroyEnumHandle0", winapi.ConvErrnoReturn)
-	procFwpmCalloutEnum              = winapi.NewProc("fwpuclnt.dll", "FwpmCalloutEnum0", winapi.ConvErrnoReturn)
-	procFwpmCalloutGetByKey          = winapi.NewProc("fwpuclnt.dll", "FwpmCalloutGetByKey0", winapi.ConvErrnoReturn)
-	procFwpmFilterCreateEnumHandle   = winapi.NewProc("fwpuclnt.dll", "FwpmFilterCreateEnumHandle0", winapi.ConvErrnoReturn)
-	procFwpmFilterDestroyEnumHandle  = winapi.NewProc("fwpuclnt.dll", "FwpmFilterDestroyEnumHandle0", winapi.ConvErrnoReturn)
-	procFwpmFilterEnum               = winapi.NewProc("fwpuclnt.dll", "FwpmFilterEnum0", winapi.ConvErrnoReturn)
-	procFwpmFilterGetByKey           = winapi.NewProc("fwpuclnt.dll", "FwpmFilterGetByKey0", winapi.ConvErrnoReturn)
-)
-
 // FwpmDisplayData0 对应 FWPM_DISPLAY_DATA0 结构。
 type FwpmDisplayData0 struct {
 	Name        *uint16
@@ -266,7 +252,7 @@ func (f *FwpmFilter0) ToGo() FwpmFilter {
 // FwpmEngineOpen 打开与 WFP 引擎的连接。
 func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte, session *FwpmSession0) (windows.Handle, error) {
 	var engineHandle windows.Handle
-	_, err := procFwpmEngineOpen.CallRet(
+	_, err := winapi.ProcFwpmEngineOpen.CallRet(
 		uintptr(unsafe.Pointer(serverName)),
 		uintptr(authnService),
 		uintptr(unsafe.Pointer(authIdentity)),
@@ -278,18 +264,18 @@ func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte,
 
 // FwpmEngineClose 关闭与 WFP 引擎的连接。
 func FwpmEngineClose(engineHandle windows.Handle) error {
-	return procFwpmEngineClose.Call(uintptr(engineHandle))
+	return winapi.ProcFwpmEngineClose.Call(uintptr(engineHandle))
 }
 
 // FwpmFreeMemory 释放 WFP 分配的内存。
 func FwpmFreeMemory(p unsafe.Pointer) {
-	procFwpmFreeMemory.Call(uintptr(p))
+	winapi.ProcFwpmFreeMemory.Call(uintptr(p))
 }
 
 // FwpmCalloutCreateEnumHandle 创建 WFP 标注枚举句柄。
 func FwpmCalloutCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
-	_, err := procFwpmCalloutCreateEnumHandle.CallRet(
+	_, err := winapi.ProcFwpmCalloutCreateEnumHandle.CallRet(
 		uintptr(engineHandle),
 		uintptr(unsafe.Pointer(enumTemplate)),
 		uintptr(unsafe.Pointer(&enumHandle)),
@@ -299,12 +285,12 @@ func FwpmCalloutCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte
 
 // FwpmCalloutDestroyEnumHandle 销毁 WFP 标注枚举句柄。
 func FwpmCalloutDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
-	return procFwpmCalloutDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
+	return winapi.ProcFwpmCalloutDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
 }
 
 // FwpmCalloutEnum 枚举 WFP 标注。
 func FwpmCalloutEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmCallout0, numReturned *uint32) error {
-	return procFwpmCalloutEnum.Call(
+	return winapi.ProcFwpmCalloutEnum.Call(
 		uintptr(engineHandle),
 		uintptr(enumHandle),
 		uintptr(numEntries),
@@ -315,7 +301,7 @@ func FwpmCalloutEnum(engineHandle, enumHandle windows.Handle, numEntries uint32,
 
 // FwpmCalloutGetByKey 通过 GUID 键获取 WFP 标注。
 func FwpmCalloutGetByKey(engineHandle windows.Handle, key *windows.GUID, callout ***FwpmCallout0) error {
-	return procFwpmCalloutGetByKey.Call(
+	return winapi.ProcFwpmCalloutGetByKey.Call(
 		uintptr(engineHandle),
 		uintptr(unsafe.Pointer(key)),
 		uintptr(unsafe.Pointer(callout)),
@@ -325,7 +311,7 @@ func FwpmCalloutGetByKey(engineHandle windows.Handle, key *windows.GUID, callout
 // FwpmFilterCreateEnumHandle 创建 WFP 过滤器枚举句柄。
 func FwpmFilterCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
-	_, err := procFwpmFilterCreateEnumHandle.CallRet(
+	_, err := winapi.ProcFwpmFilterCreateEnumHandle.CallRet(
 		uintptr(engineHandle),
 		uintptr(unsafe.Pointer(enumTemplate)),
 		uintptr(unsafe.Pointer(&enumHandle)),
@@ -335,12 +321,12 @@ func FwpmFilterCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte)
 
 // FwpmFilterDestroyEnumHandle 销毁 WFP 过滤器枚举句柄。
 func FwpmFilterDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
-	return procFwpmFilterDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
+	return winapi.ProcFwpmFilterDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
 }
 
 // FwpmFilterEnum 枚举 WFP 过滤器。
 func FwpmFilterEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmFilter0, numReturned *uint32) error {
-	return procFwpmFilterEnum.Call(
+	return winapi.ProcFwpmFilterEnum.Call(
 		uintptr(engineHandle),
 		uintptr(enumHandle),
 		uintptr(numEntries),
@@ -351,7 +337,7 @@ func FwpmFilterEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, 
 
 // FwpmFilterGetByKey 通过 GUID 键获取 WFP 过滤器。
 func FwpmFilterGetByKey(engineHandle windows.Handle, key *windows.GUID, filter ***FwpmFilter0) error {
-	return procFwpmFilterGetByKey.Call(
+	return winapi.ProcFwpmFilterGetByKey.Call(
 		uintptr(engineHandle),
 		uintptr(unsafe.Pointer(key)),
 		uintptr(unsafe.Pointer(filter)),

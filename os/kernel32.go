@@ -10,13 +10,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var (
-	procGetSystemInfo              = winapi.NewProc("kernel32.dll", "GetNativeSystemInfo")
-	procGetTickCount64             = winapi.NewProc("kernel32.dll", "GetTickCount64")
-	procGlobalMemoryStatusEx       = winapi.NewProc("kernel32.dll", "GlobalMemoryStatusEx")
-	procRtlGetNtVersionNumbers     = winapi.NewProc("ntdll.dll", "RtlGetNtVersionNumbers")
-	procGetSystemDefaultLocaleName = winapi.NewProc("kernel32.dll", "GetSystemDefaultLocaleName")
-)
 
 const localeNameMaxLength = 85
 
@@ -57,19 +50,19 @@ type MEMORYSTATUSEX struct {
 
 func getNativeSystemInfo() SYSTEM_INFO {
 	var info SYSTEM_INFO
-	procGetSystemInfo.Call(uintptr(unsafe.Pointer(&info)))
+	winapi.ProcGetNativeSystemInfo.Call(uintptr(unsafe.Pointer(&info)))
 	return info
 }
 
 func getTickCount64() uint64 {
-	ret, _ := procGetTickCount64.CallRet()
+	ret, _ := winapi.ProcGetTickCount64.CallRet()
 	return uint64(ret)
 }
 
 func globalMemoryStatusEx() (MEMORYSTATUSEX, error) {
 	var ms MEMORYSTATUSEX
 	ms.dwLength = uint32(unsafe.Sizeof(ms))
-	err := procGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms)))
+	err := winapi.ProcGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&ms)))
 	if err != nil {
 		return ms, fmt.Errorf("GlobalMemoryStatusEx failed: %w", err)
 	}
@@ -89,7 +82,7 @@ func MemoryStatusEx() (MEMORYSTATUSEX, error) {
 // GetSystemDefaultLocaleName 返回系统默认区域名称（如 "en-US"、"zh-CN"）。
 func GetSystemDefaultLocaleName() (string, error) {
 	var buf [localeNameMaxLength]uint16
-	_, err := procGetSystemDefaultLocaleName.CallRet(
+	_, err := winapi.ProcGetSystemDefaultLocaleName.CallRet(
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(localeNameMaxLength),
 	)

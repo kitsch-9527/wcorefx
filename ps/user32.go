@@ -12,13 +12,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var (
-	procEnumWindows     = winapi.NewProc("user32.dll", "EnumWindows")
-	procGetWindowTextW  = winapi.NewProc("user32.dll", "GetWindowTextW")
-	procGetClassNameW   = winapi.NewProc("user32.dll", "GetClassNameW")
-	procIsWindowVisible = winapi.NewProc("user32.dll", "IsWindowVisible")
-)
-
 // Windows 返回所有顶层窗口列表
 func Windows() ([]WindowInfo, error) {
 	var wins []WindowInfo
@@ -26,13 +19,13 @@ func Windows() ([]WindowInfo, error) {
 		var buf [512]uint16
 		var classBuf [256]uint16
 
-		procGetWindowTextW.CallRet(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		winapi.ProcGetWindowTextW.CallRet(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 		title := windows.UTF16ToString(buf[:])
 
-		procGetClassNameW.CallRet(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
+		winapi.ProcGetClassNameW.CallRet(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
 		className := windows.UTF16ToString(classBuf[:])
 
-		visible, _ := procIsWindowVisible.CallRet(hwnd)
+		visible, _ := winapi.ProcIsWindowVisible.CallRet(hwnd)
 
 		wins = append(wins, WindowInfo{
 			HWND:      hwnd,
@@ -43,7 +36,7 @@ func Windows() ([]WindowInfo, error) {
 		return 1
 	})
 
-	r1, _ := procEnumWindows.CallRet(cb, 0)
+	r1, _ := winapi.ProcEnumWindows.CallRet(cb, 0)
 	if r1 == 0 {
 		return nil, fmt.Errorf("EnumWindows failed")
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -18,7 +19,7 @@ func IOCounters(pid uint32) (*ProcessIOCounters, error) {
 	defer windows.CloseHandle(h)
 
 	var counters ProcessIOCounters
-	err = procGetProcessIoCounters.Call(
+	err = winapi.ProcGetProcessIoCounters.Call(
 		uintptr(h),
 		uintptr(unsafe.Pointer(&counters)),
 	)

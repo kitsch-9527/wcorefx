@@ -5,6 +5,7 @@ package ps
 import (
 	"fmt"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -16,7 +17,7 @@ func Suspend(pid uint32) error {
 	}
 	defer windows.CloseHandle(h)
 
-	err = procNtSuspendProcess.Call(uintptr(h))
+	err = winapi.ProcNtSuspendProcess.Call(uintptr(h))
 	if err != nil {
 		return fmt.Errorf("NtSuspendProcess failed: %w", err)
 	}
@@ -31,7 +32,7 @@ func Resume(pid uint32) error {
 	}
 	defer windows.CloseHandle(h)
 
-	err = procNtResumeProcess.Call(uintptr(h))
+	err = winapi.ProcNtResumeProcess.Call(uintptr(h))
 	if err != nil {
 		return fmt.Errorf("NtResumeProcess failed: %w", err)
 	}

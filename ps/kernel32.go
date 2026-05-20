@@ -9,16 +9,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var (
-	procGetProcessHandleCount   = winapi.NewProc("kernel32.dll", "GetProcessHandleCount")
-	procGetProcessIoCounters    = winapi.NewProc("kernel32.dll", "GetProcessIoCounters")
-	procGetPriorityClass        = winapi.NewProc("kernel32.dll", "GetPriorityClass")
-	procGetFinalPathNameByHandle = winapi.NewProc("kernel32.dll", "GetFinalPathNameByHandleW")
-)
-
 func getProcessHandleCount(h windows.Handle) (uint32, error) {
 	var count uint32
-	err := procGetProcessHandleCount.Call(
+	err := winapi.ProcGetProcessHandleCount.Call(
 		uintptr(h),
 		uintptr(unsafe.Pointer(&count)),
 	)

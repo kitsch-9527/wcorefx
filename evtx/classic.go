@@ -12,13 +12,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Proc declarations for classic Event Logging API (advapi32.dll).
-var (
-	procOpenEventLog   = winapi.NewProc("advapi32.dll", "OpenEventLogW")
-	procBackupEventLog = winapi.NewProc("advapi32.dll", "BackupEventLogW")
-	procCloseEventLog  = winapi.NewProc("advapi32.dll", "CloseEventLog")
-)
-
 // ClassicExportLog exports events from a channel to a .evtx file using the
 // classic Event Logging API (BackupEventLogW). Unlike EvtExportLog from wevtapi,
 // this function is reliable across all Windows versions and doesn't require
@@ -51,17 +44,17 @@ func ClassicExportLog(channel, targetPath string) error {
 		return fmt.Errorf("UTF16PtrFromString(%q): %w", targetPath, err)
 	}
 
-	handle, err := procOpenEventLog.CallRet(0, uintptr(unsafe.Pointer(chPtr)))
+	handle, err := winapi.ProcOpenEventLogW.CallRet(0, uintptr(unsafe.Pointer(chPtr)))
 	if err != nil {
 		return fmt.Errorf("OpenEventLogW(%q): %w", channel, err)
 	}
 	defer func() {
 		if handle != 0 {
-			_ = procCloseEventLog.Call(handle)
+			_ = winapi.ProcCloseEventLog.Call(handle)
 		}
 	}()
 
-	if err := procBackupEventLog.Call(handle, uintptr(unsafe.Pointer(targetPtr))); err != nil {
+	if err := winapi.ProcBackupEventLogW.Call(handle, uintptr(unsafe.Pointer(targetPtr))); err != nil {
 		return fmt.Errorf("BackupEventLogW(%q -> %q): %w", channel, targetPath, err)
 	}
 

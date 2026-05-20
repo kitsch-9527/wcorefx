@@ -10,11 +10,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var (
-	procLookupPrivilegeNameW = winapi.NewProc("Advapi32.dll", "LookupPrivilegeNameW")
-	procCheckTokenMembership = winapi.NewProc("Advapi32.dll", "CheckTokenMembership")
-)
-
 // NETSETUP_JOIN_STATUS 镜像 NetSetup.h 中的 C 枚举类型。
 type NETSETUP_JOIN_STATUS uint32
 
@@ -47,7 +42,7 @@ type ElevationInfo struct {
 // CheckTokenMembership 检查指定令牌是否属于指定的 SID 组。
 func CheckTokenMembership(TokenHandle windows.Handle, SidToCheck *windows.SID) (bool, error) {
 	var isMember uint32
-	err := procCheckTokenMembership.Call(
+	err := winapi.ProcCheckTokenMembership.Call(
 		uintptr(TokenHandle),
 		uintptr(unsafe.Pointer(SidToCheck)),
 		uintptr(unsafe.Pointer(&isMember)),
@@ -60,7 +55,7 @@ func CheckTokenMembership(TokenHandle windows.Handle, SidToCheck *windows.SID) (
 
 // LookupPrivilegeName 封装 Advapi32 的 LookupPrivilegeNameW 函数。
 func LookupPrivilegeName(lpSystemName *uint16, lpLuid *windows.LUID, lpName *uint16, cchName *uint32) error {
-	return procLookupPrivilegeNameW.Call(
+	return winapi.ProcLookupPrivilegeNameW.Call(
 		uintptr(unsafe.Pointer(lpSystemName)),
 		uintptr(unsafe.Pointer(lpLuid)),
 		uintptr(unsafe.Pointer(lpName)),

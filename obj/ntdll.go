@@ -9,12 +9,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var (
-	procNtQuerySystemInformation = winapi.NewProc("ntdll.dll", "NtQuerySystemInformation", winapi.ConvNTSTATUS)
-	procNtQueryDirectoryObject   = winapi.NewProc("ntdll.dll", "NtQueryDirectoryObject", winapi.ConvNTSTATUS)
-	procNtOpenDirectoryObject   = winapi.NewProc("ntdll.dll", "NtOpenDirectoryObject", winapi.ConvNTSTATUS)
-)
-
 const (
 	systemModuleInformation = 11
 )
@@ -52,7 +46,7 @@ type objectDirectoryInformation struct {
 }
 
 func ntQuerySystemInformation(infoClass uint32, buf unsafe.Pointer, bufSize uint32, returnLen *uint32) error {
-	return procNtQuerySystemInformation.Call(
+	return winapi.ProcNtQuerySystemInformation.Call(
 		uintptr(infoClass),
 		uintptr(buf),
 		uintptr(bufSize),
@@ -61,7 +55,7 @@ func ntQuerySystemInformation(infoClass uint32, buf unsafe.Pointer, bufSize uint
 }
 
 func ntQueryDirectoryObject(handle uintptr, buf unsafe.Pointer, bufSize uint32, retLength *uint32, context *uint32, returnSingleEntry, restartScan uint32) error {
-	r1, err := procNtQueryDirectoryObject.CallRet(
+	r1, err := winapi.ProcNtQueryDirectoryObject.CallRet(
 		handle,
 		uintptr(buf),
 		uintptr(bufSize),

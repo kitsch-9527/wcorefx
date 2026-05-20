@@ -10,11 +10,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-var (
-	procWTSQuerySessionInformationW = winapi.NewProc("wtsapi32.dll", "WTSQuerySessionInformationW")
-	procWTSFreeMemory              = winapi.NewProc("wtsapi32.dll", "WTSFreeMemory")
-)
-
 const (
 	WTS_CURRENT_SESSION       = ^uint32(0)
 	WTS_CURRENT_SERVER_HANDLE = 0
@@ -24,7 +19,7 @@ const (
 func wtsQuerySessionInformation(sessionID uint32) (string, error) {
 	var name *uint16
 	var size uint32
-	err := procWTSQuerySessionInformationW.Call(
+	err := winapi.ProcWTSQuerySessionInformationW.Call(
 		WTS_CURRENT_SERVER_HANDLE,
 		uintptr(sessionID),
 		WTSUserName,
@@ -34,6 +29,6 @@ func wtsQuerySessionInformation(sessionID uint32) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer procWTSFreeMemory.Call(uintptr(unsafe.Pointer(name)))
+	defer winapi.ProcWTSFreeMemory.Call(uintptr(unsafe.Pointer(name)))
 	return windows.UTF16PtrToString(name), nil
 }
