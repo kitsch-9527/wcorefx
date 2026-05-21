@@ -91,29 +91,6 @@ type Domain struct {
 	Status string
 }
 
-// VerifyFileSignature 使用 WinVerifyTrustEx 验证文件的数字签名。
-//   path - 要验证的文件路径。
-//   返回 - 验证成功返回 nil，否则返回错误信息。
-func VerifyFileSignature(path string) error {
-	fileInfo := windows.WinTrustFileInfo{
-		Size:     uint32(unsafe.Sizeof(windows.WinTrustFileInfo{})),
-		FilePath: windows.StringToUTF16Ptr(path),
-	}
-	winT := windows.WinTrustData{
-		Size:                            uint32(unsafe.Sizeof(windows.WinTrustData{})),
-		UIChoice:                        windows.WTD_UI_NONE,
-		RevocationChecks:                windows.WTD_REVOKE_NONE,
-		UnionChoice:                     windows.WTD_CHOICE_FILE,
-		StateAction:                     windows.WTD_STATEACTION_VERIFY,
-		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&fileInfo),
-	}
-	err := windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
-	if err != nil {
-		return fmt.Errorf("WinVerifyTrustEx failed: %w", err)
-	}
-	return nil
-}
-
 // EnableDebugPrivilege 启用 SeDebugPrivilege，useNative 为 true 时使用 ntdll RtlAdjustPrivilege，否则使用标准 AdjustTokenPrivileges。
 //   useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
 //   返回 - 操作成功返回 true，否则返回 false。

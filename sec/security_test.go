@@ -63,14 +63,11 @@ func TestVerifyFileSignature(t *testing.T) {
 		t.Skipf("Cannot determine executable path: %v", err)
 	}
 
-	err = VerifyFileSignature(exe)
+	info, err := VerifyFileSignature(exe)
 	if err != nil {
-		// The test binary may or may not be signed; log the result but
-		// don't fail.
-		t.Logf("VerifyFileSignature(%q) = %v (expected if unsigned)", exe, err)
-	} else {
-		t.Logf("VerifyFileSignature(%q) passed", exe)
+		t.Fatalf("VerifyFileSignature(%q) failed: %v", exe, err)
 	}
+	t.Logf("VerifyFileSignature(%q) = status=%s subject_cn=%q", exe, info.Status, info.SubjectCN)
 }
 
 func TestTokenElevation(t *testing.T) {

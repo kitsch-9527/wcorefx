@@ -77,7 +77,9 @@ KISS + Unix 原则重构，参考 UNONE/KNONE (BlackINT3/none) 架构，清理�
 
 | 文件 | 来源 | 说明 |
 |------|------|------|
-| `security.go` | 合并改写 | `IsAdmin()`, `TokenElevation()`, `LookupSIDAccount()`, `VerifyFileSignature()`, `EnableDebugPrivilege()`, `DisableDebugPrivilege()`, `EnablePrivilege()`, `DisablePrivilege()`, `GetProcessPrivileges()`, `GetProcessPrivilegesByHandle()`, `GetDomainJoinInfo()` |
+| `security.go` | 合并改写 | `IsAdmin()`, `TokenElevation()`, `LookupSIDAccount()`, `EnableDebugPrivilege()`, `DisableDebugPrivilege()`, `EnablePrivilege()`, `DisablePrivilege()`, `GetProcessPrivileges()`, `GetProcessPrivilegesByHandle()`, `GetDomainJoinInfo()` |
+| `signature.go` | 新建 | `SignatureInfo{Status, SubjectCN, SubjectO, IssuerCN, IssuerO, Serial, Timestamp}`, `VerifyFileSignature(path) (SignatureInfo, error)`，Timestamp 支持 RFC 3161 时间戳提取 |
+| `crypt32.go` | 新建 | Crypt32.dll 私有 syscall 封装（`CryptMsgClose`, `CryptMsgGetParam`），仅供 signature 使用 |
 | `ntdll.go` | 迁入 | `RtlAdjustPrivilege` |
 | `format.go` | 保留 | `FormatSIDAttributes`, `FormatPrivilegeStatus`, `FormatJoinStatus` |
 
