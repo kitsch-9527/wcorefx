@@ -13,13 +13,17 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 
 | 包 | 功能领域 | 核心能力 |
 |----|---------|---------|
-| [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、关机控制 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌查询 |
+| [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
+| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume |
 | [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
-| [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源信息 |
-| [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、NT 路径转换 |
-| [reg](#reg--注册表模块) | 注册表 | 注册表路径检查、值查询（支持 HKLM/HKCU 等根键缩写） |
-| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、地址转换 |
+| [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
+| [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
+| [reg](#reg--注册表模块) | 注册表 | 路径检查、值读写、键枚举、子项管理（支持 HKLM/HKCU 等根键缩写） |
+| [dns](#dns--dns-缓存模块) | DNS | DNS 缓存枚举（类型 A/AAAA 记录） |
+| [svc](#svc--服务模块) | 服务管理 | 服务列表查询、状态检查、配置信息 |
+| [task](#task--计划任务模块) | 计划任务 | 任务列表枚举、XML 解析 |
+| [wmi](#wmi--wmi-查询模块) | WMI | WMI 连接、动态查询、结构化查询、预定义类型查询 |
+| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数 |
 | [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
 
@@ -56,8 +60,21 @@ import "github.com/kitsch-9527/wcorefx/os"
 | `Getenv(name)` | 返回环境变量值（支持 %PATH% 展开） |
 | `Environ()` | 返回全部环境变量（map[string]string） |
 | `CPUModel()` | 返回 CPU 型号名称（如 "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz"） |
+| `TotalCPUTimes()` | 返回系统总 CPU 时间（User/System/Idle，秒） |
+| `LogicalCPUCount()` | 返回逻辑 CPU 数量（支持 >64 处理器组） |
+| `PhysicalCPUCount()` | 返回物理 CPU 核心数量 |
+| `KernelArch()` | 返回内核架构（如 "x86_64"） |
+| `GetCPUInfo()` | 返回 CPU 详细信息（型号/Core/线程/频率/架构） |
+| `GetProcInfo()` | 返回当前进程的 CPU/架构信息缓存 |
 | `Memory()` | 返回系统物理内存和虚拟内存信息（`MemoryInfo`：总量/可用/已用/使用率） |
+| `GetSwapMemory()` | 返回系统交换内存信息（总量/可用/已用） |
+| `GetExtendedMemory()` | 返回扩展内存信息（提交限制/提交总量） |
 | `Drives()` | 返回所有逻辑驱动器信息（`DriveInfo`：盘符/类型/总空间/可用空间） |
+| `GetHostInfo()` | 返回主机信息（平台/版本/架构/Uptime/HostID） |
+| `NativeSystemInfo()` | 返回 `SYSTEM_INFO` 结构体 |
+| `MemoryStatusEx()` | 返回 `MEMORYSTATUSEX` 结构体 |
+| `GetSystemDefaultLocaleName()` | 返回系统默认区域设置名称 |
+| `NativePathToDosPath(nativePath)` | 将 NT 原生路径转换为 DOS 路径（如 \SystemRoot → C:\Windows） |
 | `DosErrorMsg(code)` | 返回 Windows 错误码对应的描述文本 |
 | `Reboot()` | 重启系统（需 SE_SHUTDOWN_NAME 权限） |
 | `Poweroff()` | 关闭系统（需 SE_SHUTDOWN_NAME 权限） |
@@ -76,15 +93,24 @@ import "github.com/kitsch-9527/wcorefx/ps"
 |------|------|
 | `List()` | 返回所有正在运行的进程快照 |
 | `Find(name)` | 根据可执行文件名模糊匹配查找进程 |
+| `Exists(pid)` | 检查进程是否存在（处理 pid%4 边缘情况） |
 | `CommandLine(pid)` | 返回指定 PID 进程的命令行参数 |
 | `MemoryInfo(pid)` | 返回进程内存计数器信息 |
 | `Times(pid)` | 返回进程创建/退出/内核/用户时间 |
+| `CPUTimes(pid)` | 返回进程 CPU 时间（CreateTime/ExitTime/KernelTime/UserTime） |
 | `Path(pid)` | 返回进程可执行文件完整路径 |
 | `User(pid)` | 返回进程所属域\用户名 |
-| `IsTerminated(pid)` | 检查进程是否已终止 |
 | `ParentID(pid)` | 返回父进程 ID |
 | `SessionID(pid)` | 返回进程所属会话 ID |
+| `IsTerminated(pid)` | 检查进程是否已终止 |
 | `Modules(pid)` | 返回进程加载的模块列表 |
+| `IOCounters(pid)` | 返回进程 I/O 计数器（读写操作/传输计数） |
+| `Cwd(pid)` | 返回进程当前工作目录 |
+| `Environment(pid)` | 返回进程环境变量列表 |
+| `OpenFiles(pid)` | 枚举进程打开的文件句柄 |
+| `Suspend(pid)` | 挂起进程 |
+| `Resume(pid)` | 恢复进程 |
+| `Priority(pid)` | 返回进程优先级（Unix nice 值） |
 
 ---
 
@@ -123,7 +149,7 @@ import "github.com/kitsch-9527/wcorefx/sec"
 
 ## fs — 文件模块
 
-提供文件时间戳和版本资源信息查询。
+提供文件时间戳、版本资源信息、目录操作、文件哈希和磁盘 I/O 功能。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/fs"
@@ -134,8 +160,19 @@ import "github.com/kitsch-9527/wcorefx/fs"
 | `CreateTime(path)` | 返回文件创建时间（Unix 时间戳） |
 | `AccessTime(path)` | 返回文件最后访问时间（Unix 时间戳） |
 | `ModifyTime(path)` | 返回文件最后修改时间（Unix 时间戳） |
+| `CopyCreationTime(src, dst)` | 复制文件的创建时间（FILETIME 精度） |
+| `GetAttrs(path)` | 返回文件 Windows 属性标志 |
+| `SetAttrs(path, attrs)` | 设置文件 Windows 属性标志 |
 | `VersionInfo(path)` | 返回文件版本字符串（major.minor.build.revision） |
 | `Info(path, infoType, translation)` | 返回文件版本资源中指定的信息字段 |
+| `Sha1(path)` | 返回文件 SHA1 散列值（40 字符十六进制） |
+| `ListDir(path)` | 列出目录下所有条目（`DirEntry`：名称/路径/大小/修改时间） |
+| `Volumes()` | 返回所有逻辑卷信息（名称/标签/类型/总大小/空闲大小） |
+| `DirDel(path)` | 删除指定目录 |
+| `Exists(path)` | 检查路径是否存在 |
+| `EnsureDir(path)` | 确保目录存在，不存在则创建 |
+| `ResetDir(path)` | 清空目录（删除后重建） |
+| `GetDiskIOCounters(drive)` | 返回磁盘 I/O 计数器（读写字节/次数/时间） |
 
 支持的版本信息类型（`InfoType`）：
 - `FileDescription`、`CompanyName`、`OriginalFileName`
@@ -145,7 +182,7 @@ import "github.com/kitsch-9527/wcorefx/fs"
 
 ## obj — 对象模块
 
-提供内核对象查询和 NT 路径转换功能。
+提供内核对象查询功能。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/obj"
@@ -156,13 +193,15 @@ import "github.com/kitsch-9527/wcorefx/obj"
 | `DriverList()` | 返回所有已加载设备驱动的基础地址列表 |
 | `DriverName(driver)` | 返回指定驱动地址对应的驱动文件名 |
 | `DriverPath(driver)` | 返回指定驱动地址对应的驱动文件路径 |
-| `NativePathToDosPath(nativePath)` | 将 NT 原生路径转换为 DOS 路径（如 \SystemRoot → C:\Windows） |
+| `KernelModules()` | 返回所有已加载内核模块信息（地址/名称/路径/大小） |
+| `ObjectDirectory(objectName)` | 列出 NT 对象目录下的所有条目 |
+| `Devices()` | 枚举所有设备对象 |
 
 ---
 
 ## reg — 注册表模块
 
-提供 Windows 注册表查询功能，支持所有标准根键缩写。
+提供 Windows 注册表读写功能，支持所有标准根键缩写。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/reg"
@@ -172,14 +211,37 @@ import "github.com/kitsch-9527/wcorefx/reg"
 
 | 函数 | 说明 |
 |------|------|
+| `ParsePath(path)` | 解析注册表路径为根键和子键路径 |
 | `CheckPath(path)` | 检查注册表路径是否存在 |
 | `GetValue(path, key)` | 获取注册表指定路径下键的字符串值 |
+| `SetString(path, key, value)` | 设置注册表字符串值 |
+| `SetDWORD(path, key, value)` | 设置注册表 DWORD 值 |
+| `EnumValues(path)` | 枚举注册表路径下所有值 |
+| `EnumSubKeys(path)` | 枚举注册表路径下所有子项 |
+| `CreateKey(path)` | 创建注册表键 |
+| `DeleteKey(path)` | 删除注册表键 |
+| `DeleteValue(path, key)` | 删除注册表键值 |
+
+---
+
+## dns — DNS 缓存模块
+
+提供 Windows DNS 缓存信息查询功能。
+
+```go
+import "github.com/kitsch-9527/wcorefx/dns"
+```
+
+| 函数/类型 | 说明 |
+|-----------|------|
+| `DNSEntry` | DNS 缓存条目（名称/IP/类型/TTL） |
+| `Cache()` | 返回当前 DNS 缓存内容（A 和 AAAA 记录） |
 
 ---
 
 ## netapi — 网络模块
 
-提供 TCP/UDP 端点查询和 Windows Filtering Platform 枚举。
+提供 TCP/UDP 端点查询、Windows Filtering Platform 枚举、网络接口和路由信息。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/netapi"
@@ -195,14 +257,88 @@ import "github.com/kitsch-9527/wcorefx/netapi"
 | `InetNtoa(addr)` | 将 uint32 网络字节序地址转为 IPv4 字符串 |
 | `InetNtoa6(addr)` | 将 16 字节数组转为 IPv6 字符串 |
 | `Ntohs(port)` | 将网络字节序端口转为主机字节序 |
-| `WfpCallouts()` | 枚举 WFP 标注（Callout） |
-| `WfpFilters()` | 枚举 WFP 过滤规则 |
+| `Interfaces()` | 返回所有网络接口信息（IP/MAC/状态/速度） |
+| `GetNetIOCounters()` | 返回每个网络接口的 I/O 计数器（字节/包/错误） |
+| `ARP()` | 返回 ARP 缓存表 |
+| `Route()` | 返回路由表 |
+| `WfpCallouts(session)` | 枚举 WFP 标注（Callout） |
+| `WfpFilters(session)` | 枚举 WFP 过滤规则 |
+| `NewWfpSession()` | 创建 WFP 引擎会话 |
 
 WFP 底层函数（`fwpuclnt.go`）：
 - `FwpmEngineOpen/Close` — 打开/关闭 WFP 引擎会话
 - `FwpmCalloutCreateEnumHandle/Enum/GetByKey` — 标注枚举与查询
 - `FwpmFilterCreateEnumHandle/Enum/GetByKey` — 过滤规则枚举与查询
 - `FwpmFreeMemory` — 释放 WFP 内存
+
+---
+
+## svc — 服务模块
+
+提供 Windows 服务枚举和信息查询功能。
+
+```go
+import "github.com/kitsch-9527/wcorefx/svc"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `List()` | 返回所有正在运行的服务列表（名称/状态/PID/启动类型/账户） |
+| `Status(name)` | 返回指定服务的当前状态 |
+| `Config(name)` | 返回指定服务的配置信息（启动类型/账户） |
+
+| 类型 | 说明 |
+|------|------|
+| `ServiceInfo` | 服务信息结构体（Name/DisplayName/Status/PID/StartType/Account） |
+
+---
+
+## task — 计划任务模块
+
+提供 Windows 计划任务枚举和 XML 解析功能。
+
+```go
+import "github.com/kitsch-9527/wcorefx/task"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `List()` | 枚举系统所有计划任务（名称/启用状态/命令/参数/作者/账户） |
+| `ListFrom(dir)` | 枚举指定目录下的所有计划任务 |
+| `ParseXML(data)` | 解析任务 XML 字节数据为 `TaskInfo` |
+
+| 类型 | 说明 |
+|------|------|
+| `TaskInfo` | 计划任务信息（Name/Path/Enabled/Command/Arguments/Author/UserId） |
+
+---
+
+## wmi — WMI 查询模块
+
+提供 Windows Management Instrumentation 查询功能，支持动态结果和结构化映射。
+
+```go
+import "github.com/kitsch-9527/wcorefx/wmi"
+```
+
+| 函数/方法 | 说明 |
+|-----------|------|
+| `Connect(namespace...)` | 建立 WMI 连接会话（默认 root\cimv2） |
+| `Session.Close()` | 关闭 WMI 连接并释放 COM 资源 |
+| `Session.Query(wql)` | 执行 WQL 查询，返回动态 `QueryResult`（列名 + 行数据） |
+| `Session.QueryStruct(wql, dest)` | 执行 WQL 查询并映射到结构体切片（支持 `wmi` 标签） |
+| `Session.QueryBIOS()` | 查询 `Win32_BIOS` → `[]BIOS` |
+| `Session.QueryComputerSystem()` | 查询 `Win32_ComputerSystem` → `[]ComputerSystem` |
+| `Session.QueryProcessor()` | 查询 `Win32_Processor` → `[]Processor` |
+| `Session.QueryPhysicalMemory()` | 查询 `Win32_PhysicalMemory` → `[]PhysicalMemory` |
+| `Session.QueryDiskDrive()` | 查询 `Win32_DiskDrive` → `[]DiskDrive` |
+| `Session.QueryLogicalDisk()` | 查询 `Win32_LogicalDisk` → `[]LogicalDisk` |
+| `Session.QueryNetworkAdapter()` | 查询 `Win32_NetworkAdapter` → `[]NetworkAdapter` |
+| `Session.QueryOperatingSystem()` | 查询 `Win32_OperatingSystem` → `[]OperatingSystem` |
+| `Session.QueryVideoController()` | 查询 `Win32_VideoController` → `[]VideoController` |
+
+支持的 WMI 类型：`BIOS`、`ComputerSystem`、`Processor`、`PhysicalMemory`、
+`DiskDrive`、`LogicalDisk`、`NetworkAdapter`、`OperatingSystem`、`VideoController`
 
 ---
 
