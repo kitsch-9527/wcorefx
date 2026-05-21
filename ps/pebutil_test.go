@@ -3,6 +3,7 @@
 package ps
 
 import (
+	"fmt"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -24,6 +25,37 @@ func TestGetUserProcessParams64(t *testing.T) {
 		params.CommandLineLength, params.ImagePathNameLength)
 }
 
+// TestGetUserProcessParams64_AllProcessesCommandLine verifies that CommandLine
+// does not panic for ANY visible process. This directly reproduces the crash
+// condition: processes whose PEB is accessible but PROCESS_PARAMETERS memory
+// reads return 0 bytes (empty slice, not nil).
+func TestGetUserProcessParams64_AllProcessesCommandLine(t *testing.T) {
+	procs, err := List()
+	if err != nil {
+		t.Fatalf("List() failed: %v", err)
+	}
+	for _, p := range procs {
+		pid := p.ProcessID
+		if pid == 0 || pid == 4 {
+			continue // known to fail at OpenProcess, not interesting
+		}
+		t.Run(fmt.Sprintf("PID_%d", pid), func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("panic for PID %d: %v", pid, r)
+				}
+			}()
+			cmd, err := CommandLine(pid)
+			if err != nil {
+				t.Logf("CommandLine(%d): %v (expected for some processes)", pid, err)
+			} else {
+				t.Logf("CommandLine(%d): %q", pid, cmd)
+			}
+		})
+	}
+}
+
+// TestConvertUTF16ToString 测试 UTF16 转 UTF8 转换函数。已在其他文件中存在，此处只做兼容性断言。
 func TestConvertUTF16ToString(t *testing.T) {
 	tests := []struct {
 		name string

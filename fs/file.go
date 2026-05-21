@@ -207,6 +207,9 @@ func Info(path string, infoType InfoType, subTranslation *string) (string, error
 
 // getFileInfoByBlock extracts version information from a version resource block.
 func getFileInfoByBlock(versionInfo []byte, infoType InfoType, subTranslation *string) (string, error) {
+	if len(versionInfo) < int(unsafe.Sizeof(windows.VS_FIXEDFILEINFO{})) {
+		return "", fmt.Errorf("version info buffer too small: %d bytes", len(versionInfo))
+	}
 	type langAndCodePage struct {
 		Language uint16
 		CodePage uint16
@@ -271,6 +274,9 @@ func getResourceVersionInfo(path string) ([]byte, error) {
 	err = windows.GetFileVersionInfo(path, 0, bufferSize, unsafe.Pointer(&buffer[0]))
 	if err != nil {
 		return nil, fmt.Errorf("GetFileVersionInfo failed: %w", err)
+	}
+	if len(buffer) < int(unsafe.Sizeof(windows.VS_FIXEDFILEINFO{})) {
+		return nil, fmt.Errorf("version info data too small: %d bytes", len(buffer))
 	}
 	return buffer, nil
 }
@@ -369,6 +375,9 @@ func VersionInfo(path string) (FileVersion, error) {
 		return FileVersion{}, fmt.Errorf("getResourceVersionInfo failed: %w", err)
 	}
 
+	if len(versionInfo) < int(unsafe.Sizeof(windows.VS_FIXEDFILEINFO{})) {
+		return FileVersion{}, fmt.Errorf("version info buffer too small: %d bytes", len(versionInfo))
+	}
 	var fixedInfo *windows.VS_FIXEDFILEINFO
 	bufferSize := uint32(unsafe.Sizeof(*fixedInfo))
 	err = windows.VerQueryValue(

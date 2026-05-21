@@ -54,17 +54,20 @@ func Connect(namespace ...string) (s *Session, err error) {
 	}
 	defer locator.Release()
 
-	serviceVar, err := oleutil.CallMethod(locator, "ConnectServer", ns)
+	// ConnectServer 参数顺序: Server, Namespace, User, Password, Locale, Authority, SecurityFlags
+	serviceVar, err := oleutil.CallMethod(locator, "ConnectServer", "", ns)
 	if err != nil {
 		return nil, fmt.Errorf("ConnectServer 失败: %w", err)
 	}
 
 	service := serviceVar.ToIDispatch()
-	serviceVar.Clear()
-
 	if service == nil {
+		serviceVar.Clear()
 		return nil, fmt.Errorf("ConnectServer 返回空的 service 对象")
 	}
+	// ToIDispatch 返回原始指针不增加引用计数, 需手动 AddRef 再 Clear variant
+	service.AddRef()
+	serviceVar.Clear()
 
 	return &Session{service: service}, nil
 }

@@ -35,7 +35,7 @@ func getUserProcessParams32(h windows.Handle) (*rtlUserProcessParameters32, erro
 		return nil, fmt.Errorf("PEB address is 0")
 	}
 	pebData := readProcessMemory(syscall.Handle(h), true, pebAddr, uint(unsafe.Sizeof(processEnvironmentBlock32{})))
-	if pebData == nil {
+	if len(pebData) < int(unsafe.Sizeof(processEnvironmentBlock32{})) {
 		return nil, fmt.Errorf("readProcessMemory PEB failed")
 	}
 	peb := (*processEnvironmentBlock32)(unsafe.Pointer(&pebData[0]))
@@ -43,7 +43,7 @@ func getUserProcessParams32(h windows.Handle) (*rtlUserProcessParameters32, erro
 		return nil, fmt.Errorf("ProcessParameters is 0")
 	}
 	paramsData := readProcessMemory(syscall.Handle(h), true, uint64(peb.ProcessParameters), uint(unsafe.Sizeof(rtlUserProcessParameters32{})))
-	if paramsData == nil {
+	if len(paramsData) < int(unsafe.Sizeof(rtlUserProcessParameters32{})) {
 		return nil, fmt.Errorf("readProcessMemory ProcessParameters failed")
 	}
 	return (*rtlUserProcessParameters32)(unsafe.Pointer(&paramsData[0])), nil
@@ -60,7 +60,7 @@ func getUserProcessParams64(h windows.Handle) (*rtlUserProcessParameters64, erro
 		return nil, fmt.Errorf("PEB address is 0")
 	}
 	pebData := readProcessMemory(syscall.Handle(h), false, pebAddr, uint(unsafe.Sizeof(processEnvironmentBlock64{})))
-	if pebData == nil {
+	if len(pebData) < int(unsafe.Sizeof(processEnvironmentBlock64{})) {
 		return nil, fmt.Errorf("readProcessMemory PEB failed")
 	}
 	peb := (*processEnvironmentBlock64)(unsafe.Pointer(&pebData[0]))
@@ -68,7 +68,7 @@ func getUserProcessParams64(h windows.Handle) (*rtlUserProcessParameters64, erro
 		return nil, fmt.Errorf("ProcessParameters is 0")
 	}
 	paramsData := readProcessMemory(syscall.Handle(h), false, peb.ProcessParameters, uint(unsafe.Sizeof(rtlUserProcessParameters64{})))
-	if paramsData == nil {
+	if len(paramsData) < int(unsafe.Sizeof(rtlUserProcessParameters64{})) {
 		return nil, fmt.Errorf("readProcessMemory ProcessParameters failed")
 	}
 	return (*rtlUserProcessParameters64)(unsafe.Pointer(&paramsData[0])), nil

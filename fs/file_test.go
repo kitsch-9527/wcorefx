@@ -168,6 +168,15 @@ func TestInfoCustomTranslation(t *testing.T) {
 	t.Logf("Translation=%q FileDescription=%q", translationStr, got)
 }
 
+// TestGetFileInfoByBlock_SmallBuffer 验证当 versionInfo buffer 小于
+// VS_FIXEDFILEINFO 时 getFileInfoByBlock 返回错误。
+func TestGetFileInfoByBlock_SmallBuffer(t *testing.T) {
+	_, err := getFileInfoByBlock([]byte{0}, FileDescription, nil)
+	if err == nil {
+		t.Error("expected error for buffer smaller than VS_FIXEDFILEINFO, got nil")
+	}
+}
+
 func TestInfoInvalidPath(t *testing.T) {
 	_, err := Info("Z:\\nonexistent.dll", FileDescription, nil)
 	if err == nil {
@@ -179,6 +188,20 @@ func TestVersionInfoInvalidPath(t *testing.T) {
 	_, err := VersionInfo("Z:\\nonexistent.dll")
 	if err == nil {
 		t.Error("expected error for nonexistent file, got nil")
+	}
+}
+
+func TestVersionInfo_EmptyPath(t *testing.T) {
+	_, err := VersionInfo("")
+	if err == nil {
+		t.Error("expected error for empty path, got nil")
+	}
+}
+
+func TestInfo_EmptyPath(t *testing.T) {
+	_, err := Info("", FileDescription, nil)
+	if err == nil {
+		t.Error("expected error for empty path, got nil")
 	}
 }
 
