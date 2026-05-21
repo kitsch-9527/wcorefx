@@ -14,7 +14,7 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 | 包 | 功能领域 | 核心能力 |
 |----|---------|---------|
 | [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume |
+| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、DLL 注入/卸载、内存扫描、文件解锁 |
 | [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
 | [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
 | [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
@@ -23,7 +23,8 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 | [svc](#svc--服务模块) | 服务管理 | 服务列表查询、状态检查、配置信息 |
 | [task](#task--计划任务模块) | 计划任务 | 任务列表枚举、XML 解析 |
 | [wmi](#wmi--wmi-查询模块) | WMI | WMI 连接、动态查询、结构化查询、预定义类型查询 |
-| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数 |
+| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数、NDIS 驱动枚举 |
+| [pe](#pe--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
 | [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
 
@@ -110,7 +111,24 @@ import "github.com/kitsch-9527/wcorefx/ps"
 | `OpenFiles(pid)` | 枚举进程打开的文件句柄 |
 | `Suspend(pid)` | 挂起进程 |
 | `Resume(pid)` | 恢复进程 |
+| `Terminate(pid, exitCode)` | 终止进程（不刷新缓冲区，立即结束） |
+| `Kill(pid)` | 终止进程（exitCode=1 的快捷方式） |
+| `MiniDump(pid, file, dumpType)` | 创建进程转储文件（支持 Normal/FullMemory/HandleData 等类型） |
+| `ProtectionLevel(pid)` | 返回进程 PPL（Protected Process Light）保护级别 |
+| `InjectDLL(pid, dllPath, timeout)` | 注入 DLL 到目标进程（需架构匹配） |
+| `UnloadDLL(pid, moduleHandle, timeout)` | 远程卸载目标进程中的 DLL |
+| `ScanRegions(pid, fn)` | 扫描进程所有已提交内存区域（迭代器，自动跳过 Guard/NoAccess 页） |
+| `ReadRegion(pid, region)` | 读取指定内存区域内容 |
+| `FindFileOwners(filePath)` | 查找所有持有指定文件句柄的进程 |
+| `CloseHandle(pid, handleValue)` | 远程关闭指定进程中的句柄 |
+| `ForceCloseFile(filePath)` | 关闭所有进程持有的指定文件句柄 |
 | `Priority(pid)` | 返回进程优先级（Unix nice 值） |
+
+新增类型：
+- `ProcessProtection` — PPL 保护信息（Level/Type/Signer）
+- `MemoryRegion` — 内存区域信息（BaseAddress/RegionSize/Protect/State/Type）
+- `MiniDumpType` — 转储类型（MiniDumpNormal/MiniDumpWithFullMemory 等）
+- `FileOwnerEntry` — 文件句柄持有者（PID/ProcessName/HandleValue/GrantAccess）
 
 ---
 
@@ -270,6 +288,46 @@ WFP 底层函数（`fwpuclnt.go`）：
 - `FwpmCalloutCreateEnumHandle/Enum/GetByKey` — 标注枚举与查询
 - `FwpmFilterCreateEnumHandle/Enum/GetByKey` — 过滤规则枚举与查询
 - `FwpmFreeMemory` — 释放 WFP 内存
+
+新增 NDIS 枚举函数：
+
+| 函数 | 说明 |
+|------|------|
+| `Miniports()` | 返回 NDIS 网卡小端口驱动列表 |
+| `Protocols()` | 返回 NDIS 协议驱动列表（TCP/IP 等） |
+| `NDISDrivers()` | 返回所有已加载的 NDIS 相关驱动分类结果 |
+
+| 类型 | 说明 |
+|------|------|
+| `NDISDriver` | NDIS 驱动信息（Name/DisplayName/Type/ServiceName/Bindings） |
+| `NDISType` | NDIS 驱动类型枚举（Miniport/Protocol/Filter/Unknown） |
+
+---
+
+## pe — PE 解析模块
+
+提供 PE32/PE32+ 可执行文件格式解析（纯格式解析，不依赖 Windows API，支持跨平台编译）。
+
+```go
+import "github.com/kitsch-9527/wcorefx/pe"
+```
+
+| 函数/方法 | 说明 |
+|-----------|------|
+| `Open(path)` | 打开 PE 文件并解析头部（验证 MZ + PE 签名） |
+| `OpenReader(r)` | 从 `io.ReadSeeker` 解析 PE 文件 |
+| `PEFile.RVAtoOffset(rva)` | 将 RVA 转换为文件偏移 |
+| `PEFile.Imports()` | 解析导入表（DLL 名 + 导入函数/序号） |
+| `PEFile.Exports()` | 解析导出表（函数名 + 序号 + 地址） |
+| `PEFile.Sections()` | 返回节表 |
+
+| 类型 | 说明 |
+|------|------|
+| `PEFile` | PE 文件类型（DosHeader/FileHeader/Is64/OptionalHeader64/Sections） |
+| `ImportDescriptor` | 导入描述（DllName + []ImportedFunction） |
+| `ImportedFunction` | 导入函数（Name + Ordinal） |
+| `ExportDirectory` | 导出目录（DllName + Base + []ExportedFunction） |
+| `ExportedFunction` | 导出函数（Name + Ordinal + Address） |
 
 ---
 

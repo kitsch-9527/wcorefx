@@ -15,6 +15,7 @@ const (
 	ConvWin32        Convention = iota // r1 == 0 signals error, use GetLastError()
 	ConvErrnoReturn                     // r1 is the error code (0 = success)
 	ConvNTSTATUS                        // int32(r1) < 0 signals error
+	ConvHandleRet                       // r1 == INVALID_HANDLE_VALUE (^uintptr(0)) signals error, use GetLastError()
 )
 
 // Proc wraps a Windows DLL procedure, normalising call conventions into Go error semantics.
@@ -57,6 +58,13 @@ func (p *Proc) call(args []uintptr) (uintptr, error) {
 	case ConvNTSTATUS:
 		if int32(r1) < 0 {
 			return r1, syscall.Errno(r1)
+		}
+	case ConvHandleRet:
+		if r1 == ^uintptr(0) {
+			if e1 != 0 {
+				return 0, e1
+			}
+			return 0, syscall.EINVAL
 		}
 	default: // ConvWin32
 		if r1 == 0 {

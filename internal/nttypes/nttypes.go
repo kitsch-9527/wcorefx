@@ -29,6 +29,18 @@ type ProcessMemoryCounters struct {
 	PeakPagefileUsage          uintptr
 }
 
+// MemoryBasicInformation corresponds to the NT MEMORY_BASIC_INFORMATION structure.
+type MemoryBasicInformation struct {
+	BaseAddress       uintptr
+	AllocationBase    uintptr
+	AllocationProtect uint32
+	PartitionId       uint16
+	RegionSize        uintptr
+	State             uint32
+	Protect           uint32
+	Type              uint32
+}
+
 // SystemInfo corresponds to the kernel32 SYSTEM_INFO structure.
 type SystemInfo struct {
 	WProcessorArchitecture      uint16
