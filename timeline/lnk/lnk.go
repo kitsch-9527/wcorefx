@@ -216,10 +216,21 @@ func parseLinkInfo(r *bytes.Reader, info *Info) error {
 		return fmt.Errorf("read CommonPathSuffix offset: %w", err)
 	}
 
-	// Skip any remaining LinkInfo header bytes beyond the fixed fields
+	// v4 LinkInfo header (linkInfoHeaderSize > 0x1C) has additional Unicode offsets
+	var localBasePathOffsetUnicode uint32
+	var commonPathSuffixOffsetUnicode uint32
 	if linkInfoHeaderSize > 0x1C {
-		if _, err := r.Seek(linkInfoStart+int64(linkInfoHeaderSize), io.SeekStart); err != nil {
-			return err
+		if err := binary.Read(r, binary.LittleEndian, &localBasePathOffsetUnicode); err != nil {
+			return fmt.Errorf("read LocalBasePathOffsetUnicode: %w", err)
+		}
+		if err := binary.Read(r, binary.LittleEndian, &commonPathSuffixOffsetUnicode); err != nil {
+			return fmt.Errorf("read CommonPathSuffixOffsetUnicode: %w", err)
+		}
+		// Skip any remaining LinkInfo header bytes beyond the extended fields
+		if linkInfoHeaderSize > 0x24 {
+			if _, err := r.Seek(linkInfoStart+int64(linkInfoHeaderSize), io.SeekStart); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -258,9 +269,29 @@ func parseLinkInfo(r *bytes.Reader, info *Info) error {
 			}
 		}
 
-		// If LocalBasePath was not available, try CommonPathSuffix
+		// Try LocalBasePathUnicode (v4+) if ANSI path was empty
+		if info.TargetPath == "" && localBasePathOffsetUnicode > 0 {
+			if _, err := r.Seek(linkInfoStart+int64(localBasePathOffsetUnicode), io.SeekStart); err != nil {
+				return err
+			}
+			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
+				info.TargetPath = s
+			}
+		}
+
+		// If LocalBasePath was not available, try CommonPathSuffix (ANSI)
 		if info.TargetPath == "" && commonPathSuffixOffset > 0 {
 			if _, err := r.Seek(linkInfoStart+int64(commonPathSuffixOffset), io.SeekStart); err != nil {
+				return err
+			}
+			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
+				info.TargetPath = s
+			}
+		}
+
+		// Try CommonPathSuffixUnicode (v4+) as final fallback
+		if info.TargetPath == "" && commonPathSuffixOffsetUnicode > 0 {
+			if _, err := r.Seek(linkInfoStart+int64(commonPathSuffixOffsetUnicode), io.SeekStart); err != nil {
 				return err
 			}
 			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
