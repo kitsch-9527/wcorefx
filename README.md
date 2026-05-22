@@ -27,6 +27,7 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 | [pe](#pe--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
 | [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
+| [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM |
 
 ---
 
@@ -239,6 +240,7 @@ import "github.com/kitsch-9527/wcorefx/reg"
 | `CreateKey(path)` | 创建注册表键 |
 | `DeleteKey(path)` | 删除注册表键 |
 | `DeleteValue(path, key)` | 删除注册表键值 |
+| `ExportToReg(path, writer)` | 导出注册表键及其所有子键/值为 .reg 文件格式（UTF-16 LE，与 reg.exe export 兼容） |
 
 ---
 
@@ -462,6 +464,186 @@ import "github.com/kitsch-9527/wcorefx/evtx"
 
 支持的查询标志：`EvtQueryReverseDirection`、`EvtQueryTolerateQueryErrors` 等
 支持的订阅标志：`EvtSubscribeToFutureEvents`、`EvtSubscribeStartAtOldestRecord`、`EvtSubscribeStartAfterBookmark` 等
+
+---
+
+## timeline — 取证时间线模块
+
+Windows 系统取证时间线相关数据提取，涵盖 USB 设备历史、程序执行记录、文件访问痕迹等。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/..."
+```
+
+### timeline/usb — USB 设备历史
+
+枚举系统 USB 设备及 USB 存储设备历史记录（来源于注册表）。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/usb"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `EnumDevices()` | 枚举所有 USB 设备（硬件 ID、兼容 ID、驱动、ClassGUID） |
+| `EnumStorage()` | 枚举 USB 存储设备（序列号、厂商、产品、版本） |
+
+| 类型 | 说明 |
+|------|------|
+| `Device` | USB 设备信息（HardwareID/CompatibleIDs/Service/ClassGUID/DriverDate/DriverVersion） |
+| `Storage` | USB 存储设备（Serial/Vendor/Product/Version/ParentPrefix） |
+
+---
+
+### timeline/bam — BAM/DAM 执行记录
+
+读取注册表中 Background Activity Moderator (BAM) 或 Desktop Activity Moderator (DAM) 记录的程序执行时间线。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/bam"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `ParseFromSystem()` | 从注册表读取 BAM/DAM 执行记录（自动回退 DAM） |
+
+| 类型 | 说明 |
+|------|------|
+| `Entry` | BAM 条目（PID/Path/LastExecutionTime/OwnerSID） |
+
+---
+
+### timeline/userassist — UserAssist
+
+解析注册表中 UserAssist 的 GUI 程序执行计数和时间信息。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/userassist"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `ParseCurrentUser()` | 解析 HKEY_CURRENT_USER 下的 UserAssist 条目 |
+| `Parse(key)` | 在指定根键下枚举所有 UserAssist GUID 子键 |
+
+| 类型 | 说明 |
+|------|------|
+| `Entry` | UserAssist 条目（GUID/ProgramName/RawName/RunCount/LastRun/FocusCount/FocusTime） |
+
+---
+
+### timeline/lnk — LNK 快捷方式解析
+
+解析 Windows .lnk 快捷方式文件，提取目标路径、参数、时间戳、卷序列号等信息。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/lnk"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `Parse(path)` | 解析单个 .lnk 文件 |
+| `ParseDir(dir)` | 解析目录中所有 .lnk 文件（跳过不可解析条目） |
+
+| 类型 | 说明 |
+|------|------|
+| `Info` | LNK 信息（TargetPath/Arguments/WorkingDir/MachineID/VolumeSerial/时间戳等） |
+
+---
+
+### timeline/prefetch — Prefetch 解析
+
+解析 Windows Prefetch (.pf) 文件，提取程序执行历史和运行计数。支持 PF30（Windows 10+）和 PF10（Windows 8/8.1）格式。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/prefetch"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `ParseFile(path)` | 解析单个 .pf 文件 |
+| `ParseDir(dir)` | 解析目录中所有 .pf 文件 |
+| `ParseSystem()` | 从 %WINDIR%\Prefetch 读取所有 .pf 文件 |
+
+| 类型 | 说明 |
+|------|------|
+| `Info` | Prefetch 信息（Executable/RunCount/LastRun/Created/Path/FilesCount） |
+
+---
+
+### timeline/shimcache — ShimCache (AppCompatCache)
+
+从注册表读取 ShimCache（应用程序兼容性缓存）条目，记录已执行程序的文件路径和最后修改时间。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/shimcache"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `ParseFromSystem()` | 从注册表读取 ShimCache（支持 Win10 32 字节条目和 Win8/8.1 内联路径格式） |
+| `ParseFromHive(hivePath)` | 离线注册表配置单元解析（尚未实现） |
+
+| 类型 | 说明 |
+|------|------|
+| `Entry` | ShimCache 条目（Path/LastModified） |
+
+---
+
+### timeline/shellbags — ShellBags (BagMRU)
+
+从注册表 BagMRU 键中读取 ShellBags，还原用户在资源管理器中访问过的文件夹路径。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/shellbags"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `ParseMru()` | 从 HKCU\Software\Microsoft\Windows\Shell\BagMRU 递归遍历解析 |
+
+| 类型 | 说明 |
+|------|------|
+| `Entry` | ShellBag 条目（Path/Modified/Created/Accessed/Slot） |
+
+---
+
+### timeline/amcache — AmCache
+
+从 AmCache.hive 注册表文件解析已安装/已执行程序记录。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/amcache"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `Parse(hivePath)` | 从 AmCache.hive 读取文件执行记录 |
+
+| 类型 | 说明 |
+|------|------|
+| `Entry` | AmCache 条目（Path/Name/Size/SHA1/时间戳/ProgramID） |
+
+---
+
+### timeline/srum — SRUM (System Resource Usage Monitor)
+
+解析 SRUDB.dat 数据库中的系统资源使用记录（网络、能耗、应用使用情况）。当前为占位状态，实际 ESE 解析尚未实现。
+
+```go
+import "github.com/kitsch-9527/wcorefx/timeline/srum"
+```
+
+| 函数 | 说明 |
+|------|------|
+| `Parse(dbPath)` | 解析 SRUDB.dat（占位，等待 ESE 引擎） |
+
+| 类型 | 说明 |
+|------|------|
+| `NetworkUsage` | 网络使用记录（AppID/InterfaceGUID/BytesSent/BytesReceived/Timestamp） |
+| `EnergyUsage` | 能耗使用记录（AppID/Energy/Timestamp） |
+| `AppUsage` | 应用使用记录（AppID/UserID/Foreground/Background/Timestamp） |
+| `DB` | SRUM 数据库容器（NetworkUsages/EnergyUsages/AppUsages） |
 
 ---
 
