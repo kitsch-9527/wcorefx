@@ -20,7 +20,12 @@ const (
 	servicePausePending    = 6
 	servicePaused          = 7
 
-	serviceTypeWin32 = 0x00000030
+	serviceTypeWin32          = 0x00000030
+	serviceTypeWin32OwnProc   = 0x00000010
+	serviceTypeWin32ShareProc = 0x00000020
+	serviceTypeKernelDriver   = 0x00000001
+	serviceTypeFileSysDriver  = 0x00000002
+	serviceTypeInteractive    = 0x00000100
 
 	startBoot     = 0
 	startSystem   = 1
@@ -44,6 +49,8 @@ type ServiceInfo struct {
 	PID         uint32
 	StartType   string
 	Account     string
+	ImagePath   string
+	ServiceType string
 }
 
 // statusString 将服务状态常量转换为可读字符串。
@@ -65,6 +72,24 @@ func statusString(s uint32) string {
 		return "Paused"
 	default:
 		return fmt.Sprintf("Unknown(%d)", s)
+	}
+}
+
+// serviceTypeString 将服务类型常量转换为可读字符串。
+func serviceTypeString(s uint32) string {
+	switch {
+	case s&serviceTypeInteractive != 0:
+		return "Interactive"
+	case s&serviceTypeWin32OwnProc != 0:
+		return "Win32OwnProc"
+	case s&serviceTypeWin32ShareProc != 0:
+		return "Win32ShareProc"
+	case s&serviceTypeKernelDriver != 0:
+		return "KernelDriver"
+	case s&serviceTypeFileSysDriver != 0:
+		return "FileSysDriver"
+	default:
+		return fmt.Sprintf("Unknown(0x%X)", s)
 	}
 }
 
@@ -134,6 +159,10 @@ func List() ([]ServiceInfo, error) {
 			config, cerr := queryConfig(h)
 			if cerr == nil {
 				si.StartType = startTypeString(config.StartType)
+				si.ServiceType = serviceTypeString(config.ServiceType)
+				if config.BinaryPathName != nil {
+					si.ImagePath = windows.UTF16PtrToString(config.BinaryPathName)
+				}
 				if config.ServiceStartName != nil {
 					si.Account = windows.UTF16PtrToString(config.ServiceStartName)
 				}
@@ -198,6 +227,10 @@ func Config(name string) (ServiceInfo, error) {
 	si := ServiceInfo{
 		Name:      name,
 		StartType: startTypeString(config.StartType),
+		ServiceType: serviceTypeString(config.ServiceType),
+	}
+	if config.BinaryPathName != nil {
+		si.ImagePath = windows.UTF16PtrToString(config.BinaryPathName)
 	}
 	if config.ServiceStartName != nil {
 		si.Account = windows.UTF16PtrToString(config.ServiceStartName)

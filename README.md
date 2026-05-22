@@ -343,13 +343,13 @@ import "github.com/kitsch-9527/wcorefx/svc"
 
 | 函数 | 说明 |
 |------|------|
-| `List()` | 返回所有正在运行的服务列表（名称/状态/PID/启动类型/账户） |
+| `List()` | 返回所有正在运行的服务列表（名称/状态/PID/启动类型/账户/镜像路径/服务类型） |
 | `Status(name)` | 返回指定服务的当前状态 |
-| `Config(name)` | 返回指定服务的配置信息（启动类型/账户） |
+| `Config(name)` | 返回指定服务的配置信息（启动类型/账户/镜像路径/服务类型） |
 
 | 类型 | 说明 |
 |------|------|
-| `ServiceInfo` | 服务信息结构体（Name/DisplayName/Status/PID/StartType/Account） |
+| `ServiceInfo` | 服务信息结构体（Name/DisplayName/Status/PID/StartType/Account/ImagePath/ServiceType） |
 
 ---
 
