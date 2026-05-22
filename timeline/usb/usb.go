@@ -21,13 +21,11 @@ type Device struct {
 
 // Storage represents a USB storage device entry from the registry.
 type Storage struct {
-	Serial        string `json:"serial"`
-	Vendor        string `json:"vendor"`
-	Product       string `json:"product"`
-	Version       string `json:"version"`
-	ParentPrefix  string `json:"parent_prefix,omitempty"`
-	FirstInserted string `json:"first_inserted,omitempty"`
-	LastRemoved   string `json:"last_removed,omitempty"`
+	Serial       string `json:"serial"`
+	Vendor       string `json:"vendor"`
+	Product      string `json:"product"`
+	Version      string `json:"version"`
+	ParentPrefix string `json:"parent_prefix,omitempty"`
 }
 
 const (
@@ -63,7 +61,7 @@ func EnumDevices() ([]Device, error) {
 
 		for _, instance := range instances {
 			// Handle multifunction devices with intermediate subkeys (e.g. MI_00)
-			instKey, subKeys, err := openDeepestInstanceKey(hwID, instance)
+			instKey, _, err := openDeepestInstanceKey(hwID, instance)
 			if err != nil {
 				continue
 			}
@@ -95,7 +93,6 @@ func EnumDevices() ([]Device, error) {
 			}
 
 			instKey.Close()
-			_ = subKeys
 			devices = append(devices, d)
 		}
 	}
