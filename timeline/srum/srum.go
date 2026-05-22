@@ -1,5 +1,11 @@
 //go:build windows
 
+// Package srum parses the System Resource Usage Monitor (SRUM) database
+// (SRUDB.dat). SRUM records network, energy, and application usage per process.
+//
+// SRUM was introduced in Windows 8. On Windows 7 and earlier, Parse returns
+// an error indicating the minimum required version.
+// Full ESE database parsing is not yet implemented.
 package srum
 
 import (
@@ -44,5 +50,5 @@ type DB struct {
 // Full parsing requires an ESE database engine; this is a stub returning
 // an informative error.
 func Parse(dbPath string) (*DB, error) {
-	return nil, fmt.Errorf("SRUM (SRUDB.dat) parsing requires ESE engine support")
+	return nil, fmt.Errorf("SRUM (SRUDB.dat) parsing requires Windows 8+ and an ESE database engine")
 }

@@ -3,7 +3,8 @@
 // Package shimcache parses the Application Compatibility Cache (Shimcache) from
 // the Windows registry. This artifact records recently executed program paths and
 // their last modified timestamps. Supports Windows 10+ (32-byte entries with
-// indirect path pointers) and Windows 8/8.1 (entries with inline paths).
+// indirect path pointers), Windows 7/Vista (552-byte entries with inline paths),
+// and Windows 8/8.1 (528-byte entries with inline paths).
 package shimcache
 
 import (
@@ -35,6 +36,10 @@ const (
 	// win8EntrySize is the total size of each entry in the Windows 8/8.1 format
 	// (520 bytes path + 8 bytes FILETIME).
 	win8EntrySize = win8InlinePathLen + 8 // 528
+
+	// win7EntrySize is the total size of each entry in the Windows 7/Vista format
+	// (520 bytes inline path + 8 bytes FILETIME + 24 bytes extra metadata).
+	win7EntrySize = 552
 )
 
 // ParseFromSystem reads Shimcache entries from the live system registry
@@ -68,8 +73,11 @@ func ParseFromHive(hivePath string) ([]Entry, error) {
 
 // parseBlob determines the Shimcache format from the raw binary blob and
 // returns the parsed entries. It tries the Windows 10+ format first (32-byte
-// entries with indirect path pointers); if that yields no valid entries it
-// falls back to the Windows 8/8.1 inline-path format.
+// entries with indirect path pointers). If that yields no valid entries it
+// tries the Windows 7 inline-path format (552-byte entries), then the
+// Windows 8/8.1 inline-path format (528-byte entries). Win7 is tried before
+// Win8 because Win7 entry size > Win8 entry size; parseWin8 would pass the
+// size check for Win7 blobs and return partial (incorrect) results.
 func parseBlob(data []byte) []Entry {
 	if len(data) < 8 {
 		return nil
@@ -80,14 +88,54 @@ func parseBlob(data []byte) []Entry {
 		return nil
 	}
 
-	// Attempt Windows 10+ format (32-byte entries with indirect path pointers).
-	entries := parseWin10(data, count)
-	if len(entries) > 0 {
+	// Windows 10+ format (32-byte entries with indirect path pointers).
+	if entries := parseWin10(data, count); len(entries) > 0 {
 		return entries
 	}
 
-	// Fall back to Windows 8/8.1 format (inline paths).
+	// Windows 7/Vista format (552-byte entries with inline paths).
+	if entries := parseWin7(data, count); len(entries) > 0 {
+		return entries
+	}
+
+	// Windows 8/8.1 format (528-byte entries with inline paths).
 	return parseWin8(data, count)
+}
+
+// parseWin7 parses the Windows 7/Vista Shimcache format. Each entry is 552
+// bytes: 520 bytes inline UTF-16LE path, 8 bytes FILETIME, and 24 bytes of
+// extra metadata.
+func parseWin7(data []byte, count int) []Entry {
+	return parseInlineEntries(data, count, win7EntrySize)
+}
+
+// parseInlineEntries is a shared parser for inline-path Shimcache formats
+// (Win7 552-byte and Win8/8.1 528-byte). The entrySize parameter controls
+// the stride between consecutive entries.
+func parseInlineEntries(data []byte, count int, entrySize int) []Entry {
+	if 4+count*entrySize > len(data) {
+		return nil
+	}
+
+	var entries []Entry
+	for i := 0; i < count; i++ {
+		off := 4 + i*entrySize
+
+		path := decodeUTF16NullTerminated(data[off : off+win8InlinePathLen])
+		if path == "" {
+			continue
+		}
+
+		entries = append(entries, Entry{
+			Path: path,
+			LastModified: windows.Filetime{
+				LowDateTime:  binary.LittleEndian.Uint32(data[off+win8InlinePathLen : off+win8InlinePathLen+4]),
+				HighDateTime: binary.LittleEndian.Uint32(data[off+win8InlinePathLen+4 : off+win8InlinePathLen+8]),
+			},
+		})
+	}
+
+	return entries
 }
 
 // parseWin10 attempts to parse the blob as the Windows 10+ Shimcache format.
@@ -138,30 +186,7 @@ func parseWin10(data []byte, count int) []Entry {
 // contains an inline 520-byte (260 UTF-16LE character) path buffer followed by
 // an 8-byte FILETIME.
 func parseWin8(data []byte, count int) []Entry {
-	if 4+count*win8EntrySize > len(data) {
-		return nil
-	}
-
-	var entries []Entry
-	for i := 0; i < count; i++ {
-		off := 4 + i*win8EntrySize
-
-		path := decodeUTF16NullTerminated(data[off : off+win8InlinePathLen])
-		if path == "" {
-			continue
-		}
-
-		e := Entry{
-			Path: path,
-			LastModified: windows.Filetime{
-				LowDateTime:  binary.LittleEndian.Uint32(data[off+win8InlinePathLen : off+win8InlinePathLen+4]),
-				HighDateTime: binary.LittleEndian.Uint32(data[off+win8InlinePathLen+4 : off+win8InlinePathLen+8]),
-			},
-		}
-		entries = append(entries, e)
-	}
-
-	return entries
+	return parseInlineEntries(data, count, win8EntrySize)
 }
 
 // decodeUTF16NullTerminated decodes a UTF-16LE byte slice to a Go string,

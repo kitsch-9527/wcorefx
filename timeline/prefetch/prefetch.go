@@ -2,7 +2,7 @@
 
 // Package prefetch parses Windows Prefetch (.pf) files. These files record
 // application startup information including execution count, last run times,
-// and referenced files. Supports PF30 (Windows 10+) and PF10 (Windows 8/8.1)
+// and referenced files. Supports PF30 (Windows 10+) and PF10 (Windows 7/8/8.1)
 // formats.
 package prefetch
 

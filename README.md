@@ -27,7 +27,7 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 | [pe](#pe--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
 | [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
-| [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM |
+| [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM。最低 Windows 7 兼容 |
 
 ---
 
@@ -499,6 +499,8 @@ import "github.com/kitsch-9527/wcorefx/timeline/usb"
 
 读取注册表中 Background Activity Moderator (BAM) 或 Desktop Activity Moderator (DAM) 记录的程序执行时间线。
 
+> **最低版本**：Windows 10 1809+。在更低版本上调用返回明确的错误提示。
+
 ```go
 import "github.com/kitsch-9527/wcorefx/timeline/bam"
 ```
@@ -553,7 +555,7 @@ import "github.com/kitsch-9527/wcorefx/timeline/lnk"
 
 ### timeline/prefetch — Prefetch 解析
 
-解析 Windows Prefetch (.pf) 文件，提取程序执行历史和运行计数。支持 PF30（Windows 10+）和 PF10（Windows 8/8.1）格式。
+解析 Windows Prefetch (.pf) 文件，提取程序执行历史和运行计数。支持 PF30（Windows 10+）和 PF10（Windows 7/8/8.1）格式。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/timeline/prefetch"
@@ -573,7 +575,7 @@ import "github.com/kitsch-9527/wcorefx/timeline/prefetch"
 
 ### timeline/shimcache — ShimCache (AppCompatCache)
 
-从注册表读取 ShimCache（应用程序兼容性缓存）条目，记录已执行程序的文件路径和最后修改时间。
+从注册表读取 ShimCache（应用程序兼容性缓存）条目，记录已执行程序的文件路径和最后修改时间。支持 Windows 10+（32 字节间接指针）、Windows 7/Vista（552 字节内联路径）和 Windows 8/8.1（528 字节内联路径）格式。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/timeline/shimcache"
@@ -581,7 +583,7 @@ import "github.com/kitsch-9527/wcorefx/timeline/shimcache"
 
 | 函数 | 说明 |
 |------|------|
-| `ParseFromSystem()` | 从注册表读取 ShimCache（支持 Win10 32 字节条目和 Win8/8.1 内联路径格式） |
+| `ParseFromSystem()` | 从注册表读取 ShimCache（支持 Win10 32 字节、Win7/Vista 552 字节和 Win8/8.1 528 字节格式，自动探测） |
 | `ParseFromHive(hivePath)` | 离线注册表配置单元解析（尚未实现） |
 
 | 类型 | 说明 |
@@ -612,6 +614,8 @@ import "github.com/kitsch-9527/wcorefx/timeline/shellbags"
 
 从 AmCache.hive 注册表文件解析已安装/已执行程序记录。
 
+> **最低版本**：Windows 8+。在更低版本上调用返回明确的错误提示。
+
 ```go
 import "github.com/kitsch-9527/wcorefx/timeline/amcache"
 ```
@@ -629,6 +633,8 @@ import "github.com/kitsch-9527/wcorefx/timeline/amcache"
 ### timeline/srum — SRUM (System Resource Usage Monitor)
 
 解析 SRUDB.dat 数据库中的系统资源使用记录（网络、能耗、应用使用情况）。当前为占位状态，实际 ESE 解析尚未实现。
+
+> **最低版本**：Windows 8+（SRUDB.dat 在该版本首次引入）。在更低版本上调用返回明确的错误提示。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/timeline/srum"

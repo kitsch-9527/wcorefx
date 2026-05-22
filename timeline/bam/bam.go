@@ -3,6 +3,9 @@
 // Package bam parses Background Activity Moderator (BAM) and Desktop Activity
 // Moderator (DAM) execution records from the Windows registry. These entries
 // record process execution timestamps per user.
+//
+// BAM/DAM were introduced in Windows 10 1809+. On earlier Windows versions
+// ParseFromSystem returns an error indicating the minimum required version.
 package bam
 
 import (
@@ -39,7 +42,7 @@ func ParseFromSystem() ([]Entry, error) {
 		// Fall back to DAM (Desktop Activity Moderator)
 		key, err = registry.OpenKey(registry.LOCAL_MACHINE, damKeyPath, registry.READ)
 		if err != nil {
-			return nil, fmt.Errorf("open BAM/DAM key: %w", err)
+			return nil, fmt.Errorf("BAM/DAM parsing requires Windows 10 1809+ (open registry key: %w)", err)
 		}
 	}
 	defer key.Close()

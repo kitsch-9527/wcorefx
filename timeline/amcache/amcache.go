@@ -2,11 +2,10 @@
 
 // Package amcache parses the Amcache.hve registry hive for file execution
 // artifacts. Amcache records metadata about executed programs including file
-// paths, sizes, SHA1 hashes, and timestamps. It is a rich source of forensic
-// evidence for program execution on Windows 10+.
+// paths, sizes, SHA1 hashes, and timestamps.
 //
-// This implementation reads from the live registry when the Amcache hive is
-// loaded by the system. Full offline CMHb hive parsing is not yet implemented.
+// Amcache was introduced in Windows 8. On Windows 7 and earlier, Parse returns
+// an error indicating the minimum required version.
 package amcache
 
 import (
@@ -44,8 +43,8 @@ const (
 )
 
 // Parse reads Amcache entries from the live system registry. If the Amcache
-// hive is not accessible via the live registry, it returns a descriptive error
-// indicating that offline CMHb hive parsing is not yet implemented.
+// hive is not accessible via the live registry (e.g. on Windows 7 or earlier),
+// it returns a descriptive error indicating that Amcache requires Windows 8+.
 //
 // The hivePath parameter is accepted for future use when offline hive parsing
 // is implemented. Currently, entries are read from the live registry path
@@ -54,7 +53,7 @@ func Parse(hivePath string) ([]Entry, error) {
 	// Attempt to open the Amcache key in the live registry.
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, amcacheKeyPath, registry.READ)
 	if err != nil {
-		return nil, fmt.Errorf("Amcache hive not accessible (try live registry at HKLM\\%s): %w; offline CMHb hive parsing not yet implemented", amcacheKeyPath, err)
+		return nil, fmt.Errorf("Amcache parsing requires Windows 8+ (open registry key: %w)", err)
 	}
 	defer key.Close()
 
