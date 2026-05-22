@@ -15,7 +15,7 @@ import (
 
 // Entry represents a single BAM/DAM execution record.
 type Entry struct {
-	PID               uint64           `json:"pid,omitempty"`
+	PID               uint32           `json:"pid,omitempty"`
 	Path              string           `json:"path"`
 	LastExecutionTime windows.Filetime `json:"last_execution_time"`
 	OwnerSID          string           `json:"owner_sid"`
@@ -78,39 +78,36 @@ func readSIDEntries(parentKey registry.Key, sid string) ([]Entry, error) {
 
 	var entries []Entry
 	for _, name := range valueNames {
-		entry, err := parseEntry(sidKey, name, sid)
+		data, _, err := sidKey.GetBinaryValue(name)
 		if err != nil {
 			continue
 		}
+		entry := parseEntry(data, name, sid)
 		entries = append(entries, entry)
 	}
 
 	return entries, nil
 }
 
-// parseEntry reads and parses a single BAM/DAM binary value into an Entry.
-func parseEntry(key registry.Key, valueName, ownerSID string) (Entry, error) {
-	data, _, err := key.GetBinaryValue(valueName)
-	if err != nil {
-		return Entry{}, fmt.Errorf("read binary value %s: %w", valueName, err)
+// parseEntry parses a raw BAM/DAM binary data blob into an Entry.
+// Always populates the Path and OwnerSID from the caller-provided metadata.
+// Returns partial entry (PID=0, zero timestamp) if the binary data is too short.
+func parseEntry(data []byte, valueName, ownerSID string) Entry {
+	e := Entry{
+		Path:     valueName,
+		OwnerSID: ownerSID,
 	}
 
 	if len(data) < bamEntrySize {
-		return Entry{}, fmt.Errorf("value %s: data too short (%d bytes, want %d)",
-			valueName, len(data), bamEntrySize)
+		return e
 	}
 
-	pid := binary.LittleEndian.Uint32(data[0:4])
-	ftLow := binary.LittleEndian.Uint32(data[4:8])
-	ftHigh := binary.LittleEndian.Uint32(data[8:12])
+	e.PID = binary.LittleEndian.Uint32(data[0:4])
 
-	return Entry{
-		PID:  uint64(pid),
-		Path: valueName,
-		LastExecutionTime: windows.Filetime{
-			LowDateTime:  ftLow,
-			HighDateTime: ftHigh,
-		},
-		OwnerSID: ownerSID,
-	}, nil
+	e.LastExecutionTime = windows.Filetime{
+		LowDateTime:  binary.LittleEndian.Uint32(data[4:8]),
+		HighDateTime: binary.LittleEndian.Uint32(data[8:12]),
+	}
+
+	return e
 }
