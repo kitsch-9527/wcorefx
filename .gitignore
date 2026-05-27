@@ -35,6 +35,9 @@ Thumbs.db
 # Log files
 *.log
 
+# Build output directory
+/bin/
+
 # Tooling
 .agents/
 .claude/
