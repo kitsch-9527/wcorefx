@@ -120,6 +120,58 @@ func openSCM() (windows.Handle, error) {
 	return h, nil
 }
 
+// ListDrivers 返回所有内核驱动和文件系统驱动列表，包含启动类型。
+func ListDrivers() ([]ServiceInfo, error) {
+	scm, err := openSCM()
+	if err != nil {
+		return nil, fmt.Errorf("OpenSCManager failed: %w", err)
+	}
+	defer closeServiceHandle(scm)
+
+	var bytesNeeded, servicesReturned, resumeHandle uint32
+
+	err = enumServicesStatusEx(scm, scEnumProcessInfo, serviceTypeKernelDriver|serviceTypeFileSysDriver, serviceStateAll,
+		nil, 0, &bytesNeeded, &servicesReturned, &resumeHandle, "")
+	if err != windows.ERROR_MORE_DATA {
+		return nil, fmt.Errorf("EnumServicesStatusEx size query failed: %w", err)
+	}
+
+	buf := make([]byte, bytesNeeded)
+	err = enumServicesStatusEx(scm, scEnumProcessInfo, serviceTypeKernelDriver|serviceTypeFileSysDriver, serviceStateAll,
+		&buf[0], uint32(len(buf)), &bytesNeeded, &servicesReturned, &resumeHandle, "")
+	if err != nil {
+		return nil, fmt.Errorf("EnumServicesStatusEx failed: %w", err)
+	}
+
+	entries := unsafe.Slice((*enumServiceStatusProcess)(unsafe.Pointer(&buf[0])), servicesReturned)
+	drivers := make([]ServiceInfo, 0, servicesReturned)
+
+	for _, e := range entries {
+		si := ServiceInfo{
+			Name:        windows.UTF16PtrToString(e.ServiceName),
+			DisplayName: windows.UTF16PtrToString(e.DisplayName),
+			Status:      statusString(e.CurrentState),
+		}
+
+		h, err := openService(scm, e.ServiceName, serviceQueryConfig)
+		if err == nil {
+			config, cerr := queryConfig(h)
+			if cerr == nil {
+				si.StartType = startTypeString(config.StartType)
+				si.ServiceType = serviceTypeString(config.ServiceType)
+				if config.BinaryPathName != nil {
+					si.ImagePath = windows.UTF16PtrToString(config.BinaryPathName)
+				}
+			}
+			closeServiceHandle(h)
+		}
+
+		drivers = append(drivers, si)
+	}
+
+	return drivers, nil
+}
+
 // List 返回所有正在运行的服务列表。
 func List() ([]ServiceInfo, error) {
 	scm, err := openSCM()

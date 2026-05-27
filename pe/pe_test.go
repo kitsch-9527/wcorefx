@@ -128,6 +128,88 @@ func TestOpenKernel32_Imports(t *testing.T) {
 	}
 }
 
+// PE32 (32-bit) tests — use SysWOW64 which contains 32-bit binaries on 64-bit Windows
+
+func TestOpenSysWOW64_PE32_OptionalHeader(t *testing.T) {
+	requireWindows(t)
+	pe, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+
+	if pe.Is64 {
+		t.Fatal("SysWOW64 kernel32.dll should be PE32 (32-bit)")
+	}
+	if pe.OptionalHeader32 == nil {
+		t.Fatal("OptionalHeader32 is nil, expected PE32 optional header")
+	}
+	if pe.OptionalHeader32.Magic != 0x10B {
+		t.Fatalf("OptionalHeader32.Magic = 0x%04X, want 0x10B", pe.OptionalHeader32.Magic)
+	}
+	if pe.OptionalHeader32.Subsystem == 0 {
+		t.Fatal("OptionalHeader32.Subsystem is zero")
+	}
+	if pe.OptionalHeader32.AddressOfEntryPoint == 0 {
+		t.Fatal("OptionalHeader32.AddressOfEntryPoint is zero")
+	}
+}
+
+func TestOpenSysWOW64_PE32_Exports(t *testing.T) {
+	requireWindows(t)
+	pe, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+
+	ed, err := pe.Exports()
+	if err != nil {
+		t.Fatalf("Exports() failed: %v", err)
+	}
+	if ed == nil {
+		t.Fatal("Exports() returned nil")
+	}
+	if ed.DllName != "KERNEL32.dll" {
+		t.Fatalf("DllName = %q, want KERNEL32.dll", ed.DllName)
+	}
+	if len(ed.Functions) == 0 {
+		t.Fatal("Exported functions slice is empty, expected at least 1 export")
+	}
+}
+
+func TestOpenSysWOW64_PE32_Imports(t *testing.T) {
+	requireWindows(t)
+	pe, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
+	if err != nil {
+		t.Fatalf("Open() failed: %v", err)
+	}
+
+	imports, err := pe.Imports()
+	if err != nil {
+		t.Fatalf("Imports() failed: %v", err)
+	}
+
+	if len(imports) == 0 {
+		t.Fatal("Expected at least 1 import descriptor, got 0")
+	}
+
+	found := false
+	for _, imp := range imports {
+		if imp.DllName != "" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("No import descriptors with a DLL name found")
+	}
+
+	for _, imp := range imports {
+		if imp.DllName != "" && len(imp.Functions) == 0 {
+			t.Fatalf("Import from %q has no functions", imp.DllName)
+		}
+	}
+}
+
 func TestOpenKernel32_Exports(t *testing.T) {
 	pe, err := Open("C:\\Windows\\System32\\kernel32.dll")
 	if err != nil {

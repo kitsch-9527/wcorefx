@@ -22,6 +22,7 @@ type PEFile struct {
 	FileHeader       ImageFileHeader
 	Is64             bool
 	OptionalHeader64 *ImageOptionalHeader64
+	OptionalHeader32 *ImageOptionalHeader32
 	Sections         []ImageSectionHeader
 	reader           io.ReadSeeker
 }
@@ -97,8 +98,10 @@ func OpenReader(r io.ReadSeeker) (*PEFile, error) {
 			return nil, err
 		}
 	} else {
-		// PE32 - skip the optional header
-		if _, err := r.Seek(optHeaderStart+int64(pe.FileHeader.SizeOfOptionalHeader), io.SeekStart); err != nil {
+		// PE32
+		pe.Is64 = false
+		pe.OptionalHeader32 = new(ImageOptionalHeader32)
+		if err := binary.Read(r, binary.LittleEndian, pe.OptionalHeader32); err != nil {
 			return nil, err
 		}
 	}

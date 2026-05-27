@@ -38,12 +38,18 @@ type ImageExportDirectoryRaw struct {
 // Exports parses the export directory table and returns the export directory.
 // Returns nil if the PE file has no export directory.
 func (pe *PEFile) Exports() (*ExportDirectory, error) {
-	if pe.OptionalHeader64 == nil {
+	// Check optional header availability
+	if pe.OptionalHeader64 == nil && pe.OptionalHeader32 == nil {
 		return nil, errors.New("pe: optional header not available")
 	}
 
 	// Export directory is at index 0
-	exportDir := pe.OptionalHeader64.DataDirectory[0]
+	var exportDir ImageDataDirectory
+	if pe.OptionalHeader64 != nil {
+		exportDir = pe.OptionalHeader64.DataDirectory[0]
+	} else {
+		exportDir = pe.OptionalHeader32.DataDirectory[0]
+	}
 	if exportDir.VirtualAddress == 0 && exportDir.Size == 0 {
 		return nil, nil // No exports
 	}

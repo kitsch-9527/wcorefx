@@ -5,9 +5,11 @@ package task
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/xml"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
@@ -35,12 +37,21 @@ type TaskInfo struct {
 	ComHandler bool
 	// Clsid COM Handler 的 CLSID（如适用）
 	Clsid string
+	// Description 任务描述（来自XML RegistrationInfo）
+	Description string
+	// Status 任务状态（Ready / Disabled / Running）
+	Status string
+	// LastRunTime 上次运行时间（来自schtasks）
+	LastRunTime string
+	// NextRunTime 下次运行时间（来自schtasks）
+	NextRunTime string
 }
 
 // taskXML 无命名空间的XML结构（用于解析）
 type taskXML struct {
 	RegistrationInfo *struct {
-		Author string `xml:"Author"`
+		Author      string `xml:"Author"`
+			Description string `xml:"Description"`
 	} `xml:"RegistrationInfo"`
 	Settings *struct {
 		Enabled string `xml:"Enabled"`
@@ -117,6 +128,78 @@ func ListFrom(dir string) ([]TaskInfo, error) {
 	return tasks, nil
 }
 
+// ListWithTimes 枚举所有计划任务（包括运行时状态：上/下次运行时间）
+// 内部调用 List() 获取任务列表，再通过 schtasks 补充运行时状态。
+func ListWithTimes() ([]TaskInfo, error) {
+	tasks, err := List()
+	if err != nil {
+		return nil, err
+	}
+	if len(tasks) == 0 {
+		return tasks, nil
+	}
+
+	// Build a lookup by task name
+	taskMap := make(map[string]*TaskInfo, len(tasks))
+	for i := range tasks {
+		taskMap[strings.ToLower(tasks[i].Name)] = &tasks[i]
+	}
+
+	// Run schtasks /query /v /fo CSV to get run times
+	cmd := exec.Command("schtasks.exe", "/query", "/v", "/fo", "CSV")
+	out, err := cmd.Output()
+	if err != nil {
+		return tasks, nil // best-effort: return without times
+	}
+
+	// Decode UTF-16 if needed
+	out = decodeUTF16(out)
+
+	r := csv.NewReader(bytes.NewReader(out))
+	r.LazyQuotes = true
+	r.FieldsPerRecord = -1 // variable columns
+	records, err := r.ReadAll()
+	if err != nil {
+		return tasks, nil
+	}
+	if len(records) < 2 {
+		return tasks, nil
+	}
+
+	// Column positions are fixed in schtasks CSV regardless of locale:
+	//   0=HostName  1=TaskName  2=NextRun  3=Status  4=LogonMode
+	//   5=LastRun  6=LastResult  7+=varies by Windows version
+	taskNameIdx, lastRunIdx, nextRunIdx, statusIdx := 1, 5, 2, 3
+	if len(records[0]) <= nextRunIdx {
+		return tasks, nil
+	}
+
+	// Parse data rows
+	for _, row := range records[1:] {
+		if taskNameIdx >= len(row) {
+			continue
+		}
+		taskName := strings.Trim(row[taskNameIdx], `"`)
+		taskName = strings.ToLower(taskName)
+
+		t, ok := taskMap[taskName]
+		if !ok {
+			continue
+		}
+		if lastRunIdx >= 0 && lastRunIdx < len(row) {
+			t.LastRunTime = strings.Trim(row[lastRunIdx], `"`)
+		}
+		if nextRunIdx >= 0 && nextRunIdx < len(row) {
+			t.NextRunTime = strings.Trim(row[nextRunIdx], `"`)
+		}
+		if statusIdx >= 0 && statusIdx < len(row) {
+			t.Status = strings.Trim(row[statusIdx], `"`)
+		}
+	}
+
+	return tasks, nil
+}
+
 // normalizeName 将文件路径转换为任务名称（如 \Microsoft\Windows\Task）
 func normalizeName(root, path string) string {
 	rel, err := filepath.Rel(root, path)
@@ -162,6 +245,7 @@ func parseTaskXMLBytes(data []byte) (*TaskInfo, error) {
 
 	if raw.RegistrationInfo != nil {
 		t.Author = raw.RegistrationInfo.Author
+		t.Description = raw.RegistrationInfo.Description
 	}
 
 	// Enabled: default true, override if <Enabled> exists

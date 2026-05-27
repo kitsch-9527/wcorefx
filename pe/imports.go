@@ -28,12 +28,17 @@ type ImageImportDescriptorRaw struct {
 
 // Imports parses the import directory table and returns the list of imported DLLs.
 func (pe *PEFile) Imports() ([]ImportDescriptor, error) {
-	if pe.OptionalHeader64 == nil {
+	if pe.OptionalHeader64 == nil && pe.OptionalHeader32 == nil {
 		return nil, nil
 	}
 
 	// Import directory is at index 1
-	importDir := pe.OptionalHeader64.DataDirectory[1]
+	var importDir ImageDataDirectory
+	if pe.OptionalHeader64 != nil {
+		importDir = pe.OptionalHeader64.DataDirectory[1]
+	} else {
+		importDir = pe.OptionalHeader32.DataDirectory[1]
+	}
 	if importDir.VirtualAddress == 0 && importDir.Size == 0 {
 		return nil, nil // No imports
 	}

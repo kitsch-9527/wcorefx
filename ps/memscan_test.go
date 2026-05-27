@@ -5,6 +5,7 @@ package ps
 import (
 	"os"
 	"testing"
+	"unsafe"
 )
 
 func TestReadRegion_ReadsFirstRegion(t *testing.T) {
