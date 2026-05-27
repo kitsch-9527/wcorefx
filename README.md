@@ -1,4 +1,4 @@
-# WCoreFx - Windows Core Framework for Go
+﻿# WCoreFx - Windows Core Framework for Go
 
 [![Go Version](https://img.shields.io/badge/Go-1.20+-blue.svg)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -9,12 +9,18 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 
 该库提供了 Go 标准库之外的 Windows 系统 API 封装，涵盖系统信息、进程管理、安全权限、文件版本、网络端点、注册表操作、事件日志等多个领域。
 
+> **构建要求**：纯 Go 编译，无需 gcc 或其他 C 编译器。
+> 
+> **双架构支持**：同时支持 `GOARCH=amd64` 和 `GOARCH=386 GOOS=windows` 编译。386 编译产物在 WoW64 下可通过 `NtWow64*` API 访问 64 位进程数据（模块、内存、命令行等），详见 [docs/386-build-heavensgate-status.md](docs/386-build-heavensgate-status.md)。
+> 
+> **AV 误报说明**：内存扫描 (`ps/memscan`) 和 DLL 注入 (`ps/inject`) 功能可能触发 Windows Defender 误报。详见 [docs/av-evasion-guide.md](docs/av-evasion-guide.md)。
+
 ## 包功能总览
 
 | 包 | 功能领域 | 核心能力 |
 |----|---------|---------|
 | [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、DLL 注入/卸载、内存扫描、文件解锁 |
+| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、内存扫描¹、DLL 注入/卸载²、文件解锁 |
 | [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
 | [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
 | [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
@@ -28,6 +34,9 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 | [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
 | [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM。最低 Windows 7 兼容 |
+
+> ¹ 内存扫描相关功能位于 `ps/memscan` 子包（含 shellcode 检测、权限审计）。
+> ² DLL 注入/卸载功能位于 `ps/inject` 子包。
 
 ---
 
@@ -85,7 +94,9 @@ import "github.com/kitsch-9527/wcorefx/os"
 
 ## ps — 进程模块
 
-提供进程枚举、查询和诊断信息。
+提供进程枚举、查询和诊断信息（支持从 386/WoW64 读取 64 位进程数据）。
+
+> **跨位数支持**：`Modules(pid)` 在 386 构建下自动回退到 64-bit PEB 链遍历（通过 `NtWow64QueryInformationProcess64` + `NtWow64ReadVirtualMemory64`），可枚举 64 位目标进程的全部模块。命令⾏、内存扫描等功能同样支持。
 
 ```go
 import "github.com/kitsch-9527/wcorefx/ps"
@@ -116,20 +127,18 @@ import "github.com/kitsch-9527/wcorefx/ps"
 | `Kill(pid)` | 终止进程（exitCode=1 的快捷方式） |
 | `MiniDump(pid, file, dumpType)` | 创建进程转储文件（支持 Normal/FullMemory/HandleData 等类型） |
 | `ProtectionLevel(pid)` | 返回进程 PPL（Protected Process Light）保护级别 |
-| `InjectDLL(pid, dllPath, timeout)` | 注入 DLL 到目标进程（需架构匹配） |
-| `UnloadDLL(pid, moduleHandle, timeout)` | 远程卸载目标进程中的 DLL |
-| `ScanRegions(pid, fn)` | 扫描进程所有已提交内存区域（迭代器，自动跳过 Guard/NoAccess 页） |
-| `ReadRegion(pid, region)` | 读取指定内存区域内容 |
 | `FindFileOwners(filePath)` | 查找所有持有指定文件句柄的进程 |
 | `CloseHandle(pid, handleValue)` | 远程关闭指定进程中的句柄 |
 | `ForceCloseFile(filePath)` | 关闭所有进程持有的指定文件句柄 |
 | `Priority(pid)` | 返回进程优先级（Unix nice 值） |
 
 新增类型：
-- `ProcessProtection` — PPL 保护信息（Level/Type/Signer）
-- `MemoryRegion` — 内存区域信息（BaseAddress/RegionSize/Protect/State/Type）
-- `MiniDumpType` — 转储类型（MiniDumpNormal/MiniDumpWithFullMemory 等）
-- `FileOwnerEntry` — 文件句柄持有者（PID/ProcessName/HandleValue/GrantAccess）
+
+- ProcessProtection — PPL 保护信息
+- MiniDumpType — 转储类型
+- FileOwnerEntry — 文件句柄持有者
+
+内存扫描和 DLL 注入功能已移至独立子包：详见 [docs/package-hierarchy.md](docs/package-hierarchy.md)。
 
 ---
 
@@ -194,6 +203,7 @@ import "github.com/kitsch-9527/wcorefx/fs"
 | `GetDiskIOCounters(drive)` | 返回磁盘 I/O 计数器（读写字节/次数/时间） |
 
 支持的版本信息类型（`InfoType`）：
+
 - `FileDescription`、`CompanyName`、`OriginalFileName`
 - `LegalCopyright`、`ProductName`、`ProductVersion`
 
@@ -286,6 +296,7 @@ import "github.com/kitsch-9527/wcorefx/netapi"
 | `NewWfpSession()` | 创建 WFP 引擎会话 |
 
 WFP 底层函数（`fwpuclnt.go`）：
+
 - `FwpmEngineOpen/Close` — 打开/关闭 WFP 引擎会话
 - `FwpmCalloutCreateEnumHandle/Enum/GetByKey` — 标注枚举与查询
 - `FwpmFilterCreateEnumHandle/Enum/GetByKey` — 过滤规则枚举与查询
@@ -656,3 +667,4 @@ import "github.com/kitsch-9527/wcorefx/timeline/srum"
 ## 许可证
 
 本项目采用 MIT 许可证 - 详见 [LICENSE](LICENSE) 文件。
+

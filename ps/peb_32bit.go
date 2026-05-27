@@ -56,19 +56,21 @@ func callNtWow64ReadVM(h syscall.Handle, address uint64, buf []byte) (uintptr, e
 	if procNtWow64ReadVirtualMemory64 == 0 {
 		return 0, syscall.Errno(127) // ERROR_PROC_NOT_FOUND
 	}
-	var bytesRead uintptr
+	var bytesRead uint64
 	r1, _, e1 := syscall.SyscallN(procNtWow64ReadVirtualMemory64,
 		uintptr(h),
 		uintptr(address&0xFFFFFFFF),
 		uintptr(address>>32),
 		uintptr(unsafe.Pointer(&buf[0])),
 		uintptr(len(buf)),
+		0, // NumberOfBytesToRead high 32 bits (ULONG64 on 32-bit)
 		uintptr(unsafe.Pointer(&bytesRead)),
 	)
 	if int32(r1) < 0 {
 		return 0, e1
 	}
-	return bytesRead, nil
+	// bytesRead is ULONG64 but on 386 the read value fits in uintptr
+	return uintptr(bytesRead), nil
 }
 
 func queryPebAddress(procHandle syscall.Handle, is32BitTarget bool) (uint64, error) {

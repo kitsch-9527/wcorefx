@@ -1,6 +1,6 @@
 //go:build windows
 
-package ps
+package inject
 
 import (
 	"os"
@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kitsch-9527/wcorefx/ps"
 	"golang.org/x/sys/windows"
 )
 
@@ -20,7 +21,7 @@ func TestInjectDLL_InvalidPID(t *testing.T) {
 }
 
 func TestInjectDLL_ArchMismatch(t *testing.T) {
-	if runtime.GOARCH != "amd64" {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skip("architecture mismatch check is only relevant on 64-bit systems")
 	}
 
@@ -57,7 +58,7 @@ func TestUnloadDLL_InvalidPID(t *testing.T) {
 
 // find32BitProcess scans processes for a known 32-bit process on a 64-bit system.
 func find32BitProcess(t *testing.T) uint32 {
-	procs, err := List()
+	procs, err := ps.List()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func find32BitProcess(t *testing.T) uint32 {
 		if err != nil {
 			continue
 		}
-		is32 := Is32BitProcess(h)
+		is32 := ps.Is32BitProcess(h)
 		windows.CloseHandle(h)
 		if is32 {
 			return pid

@@ -128,7 +128,7 @@ func FindFileOwners(filePath string) ([]FileOwnerEntry, error) {
 		results = append(results, FileOwnerEntry{
 			PID:         pid,
 			ProcessName: procName,
-			HandleValue: entry.HandleValue,
+			HandleValue: uint64(entry.HandleValue),
 			GrantAccess: entry.GrantedAccess,
 		})
 	}

@@ -15,12 +15,4 @@ var (
 	ProcGetPriorityClass                 = NewProc("kernel32.dll", "GetPriorityClass")
 	ProcGetFinalPathNameByHandleW        = NewProc("kernel32.dll", "GetFinalPathNameByHandleW")
 	ProcTerminateProcess                 = NewProc("kernel32.dll", "TerminateProcess")
-	ProcVirtualQueryEx                   = NewProc("kernel32.dll", "VirtualQueryEx")
-
-	// DLL injection / unload.
-	ProcVirtualAllocEx      = NewProc("kernel32.dll", "VirtualAllocEx")
-	ProcVirtualFreeEx       = NewProc("kernel32.dll", "VirtualFreeEx")
-	ProcWriteProcessMemory  = NewProc("kernel32.dll", "WriteProcessMemory")
-	ProcCreateRemoteThread  = NewProc("kernel32.dll", "CreateRemoteThread")
-	ProcGetExitCodeThread   = NewProc("kernel32.dll", "GetExitCodeThread")
 )

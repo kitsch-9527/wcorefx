@@ -50,7 +50,8 @@ type DriveInfo struct {
 //   返回 - 64位返回true，否则返回false
 func Is64() bool {
 	info := getNativeSystemInfo()
-	return info.wProcessorArchitecture == 9 // PROCESSOR_ARCHITECTURE_AMD64
+	return info.wProcessorArchitecture == 9 || info.wProcessorArchitecture == 12
+	// PROCESSOR_ARCHITECTURE_AMD64 = 9, PROCESSOR_ARCHITECTURE_ARM64 = 12
 }
 
 // IsVistaUpper 返回操作系统版本是否为Vista或更高版本（主版本号>=6）

@@ -103,7 +103,7 @@ func OpenFiles(pid uint32) ([]OpenFileStat, error) {
 
 	var results []OpenFileStat
 	for _, entry := range entries {
-		if entry.UniqueProcessId != uint64(pid) {
+		if uintptr(entry.UniqueProcessId) != uintptr(pid) {
 			continue
 		}
 
@@ -135,7 +135,7 @@ func OpenFiles(pid uint32) ([]OpenFileStat, error) {
 
 		results = append(results, OpenFileStat{
 			Path: path,
-			FD:   entry.HandleValue,
+			FD:   uint64(entry.HandleValue),
 		})
 	}
 

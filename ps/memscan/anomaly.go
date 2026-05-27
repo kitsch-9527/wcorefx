@@ -1,6 +1,6 @@
 //go:build windows
 
-package ps
+package memscan
 
 import (
 	"bytes"
@@ -12,9 +12,9 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/nttypes"
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"github.com/kitsch-9527/wcorefx/internal/directsys"
 	"github.com/kitsch-9527/wcorefx/pe"
+	"github.com/kitsch-9527/wcorefx/ps"
 	"golang.org/x/sys/windows"
 )
 
@@ -103,7 +103,7 @@ func WithIATCheck() ScannerOption {
 type moduleRange struct {
 	base uintptr
 	end  uintptr
-	mod  ModuleInfo
+	mod  ps.ModuleInfo
 }
 
 // moduleRangeSet provides sorted binary-search lookup of module by address.
@@ -112,7 +112,7 @@ type moduleRangeSet struct {
 }
 
 // newModuleRangeSet builds a sorted range set from a module list.
-func newModuleRangeSet(modules []ModuleInfo) *moduleRangeSet {
+func newModuleRangeSet(modules []ps.ModuleInfo) *moduleRangeSet {
 	mrs := &moduleRangeSet{
 		ranges: make([]moduleRange, 0, len(modules)),
 	}
@@ -133,7 +133,7 @@ func newModuleRangeSet(modules []ModuleInfo) *moduleRangeSet {
 }
 
 // Find returns the module containing the given address, if any.
-func (mrs *moduleRangeSet) Find(addr uintptr) (ModuleInfo, bool) {
+func (mrs *moduleRangeSet) Find(addr uintptr) (ps.ModuleInfo, bool) {
 	n := len(mrs.ranges)
 	idx := sort.Search(n, func(i int) bool {
 		return mrs.ranges[i].end > addr
@@ -141,7 +141,7 @@ func (mrs *moduleRangeSet) Find(addr uintptr) (ModuleInfo, bool) {
 	if idx < n && addr >= mrs.ranges[idx].base && addr < mrs.ranges[idx].end {
 		return mrs.ranges[idx].mod, true
 	}
-	return ModuleInfo{}, false
+	return ps.ModuleInfo{}, false
 }
 
 // Contains returns true if the address falls within any known module range.
@@ -155,31 +155,27 @@ func (mrs *moduleRangeSet) Contains(addr uintptr) bool {
 type ProcessScanner struct {
 	pid       uint32
 	h         windows.Handle
-	modules   []ModuleInfo
+	modules   []ps.ModuleInfo
 	modRanges *moduleRangeSet
 	regions   []MemoryRegion
 	checkIAT  bool
 }
 
-// scanAllRegions enumerates all committed memory regions without filtering.
+// scanAllRegions enumerates all committed memory regions using direct syscalls.
 func (s *ProcessScanner) scanAllRegions() error {
-	var si nttypes.SystemInfo
-	winapi.ProcGetNativeSystemInfo.Call(
-		uintptr(unsafe.Pointer(&si)),
-	)
-
-	addr := si.LpMinimumApplicationAddress
-	maxAddr := uintptr(si.LpMaximumApplicationAddress)
+	addr := uintptr(0x10000) // user space minimum
+		maxAddr := defaultMaxAddr
 
 	for {
-		var mbi nttypes.MemoryBasicInformation
-		err := winapi.ProcVirtualQueryEx.Call(
+		var mbi _MEMORY_BASIC_INFORMATION
+
+		status := directsys.NtQueryVirtualMemory(
 			uintptr(s.h),
 			addr,
-			uintptr(unsafe.Pointer(&mbi)),
-			uintptr(unsafe.Sizeof(mbi)),
+			unsafe.Pointer(&mbi),
+			unsafe.Sizeof(mbi),
 		)
-		if err != nil {
+		if status < 0 {
 			break
 		}
 
@@ -216,7 +212,7 @@ func NewProcessScanner(ctx context.Context, pid uint32, opts ...ScannerOption) (
 		return nil, fmt.Errorf("OpenProcess failed: %w", err)
 	}
 
-	modules, err := Modules(pid)
+	modules, err := ps.Modules(pid)
 	if err != nil {
 		windows.CloseHandle(h)
 		return nil, fmt.Errorf("Modules failed: %w", err)
@@ -243,6 +239,13 @@ func NewProcessScanner(ctx context.Context, pid uint32, opts ...ScannerOption) (
 // Close releases the process handle.
 func (s *ProcessScanner) Close() error {
 	return windows.CloseHandle(s.h)
+}
+
+// Regions returns a snapshot of all committed memory regions captured at scan time.
+func (s *ProcessScanner) Regions() []MemoryRegion {
+	out := make([]MemoryRegion, len(s.regions))
+	copy(out, s.regions)
+	return out
 }
 
 // AuditPermissions checks all memory regions for permission anomalies:
@@ -455,7 +458,7 @@ func matchHookPatterns(code []byte, addr uintptr, is64Bit bool) (hookType string
 
 // readModuleSectionUsingModBase reads a PE section by name from the running process,
 // using the actual module base address (mod.Base) for correct ASLR handling.
-func (s *ProcessScanner) readModuleSectionUsingModBase(mod ModuleInfo, peFile *pe.PEFile, sectionName string) (uintptr, []byte, error) {
+func (s *ProcessScanner) readModuleSectionUsingModBase(mod ps.ModuleInfo, peFile *pe.PEFile, sectionName string) (uintptr, []byte, error) {
 	for _, sec := range peFile.Sections {
 		name := string(bytes.TrimRight(sec.Name[:], "\x00"))
 		if name != sectionName {
@@ -574,18 +577,18 @@ func (s *ProcessScanner) DetectHooks(ctx context.Context) ([]HookInfo, error) {
 }
 
 // findModuleByName finds a loaded module by its DLL name (case-insensitive).
-func (s *ProcessScanner) findModuleByName(name string) (ModuleInfo, bool) {
+func (s *ProcessScanner) findModuleByName(name string) (ps.ModuleInfo, bool) {
 	for _, m := range s.modules {
 		if strings.EqualFold(m.Name, name) {
 			return m, true
 		}
 	}
-	return ModuleInfo{}, false
+	return ps.ModuleInfo{}, false
 }
 
 // detectIATHooks checks whether imported function pointers in the given module
 // have been redirected (IAT hooking).
-func (s *ProcessScanner) detectIATHooks(mod ModuleInfo, peFile *pe.PEFile) ([]HookInfo, error) {
+func (s *ProcessScanner) detectIATHooks(mod ps.ModuleInfo, peFile *pe.PEFile) ([]HookInfo, error) {
 	imports, err := peFile.Imports()
 	if err != nil || imports == nil {
 		return nil, nil
@@ -709,7 +712,7 @@ func (s *ProcessScanner) detectIATHooks(mod ModuleInfo, peFile *pe.PEFile) ([]Ho
 				// Check if the IAT entry matches a known export
 				if _, known := exportTargets[entryAddr]; !known {
 					// Allow addresses within any loaded module's range.
-					// This covers forwarded exports (e.g. kernel32!HeapAlloc → ntdll)
+					// This covers forwarded exports (e.g. kernel32!HeapAlloc -> ntdll)
 					// and internal module references that aren't listed as exports.
 					if s.modRanges.Contains(entryAddr) {
 						continue

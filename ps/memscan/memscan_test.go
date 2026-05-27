@@ -1,6 +1,6 @@
 //go:build windows
 
-package ps
+package memscan
 
 import (
 	"os"

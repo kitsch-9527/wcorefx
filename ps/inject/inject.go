@@ -1,6 +1,6 @@
 //go:build windows
 
-package ps
+package inject
 
 import (
 	"fmt"
@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"github.com/kitsch-9527/wcorefx/ps"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,8 +34,8 @@ func InjectDLL(pid uint32, dllPath string, timeout time.Duration) (moduleHandle 
 	defer windows.CloseHandle(h)
 
 	// Architecture guard: caller bitness must match target bitness.
-	caller64 := runtime.GOARCH == "amd64"
-	targetIs32 := Is32BitProcess(h)
+	caller64 := runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64"
+	targetIs32 := ps.Is32BitProcess(h)
 	if targetIs32 == caller64 {
 		// Mismatch: both true (64-bit caller, 32-bit target)
 		// or both false (32-bit caller, 64-bit target).
@@ -124,7 +125,7 @@ func InjectDLL(pid uint32, dllPath string, timeout time.Duration) (moduleHandle 
 }
 
 // UnloadDLL unloads a DLL from the target process using remote thread + FreeLibrary.
-// moduleHandle should be obtained from InjectDLL or ps.Modules().
+// moduleHandle should be obtained from InjectDLL or the ps.Modules() function.
 func UnloadDLL(pid uint32, moduleHandle uintptr, timeout time.Duration) error {
 	h, err := windows.OpenProcess(
 		windows.PROCESS_CREATE_THREAD|windows.PROCESS_VM_OPERATION,

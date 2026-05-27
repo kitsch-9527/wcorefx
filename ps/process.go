@@ -338,15 +338,24 @@ func Modules(pid uint32) ([]ModuleInfo, error) {
 	var needed uint32
 	err = windows.EnumProcessModulesEx(h, nil, 0, &needed, windows.LIST_MODULES_ALL)
 	if err != nil && err != windows.ERROR_INSUFFICIENT_BUFFER {
-		return nil, fmt.Errorf("EnumProcessModulesEx failed: %w", err)
+		// EnumProcessModulesEx fails cross-bitness (32-bit watcher, 64-bit target).
+		// Fall back to walking the 64-bit PEB LDR chain via NtWow64* APIs.
+		return modules64(pid)
 	}
 	if needed == 0 {
 		return nil, nil
 	}
 
-	count := int(needed) / 8 // 8 bytes per handle on 64-bit
+	moduleHandleSize := int(unsafe.Sizeof(windows.Handle(0)))
+	if moduleHandleSize == 0 {
+		return nil, nil
+	}
+	count := int(needed) / moduleHandleSize
+	if count == 0 {
+		return nil, nil
+	}
 	mods := make([]windows.Handle, count)
-	err = windows.EnumProcessModulesEx(h, &mods[0], uint32(len(mods))*8, &needed, windows.LIST_MODULES_ALL)
+	err = windows.EnumProcessModulesEx(h, &mods[0], uint32(len(mods))*uint32(moduleHandleSize), &needed, windows.LIST_MODULES_ALL)
 	if err != nil {
 		return nil, fmt.Errorf("EnumProcessModulesEx failed: %w", err)
 	}

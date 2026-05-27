@@ -1,82 +1,118 @@
-# Package Hierarchy Guide
+# 包层级指南
 
-`wcorefx` organises Windows system utility code into a tiered package structure. The primary split separates **safe process introspection** from **potentially AV-triggering** capabilities.
+`wcorefx` 按风险等级组织 Windows 系统工具包。核心策略是将**安全的内省功能**与**可能触发 AV 的敏感功能**分离。
 
-## Package Map
+## 包结构
 
 ```
 wcorefx/
-├── ps/                          ← Safe process introspection
-│   ├── process.go               Process listing, command line
-│   ├── env.go, cwd.go           Environment, working directory (reads PEB)
-│   ├── cpu.go, io.go            CPU / IO counters
-│   ├── priority.go, threads.go  Priority, thread enumeration
-│   ├── openfiles.go             Open file handles
-│   ├── exists.go                Process existence check
-│   ├── wow64.go, pebutil.go     WOW64 detection, PEB utilities
-│   ├── peb_64bit.go, peb_32bit.go  PEB reading (uses NtReadVirtualMemory)
-│   ├── kernel32.go, ntdll.go    Win32 helper wrappers
-│   ├── psapi.go, user32.go      Additional API wrappers
-│   └── types.go                 Shared types
+├── ps/                          ← 安全进程内省
+│   ├── process.go               进程列表、命令行
+│   ├── env.go, cwd.go           环境变量、工作目录（读取 PEB）
+│   ├── cpu.go, io.go            CPU / IO 计数器
+│   ├── priority.go, threads.go  优先级、线程枚举
+│   ├── openfiles.go             打开的文件句柄
+│   ├── exists.go                进程存在性检查
+│   ├── wow64.go, pebutil.go     WOW64 检测、PEB 工具
+│   ├── peb_64bit.go, peb_32bit.go  PEB 读取（使用 NtReadVirtualMemory）
+│   ├── kernel32.go, ntdll.go    Win32 辅助包装
+│   ├── psapi.go, user32.go      额外 API 包装
+│   ├── modules64.go             386：64-bit PEB 链遍历模块枚举
+│   └── types.go                 共享类型
 │
-├── ps/memscan/                  ← Memory scanning (medium risk)
+├── ps/memscan/                  ← 内存扫描（纯 Go，direct syscall）
 │   ├── memscan.go               ScanRegions, ReadRegion, ReadProcessMemory
-│   ├── anomaly.go               ProcessScanner — permission audit, shellcode detection
+│   ├── anomaly.go               ProcessScanner — 权限审计、shellcode 检测、inline hook 检测
+│   ├── memscan64.go             386：MemoryRegion64, scanRegions64, is64BitProcess
+│   ├── memscan_structs_amd64.go amd64 结构体定义（含 PartitionId）
+│   ├── memscan_structs_386.go   386 结构体定义（无 PartitionId，无对齐填充）
 │   ├── memscan_test.go
 │   └── anomaly_test.go
 │
-├── ps/inject/                   ← DLL injection (high risk)
+├── ps/inject/                   ← DLL 注入（高风险）
 │   ├── inject.go                InjectDLL, UnloadDLL
 │   └── inject_test.go
 │
-└── internal/winapi/             ← Win32 proc declarations
-    ├── kernel32_procs.go        Safe procs only
-    ├── kernel32_mem_procs.go    VirtualQueryEx
-    ├── kernel32_inject_procs.go VirtualAllocEx, CreateRemoteThread, etc.
-    ├── ntdll_procs.go           All ntdll procs (NtReadVirtualMemory included)
-    ├── advapi32_procs.go, ...
-    └── proc.go                  NewProc, Proc type
+└── internal/
+    ├── directsys/               ← 系统调用层（amd64 直接 SYSCALL / 386 ntdll 回退 / WoW64）
+    │   ├── heavensgate_386.s    CET 安全汇编（jmp far [rsp]）
+    │   ├── heavensgate_386.go   getTEB64, X64Call6 声明
+    │   ├── ntdll64_386.go       64-bit ntdll 解析器（NtWow64* API）
+    │   ├── mem64funcs_windows_386.go 64 位内存包装（NtReadVirtualMemory64 等）
+    │   ├── directsys.go         通用层（通过 ntdll 函数指针）
+    │   ├── directsys_amd64.go   amd64 NtOpenProcess/NtClose（直接 SYSCALL）
+    │   ├── directsys_windows_386.go 386 回退（通过 ntdll 函数指针）
+    │   ├── syscall_windows.s    amd64/arm64 直接 SYSCALL 汇编
+    │   └── sysnum_windows.go    amd64/arm64 系统调用号
+    │
+    └── winapi/                  ← Win32 函数声明
+        ├── kernel32_procs.go        安全 API 仅
+        ├── kernel32_mem_procs.go    VirtualQueryEx（XOR 混淆）
+        ├── kernel32_inject_procs.go VirtualAllocEx, CreateRemoteThread 等（XOR 混淆）
+        ├── ntdll_procs.go           所有 ntdll 函数
+        ├── advapi32_procs.go, ...
+        ├── xor.go                   XOR 字符串解密工具
+        └── proc.go                  NewProc, Proc 类型（定参 syscall）
 ```
 
-## Risk Tier Quick Reference
+## 风险等级
 
-| Tier | Package | APIs | AV Likelihood |
-|------|---------|------|---------------|
-| Safe | `ps` | Process list, PEB read, CPU/IO, threads, handles, priority | Very low |
-| Medium | `ps/memscan` | `VirtualQueryEx`, `NtReadVirtualMemory` | Low (no injection triad) |
-| High | `ps/inject` | `VirtualAllocEx`, `WriteProcessMemory`, `CreateRemoteThread` | High — expect AV flags |
+| 等级 | 包 | 关键 API | AV 可能性 |
+|------|------|---------|-----------|
+| 安全 | `ps` | 进程列表、PEB 读取、CPU/IO | 极低 |
+| 中 | `ps/memscan` | `NtQueryVirtualMemory`, `NtReadVirtualMemory`（direct syscall） | 低 — 绕过 kernel32/ntdll 用户态 hook |
+| 高 | `ps/inject` | `VirtualAllocEx`, `WriteProcessMemory`, `CreateRemoteThread` | 高 — 可能报毒 |
 
-## Build & Test Guidance
+## 构建与测试
 
 ```bash
-# Safe — process introspection only, lowest AV risk
+# 安全包 — 无需特殊处理
 go test ./ps
 go build ./ps
 
-# Memory scan — includes VirtualQueryEx + NtReadVirtualMemory
-go test ./ps/memscan
-go build ./ps/memscan
+# 内存扫描 — 纯 Go。AV 可能拦截 temp 目录产物
+# 使用辅助脚本安全构建运行：
+.\tools\test-memscan.ps1
+# 或手动：
+go test -c -o memscan.test.exe ./ps/memscan && ./memscan.test.exe -test.v
 
-# DLL injection — includes CreateRemoteThread + injection triad
+# DLL 注入
 go test ./ps/inject
 go build ./ps/inject
 
-# All packages (AV may flag inject test binaries)
+# 386 交叉编译
+GOARCH=386 GOOS=windows go build ./...
+GOARCH=386 GOOS=windows go test ./...
+
+# 全部（inject 和 memscan 的测试可能报毒）
 go test ./ps/...
 ```
 
-## When to Import Which Package
+## 何时导入哪个包
 
-| Need | Import Path |
-|------|-------------|
-| Process listing, environment, command line | `github.com/kitsch-9527/wcorefx/ps` |
-| Memory region scanning, shellcode detection | `github.com/kitsch-9527/wcorefx/ps/memscan` |
-| DLL injection / unloading | `github.com/kitsch-9527/wcorefx/ps/inject` |
+| 需求 | 导入路径 |
+|------|---------|
+| 进程列表、环境变量、命令行 | `github.com/kitsch-9527/wcorefx/ps` |
+| 内存区域扫描、shellcode 检测 | `github.com/kitsch-9527/wcorefx/ps/memscan` |
+| DLL 注入 / 卸载 | `github.com/kitsch-9527/wcorefx/ps/inject` |
 
-## Design Rationale
+## 构建依赖
 
-**Why sub-packages instead of build tags?** Go's build system compiles only the packages you explicitly import or test. By isolating AV-triggering code into `ps/inject` and `ps/memscan`, the safe `ps` package never links those symbols. No `-tags` flags needed.
+- **`ps/memscan`** 纯 Go，无需 gcc
+- 所有包均为纯 Go
 
-**Why `internal/winapi` procs are separated by file?** Separating procs by risk tier (`kernel32_procs.go` vs `kernel32_inject_procs.go`) gives Go's linker clearer dead-code-elimination boundaries. A sub-package that only needs `ProcVirtualQueryEx` won't pull `ProcCreateRemoteThread` into the final binary.
+## 设计说明
 
-**Why `peb_64bit.go` stays in `ps`?** It uses `NtReadVirtualMemory` for PEB reading, but `NtReadVirtualMemory` alone does not trigger AV signatures. Moving it would break core process-information functions (command line, environment).
+**为什么用子包而不用构建标签？** Go 只编译显式导入或测试的包。将危险代码隔离到 `ps/inject` 和 `ps/memscan` 后，安全包 `ps` 的测试不会链接这些符号。
+
+**为什么 `ps/memscan` 使用 direct syscall？** 通过 `internal/directsys` 的直接系统调用绕过 kernel32/ntdll 的用户态代码，避免 IAT 条目和用户态 API hook。≤4 参数的 syscall（`NtOpenProcess`、`NtClose`）由 Plan 9 汇编直接执行 `SYSCALL` 指令；>4 参数的 syscall（`NtQueryVirtualMemory`、`NtReadVirtualMemory`）通过 ntdll 函数指针调用以兼顾兼容性。
+
+**为什么 `peb_64bit.go` 留在 `ps`？** 它用 `NtReadVirtualMemory` 读取 PEB，但单独一个 API 不会命中 Meterpreter 签名。移出会破坏进程信息功能（命令行、环境变量）。
+
+**386/WoW64 交叉位数支持：** 项目支持 `GOARCH=386 GOOS=windows` 编译，产物在 64 位 Windows 的 WoW64 下运行。关键差异：
+
+- `internal/directsys` 提供架构专用实现：amd64 用汇编直接 SYSCALL，386 用 ntdll 函数指针
+- 模块枚举使用 `modules64.go` 中的 64-bit PEB 链遍历（通过 `NtWow64ReadVirtualMemory64`），绕过 `EnumProcessModulesEx` 的跨位数限制
+- 内存读取使用 `NtWow64ReadVirtualMemory64` 支持 >4GB 地址
+- `heavensgate_386.s` 使用 CET 安全的 `jmp far [rsp]` 进入 x64 模式
+- 架构相关的 Windows 结构体定义在 `memscan_structs_{386,amd64}.go` 中分别维护

@@ -48,8 +48,28 @@ func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
 }
 
+//go:noinline
 func (p *Proc) call(args []uintptr) (uintptr, error) {
-	r1, _, e1 := syscall.SyscallN(p.addr, args...)
+	var r1 uintptr
+	var e1 syscall.Errno
+	switch len(args) {
+	case 0:
+		r1, _, e1 = syscall.Syscall(p.addr, 0, 0, 0, 0)
+	case 1:
+		r1, _, e1 = syscall.Syscall(p.addr, 1, args[0], 0, 0)
+	case 2:
+		r1, _, e1 = syscall.Syscall(p.addr, 2, args[0], args[1], 0)
+	case 3:
+		r1, _, e1 = syscall.Syscall(p.addr, 3, args[0], args[1], args[2])
+	case 4:
+		r1, _, e1 = syscall.Syscall6(p.addr, 4, args[0], args[1], args[2], args[3], 0, 0)
+	case 5:
+		r1, _, e1 = syscall.Syscall6(p.addr, 5, args[0], args[1], args[2], args[3], args[4], 0)
+	case 6:
+		r1, _, e1 = syscall.Syscall6(p.addr, 6, args[0], args[1], args[2], args[3], args[4], args[5])
+	default:
+		r1, _, e1 = syscall.SyscallN(p.addr, args...)
+	}
 	switch p.conv {
 	case ConvErrnoReturn:
 		if r1 != 0 {

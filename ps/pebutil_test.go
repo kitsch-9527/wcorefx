@@ -10,7 +10,15 @@ import (
 )
 
 func TestGetUserProcessParams64(t *testing.T) {
-	h := windows.CurrentProcess()
+	h, err := windows.OpenProcess(
+		windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ,
+		false,
+		windows.GetCurrentProcessId(),
+	)
+	if err != nil {
+		t.Fatalf("OpenProcess failed: %v", err)
+	}
+	defer windows.CloseHandle(h)
 	params, err := getUserProcessParams64(h)
 	if err != nil {
 		t.Fatalf("getUserProcessParams64 failed: %v", err)

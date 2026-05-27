@@ -1,6 +1,6 @@
 //go:build windows
 
-package ps
+package memscan
 
 import (
 	"context"
@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/ps"
 	"golang.org/x/sys/windows"
 )
 
@@ -278,7 +279,7 @@ func TestStructSizes(t *testing.T) {
 }
 
 func TestNewModuleRangeSet_SortsByBase(t *testing.T) {
-	modules := []ModuleInfo{
+	modules := []ps.ModuleInfo{
 		{Base: windows.Handle(0x7fff0000), Size: 0x2000, Name: "ntdll.dll"},
 		{Base: windows.Handle(0x7ffe0000), Size: 0x1000, Name: "kernel32.dll"},
 		{Base: windows.Handle(0x7ffd0000), Size: 0x1000, Name: "user32.dll"},
@@ -299,7 +300,7 @@ func TestNewModuleRangeSet_SortsByBase(t *testing.T) {
 }
 
 func TestModuleRangeSet_Find_ExistingAddress(t *testing.T) {
-	modules := []ModuleInfo{
+	modules := []ps.ModuleInfo{
 		{Base: windows.Handle(0x7ffe0000), Size: 0x1000, Name: "kernel32.dll"},
 		{Base: windows.Handle(0x7fff0000), Size: 0x2000, Name: "ntdll.dll"},
 	}
@@ -325,7 +326,7 @@ func TestModuleRangeSet_Find_ExistingAddress(t *testing.T) {
 }
 
 func TestModuleRangeSet_Find_NonExistingAddress(t *testing.T) {
-	modules := []ModuleInfo{
+	modules := []ps.ModuleInfo{
 		{Base: windows.Handle(0x7ffe0000), Size: 0x1000, Name: "kernel32.dll"},
 		{Base: windows.Handle(0x7fff0000), Size: 0x2000, Name: "ntdll.dll"},
 	}
@@ -357,7 +358,7 @@ func TestModuleRangeSet_Find_NonExistingAddress(t *testing.T) {
 }
 
 func TestModuleRangeSet_Contains(t *testing.T) {
-	modules := []ModuleInfo{
+	modules := []ps.ModuleInfo{
 		{Base: windows.Handle(0x7ffe0000), Size: 0x1000, Name: "kernel32.dll"},
 	}
 	mrs := newModuleRangeSet(modules)
@@ -377,7 +378,7 @@ func TestModuleRangeSet_Contains(t *testing.T) {
 }
 
 func TestNewModuleRangeSet_SkipsZeroSize(t *testing.T) {
-	modules := []ModuleInfo{
+	modules := []ps.ModuleInfo{
 		{Base: windows.Handle(0x7ffe0000), Size: 0x1000, Name: "kernel32.dll"},
 		{Base: windows.Handle(0x7fff0000), Size: 0, Name: "empty.dll"},
 	}
@@ -416,13 +417,10 @@ func TestScannerOption_WithIATCheckReturnsNonNil(t *testing.T) {
 }
 
 func TestScannerOption_Type(t *testing.T) {
-	// Verify ScannerOption is a function type by checking WithIATCheck() return
-	// is callable and of the expected function signature.
 	opt := WithIATCheck()
 	if opt == nil {
 		t.Fatal("WithIATCheck() returned nil")
 	}
-	// Type-check via conversion
 	var f ScannerOption = opt
 	if f == nil {
 		t.Fatal("type conversion resulted in nil")
@@ -466,7 +464,6 @@ func TestNewProcessScanner_RegionsPopulated(t *testing.T) {
 		t.Fatal("scanAllRegions should populate at least one committed region")
 	}
 
-	// Verify every region has MemCommit state (scanAllRegions only collects committed regions)
 	for i, r := range s.regions {
 		if r.State != MemCommit {
 			t.Errorf("regions[%d].State = 0x%X, want 0x%X (MemCommit)", i, r.State, MemCommit)
@@ -568,13 +565,11 @@ func TestProcessScanner_AuditPermissions_WXDetectedForExecuteReadWrite(t *testin
 	}
 	defer s.Close()
 
-	// Directly inject a region with RWX protection into the scanner's cached regions.
-	// This simulates a region that would trigger a W^X violation without needing a real RWX mapping.
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x100000,
 		RegionSize:        0x1000,
-		Protect:           uint32(ProtectExecuteReadWrite), // 0x40 = RWX
+		Protect:           uint32(ProtectExecuteReadWrite),
 		AllocationProtect: uint32(ProtectExecuteReadWrite),
 		State:             MemCommit,
 		Type:              0x20000,
@@ -609,13 +604,12 @@ func TestProcessScanner_AuditPermissions_DetectsProtectEscalation(t *testing.T) 
 	}
 	defer s.Close()
 
-	// Simulate a region allocated as PAGE_READWRITE but changed to PAGE_EXECUTE_READWRITE
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x200000,
 		RegionSize:        0x1000,
-		Protect:           uint32(ProtectExecuteReadWrite), // current: RWX
-		AllocationProtect: uint32(ProtectReadWrite),        // original: RW
+		Protect:           uint32(ProtectExecuteReadWrite),
+		AllocationProtect: uint32(ProtectReadWrite),
 		State:             MemCommit,
 		Type:              0x20000,
 	})
@@ -655,13 +649,12 @@ func TestProcessScanner_AuditPermissions_SkipsAllocationProtectZero(t *testing.T
 	}
 	defer s.Close()
 
-	// Region with AllocationProtect == 0 should NOT flag a protect escalation.
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x300000,
 		RegionSize:        0x1000,
 		Protect:           uint32(ProtectExecuteRead),
-		AllocationProtect: 0, // unknown / uninitialised
+		AllocationProtect: 0,
 		State:             MemCommit,
 		Type:              0x20000,
 	})
@@ -687,7 +680,6 @@ func TestProcessScanner_AuditPermissions_SkipsNoExecuteEscalation(t *testing.T) 
 	}
 	defer s.Close()
 
-	// Region changed from PAGE_READWRITE to PAGE_READONLY -- no execute gained, should not flag.
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x400000,
@@ -719,7 +711,6 @@ func TestProcessScanner_AuditPermissions_BothIssuesOnSameRegion(t *testing.T) {
 	}
 	defer s.Close()
 
-	// Region allocated as read-only, changed to RWX -> both W^X and protect escalation.
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x500000,
@@ -775,8 +766,6 @@ func TestCalculateEntropy_AllSameByte(t *testing.T) {
 }
 
 func TestCalculateEntropy_TwoDistinctBytes(t *testing.T) {
-	// Two bytes, each appearing once: p=0.5 each
-	// entropy = -(0.5*log2(0.5) + 0.5*log2(0.5)) = -(-0.5 + -0.5) = 1.0
 	e := calculateEntropy([]byte{0x00, 0xFF})
 	if e != 1.0 {
 		t.Errorf("calculateEntropy({0x00, 0xFF}) = %f, want 1.0", e)
@@ -784,8 +773,6 @@ func TestCalculateEntropy_TwoDistinctBytes(t *testing.T) {
 }
 
 func TestCalculateEntropy_UniformDistribution(t *testing.T) {
-	// Four different bytes, each once: p=0.25 each
-	// entropy = -4 * (0.25 * log2(0.25)) = -4 * (0.25 * -2) = 2.0
 	e := calculateEntropy([]byte{0x00, 0x55, 0xAA, 0xFF})
 	if e != 2.0 {
 		t.Errorf("calculateEntropy(four distinct bytes) = %f, want 2.0", e)
@@ -793,8 +780,6 @@ func TestCalculateEntropy_UniformDistribution(t *testing.T) {
 }
 
 func TestCalculateEntropy_HighEntropyData(t *testing.T) {
-	// All 256 bytes once each in a 256-byte block: p=1/256 each
-	// entropy = -256 * (1/256 * log2(1/256)) = -log2(1/256) = 8.0
 	data := make([]byte, 256)
 	for i := range data {
 		data[i] = byte(i)
@@ -823,7 +808,6 @@ func TestMin(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_ReturnsNonNil verifies the method returns a non-nil slice.
 func TestDetectShellcode_ReturnsNonNil(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -836,12 +820,9 @@ func TestDetectShellcode_ReturnsNonNil(t *testing.T) {
 	if err != nil {
 		t.Errorf("DetectShellcode returned error: %v", err)
 	}
-	// results may be nil (no suspicious regions found) or non-nil empty;
-	// just verify the method ran without error.
 	t.Logf("DetectShellcode returned %d results", len(results))
 }
 
-// TestDetectShellcode_SkipsNonExecutable verifies that non-executable regions are skipped.
 func TestDetectShellcode_SkipsNonExecutable(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -850,19 +831,17 @@ func TestDetectShellcode_SkipsNonExecutable(t *testing.T) {
 	}
 	defer s.Close()
 
-	// Add a non-executable private region -- should be skipped
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x600000,
 		RegionSize:        0x1000,
-		Protect:           uint32(ProtectReadWrite), // RW, no execute
+		Protect:           uint32(ProtectReadWrite),
 		AllocationProtect: uint32(ProtectReadWrite),
 		State:             MemCommit,
 		Type:              MEM_PRIVATE,
 	})
 	defer func() { s.regions = original }()
 
-	// Also clear modRanges so nothing is excluded by module range
 	originalRanges := s.modRanges
 	s.modRanges = newModuleRangeSet(nil)
 	defer func() { s.modRanges = originalRanges }()
@@ -879,7 +858,6 @@ func TestDetectShellcode_SkipsNonExecutable(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_DetectsMEMPRIVATEExecutable verifies MEM_PRIVATE + execute is flagged.
 func TestDetectShellcode_DetectsMEMPRIVATEExecutable(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -892,14 +870,13 @@ func TestDetectShellcode_DetectsMEMPRIVATEExecutable(t *testing.T) {
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x700000,
 		RegionSize:        0x1000,
-		Protect:           uint32(ProtectExecuteRead), // RX
+		Protect:           uint32(ProtectExecuteRead),
 		AllocationProtect: uint32(ProtectExecuteRead),
 		State:             MemCommit,
 		Type:              MEM_PRIVATE,
 	})
 	defer func() { s.regions = original }()
 
-	// Clear module ranges so nothing is excluded
 	originalRanges := s.modRanges
 	s.modRanges = newModuleRangeSet(nil)
 	defer func() { s.modRanges = originalRanges }()
@@ -930,7 +907,6 @@ func TestDetectShellcode_DetectsMEMPRIVATEExecutable(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_DetectsMEMMAPPEDExecutable verifies MEM_MAPPED + execute is flagged.
 func TestDetectShellcode_DetectsMEMMAPPEDExecutable(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -974,7 +950,6 @@ func TestDetectShellcode_DetectsMEMMAPPEDExecutable(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_SkipsMEMIMAGE verifies MEM_IMAGE regions are skipped.
 func TestDetectShellcode_SkipsMEMIMAGE(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -983,7 +958,6 @@ func TestDetectShellcode_SkipsMEMIMAGE(t *testing.T) {
 	}
 	defer s.Close()
 
-	// Add an executable MEM_IMAGE region with address outside module ranges
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0x900000,
@@ -1011,7 +985,6 @@ func TestDetectShellcode_SkipsMEMIMAGE(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_ModuleExclusion verifies regions within module ranges are skipped.
 func TestDetectShellcode_ModuleExclusion(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1020,7 +993,6 @@ func TestDetectShellcode_ModuleExclusion(t *testing.T) {
 	}
 	defer s.Close()
 
-	// Inject a region that falls inside a known module's range.
 	if len(s.modules) == 0 {
 		t.Fatal("no modules loaded in test process")
 	}
@@ -1031,8 +1003,7 @@ func TestDetectShellcode_ModuleExclusion(t *testing.T) {
 		t.Fatal("first module has zero size")
 	}
 
-	// Add an executable MEM_PRIVATE region within the module's range
-	regionAddr := moduleBase + uintptr(0x100) // inside the module
+	regionAddr := moduleBase + uintptr(0x100)
 
 	original := s.regions
 	s.regions = append(s.regions, MemoryRegion{
@@ -1058,7 +1029,6 @@ func TestDetectShellcode_ModuleExclusion(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_HighEntropyEscalation verifies the method handles various regions.
 func TestDetectShellcode_HighEntropyEscalation(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1072,7 +1042,6 @@ func TestDetectShellcode_HighEntropyEscalation(t *testing.T) {
 		t.Fatalf("DetectShellcode returned error: %v", err)
 	}
 
-	// Verify that all results have a valid reason and severity
 	for _, r := range results {
 		if r.Reason == "" {
 			t.Errorf("result for address %#x has empty reason", r.BaseAddress)
@@ -1084,7 +1053,6 @@ func TestDetectShellcode_HighEntropyEscalation(t *testing.T) {
 	}
 }
 
-// TestDetectShellcode_UnknownType verifies regions with unknown type get "unknown_executable".
 func TestDetectShellcode_UnknownType(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1100,7 +1068,7 @@ func TestDetectShellcode_UnknownType(t *testing.T) {
 		Protect:           uint32(ProtectExecuteRead),
 		AllocationProtect: uint32(ProtectExecuteRead),
 		State:             MemCommit,
-		Type:              0, // unknown type
+		Type:              0,
 	})
 	defer func() { s.regions = original }()
 
@@ -1135,10 +1103,9 @@ func TestMatchHookPatterns(t *testing.T) {
 		addr       uintptr
 		is64Bit    bool
 		wantType   string
-		wantTarget uintptr
+		wantTarget uint64
 		wantMatch  bool
 	}{
-		// -- x64 patterns --
 		{
 			name:       "jmp_rel32_x64",
 			code:       []byte{0xE9, 0x00, 0x01, 0x00, 0x00},
@@ -1184,7 +1151,6 @@ func TestMatchHookPatterns(t *testing.T) {
 			wantTarget: 0x12345678ABCD,
 			wantMatch:  true,
 		},
-		// -- x86 patterns --
 		{
 			name:       "push_imm32_ret_x86",
 			code:       []byte{0x68, 0x78, 0x56, 0x34, 0x12, 0xC3},
@@ -1212,7 +1178,6 @@ func TestMatchHookPatterns(t *testing.T) {
 			wantTarget: 0x12345678,
 			wantMatch:  true,
 		},
-		// -- cross-arch tests: 0xFF 0x25 is valid on both --
 		{
 			name:       "ff25_on_x64_matches_as_jmp_rip_off",
 			code:       []byte{0xFF, 0x25, 0x78, 0x56, 0x34, 0x12},
@@ -1245,7 +1210,6 @@ func TestMatchHookPatterns(t *testing.T) {
 			is64Bit:   false,
 			wantMatch: false,
 		},
-		// -- negative offset tests --
 		{
 			name:       "jmp_rel32_negative_offset",
 			code:       []byte{0xE9, 0xF6, 0xFF, 0xFF, 0xFF},
@@ -1264,7 +1228,6 @@ func TestMatchHookPatterns(t *testing.T) {
 			wantTarget: 0x0FFB,
 			wantMatch:  true,
 		},
-		// -- edge cases: short buffer --
 		{
 			name:      "short_buffer_single_byte",
 			code:      []byte{0x90},
@@ -1290,6 +1253,10 @@ func TestMatchHookPatterns(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Skip 64-bit test patterns on 32-bit hosts (constant overflow in wantTarget).
+			if unsafe.Sizeof(uintptr(0)) == 4 && tt.is64Bit {
+				t.Skip("64-bit pattern on 32-bit host")
+			}
 			gotType, gotTarget, gotMatch := matchHookPatterns(tt.code, tt.addr, tt.is64Bit)
 			if gotMatch != tt.wantMatch {
 				t.Errorf("matchHookPatterns() matched = %v, want %v", gotMatch, tt.wantMatch)
@@ -1301,14 +1268,13 @@ func TestMatchHookPatterns(t *testing.T) {
 			if gotType != tt.wantType {
 				t.Errorf("matchHookPatterns() hookType = %q, want %q", gotType, tt.wantType)
 			}
-			if gotTarget != tt.wantTarget {
+			if uint64(gotTarget) != tt.wantTarget {
 				t.Errorf("matchHookPatterns() target = %#x, want %#x", gotTarget, tt.wantTarget)
 			}
 		})
 	}
 }
 
-// TestDetectShellcode_PopulatesAllFields verifies all ShellcodeInfo fields are populated.
 func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1321,7 +1287,7 @@ func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
 	s.regions = append(s.regions, MemoryRegion{
 		BaseAddress:       0xC00000,
 		RegionSize:        0x2000,
-		Protect:           0x20, // PAGE_EXECUTE_READ
+		Protect:           0x20,
 		AllocationProtect: 0x20,
 		State:             MemCommit,
 		Type:              MEM_PRIVATE,
@@ -1357,7 +1323,6 @@ func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
 	t.Error("DetectShellcode did not flag region at 0xC00000")
 }
 
-// TestMax verifies the max helper for uintptr.
 func TestMax(t *testing.T) {
 	tests := []struct {
 		a, b, want uintptr
@@ -1376,8 +1341,6 @@ func TestMax(t *testing.T) {
 	}
 }
 
-// TestDetectHooks_ReturnsNonNil verifies DetectHooks returns a non-nil slice
-// and no error when run against the test process itself.
 func TestDetectHooks_ReturnsNonNil(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1396,7 +1359,6 @@ func TestDetectHooks_ReturnsNonNil(t *testing.T) {
 	t.Logf("DetectHooks found %d hooks", len(hooks))
 }
 
-// TestDetectHooks_WithIATCheck verifies DetectHooks works with IAT checking enabled.
 func TestDetectHooks_WithIATCheck(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid, WithIATCheck())
@@ -1415,7 +1377,6 @@ func TestDetectHooks_WithIATCheck(t *testing.T) {
 	t.Logf("DetectHooks (with IAT check) found %d hooks", len(hooks))
 }
 
-// TestFindModuleByName_FindsExisting verifies that a known module can be found by exact name.
 func TestFindModuleByName_FindsExisting(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1438,7 +1399,6 @@ func TestFindModuleByName_FindsExisting(t *testing.T) {
 	}
 }
 
-// TestFindModuleByName_CaseInsensitive verifies case-insensitive matching.
 func TestFindModuleByName_CaseInsensitive(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1466,7 +1426,6 @@ func TestFindModuleByName_CaseInsensitive(t *testing.T) {
 	}
 }
 
-// TestFindModuleByName_NotFound verifies that a non-existent module name returns false.
 func TestFindModuleByName_NotFound(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1481,8 +1440,6 @@ func TestFindModuleByName_NotFound(t *testing.T) {
 	}
 }
 
-// TestDetectHooks_ValidHookFields verifies populated fields when hooks are detected.
-// FunctionName may be empty for ordinal-only exports — that is valid.
 func TestDetectHooks_ValidHookFields(t *testing.T) {
 	pid := uint32(os.Getpid())
 	s, err := NewProcessScanner(context.Background(), pid)
@@ -1519,4 +1476,3 @@ func TestDetectHooks_ValidHookFields(t *testing.T) {
 		}
 	}
 }
-

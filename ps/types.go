@@ -72,11 +72,15 @@ type publicObjectTypeInformation struct {
 }
 
 // --- NTDLL handle enumeration types ---
+//
+// Fields use uintptr (4 bytes on 386, 8 bytes on amd64) to match the
+// ULONG_PTR and HANDLE types in the native Windows structures.
+// Using uint64 directly would be wrong on 386 where these fields are 4 bytes.
 
 type systemHandleTableEntryEx struct {
-	Object                uint64
-	UniqueProcessId       uint64
-	HandleValue           uint64
+	Object                uintptr
+	UniqueProcessId       uintptr
+	HandleValue           uintptr
 	GrantedAccess         uint32
 	CreatorBackTraceIndex uint16
 	ObjectTypeIndex       uint16
@@ -85,8 +89,8 @@ type systemHandleTableEntryEx struct {
 }
 
 type systemHandleInformationEx struct {
-	NumberOfHandles uint64
-	Reserved        uint64
+	NumberOfHandles uintptr
+	Reserved        uintptr
 	Handles         [1]systemHandleTableEntryEx
 }
 
