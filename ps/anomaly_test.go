@@ -3,6 +3,8 @@
 package ps
 
 import (
+	"context"
+	"os"
 	"testing"
 	"unsafe"
 
@@ -424,4 +426,105 @@ func TestScannerOption_Type(t *testing.T) {
 	if f == nil {
 		t.Fatal("type conversion resulted in nil")
 	}
+}
+
+func TestNewProcessScanner_Success(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	if s.pid != pid {
+		t.Errorf("s.pid = %d, want %d", s.pid, pid)
+	}
+	if s.h == 0 {
+		t.Error("s.h is zero (invalid handle)")
+	}
+	if len(s.modules) == 0 {
+		t.Error("s.modules is empty, expected at least one loaded module")
+	}
+	if s.modRanges == nil {
+		t.Fatal("s.modRanges is nil")
+	}
+	if len(s.regions) == 0 {
+		t.Error("s.regions is empty, expected at least one committed region")
+	}
+}
+
+func TestNewProcessScanner_RegionsPopulated(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	if len(s.regions) == 0 {
+		t.Fatal("scanAllRegions should populate at least one committed region")
+	}
+
+	// Verify every region has MemCommit state (scanAllRegions only collects committed regions)
+	for i, r := range s.regions {
+		if r.State != MemCommit {
+			t.Errorf("regions[%d].State = 0x%X, want 0x%X (MemCommit)", i, r.State, MemCommit)
+		}
+		if r.RegionSize == 0 {
+			t.Errorf("regions[%d].RegionSize is 0", i)
+		}
+	}
+	t.Logf("scanner captured %d committed memory regions", len(s.regions))
+}
+
+func TestNewProcessScanner_WithIATCheck(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid, WithIATCheck())
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	if !s.checkIAT {
+		t.Error("WithIATCheck option did not set s.checkIAT to true")
+	}
+}
+
+func TestNewProcessScanner_InvalidPID(t *testing.T) {
+	_, err := NewProcessScanner(context.Background(), 0xFFFFFFFF)
+	if err == nil {
+		t.Fatal("NewProcessScanner with invalid PID: expected error, got nil")
+	}
+	t.Logf("Got expected error for invalid PID: %v", err)
+}
+
+func TestProcessScanner_Close(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+
+	err = s.Close()
+	if err != nil {
+		t.Errorf("Close() failed: %v", err)
+	}
+}
+
+func TestProcessScanner_CloseTwice(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+
+	if err := s.Close(); err != nil {
+		t.Fatalf("first Close() failed: %v", err)
+	}
+
+	err = s.Close()
+	if err == nil {
+		t.Error("second Close() expected error (handle already closed), got nil")
+	}
+	t.Logf("Got expected error on second Close(): %v", err)
 }
