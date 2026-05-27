@@ -3,6 +3,7 @@
 package ps
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"github.com/kitsch-9527/wcorefx/pe"
 	"golang.org/x/sys/windows"
 )
 
@@ -365,6 +367,13 @@ func min(a, b uintptr) uintptr {
 	return b
 }
 
+func max(a, b uintptr) uintptr {
+	if a > b {
+		return a
+	}
+	return b
+}
+
 // Hook pattern descriptions.
 const (
 	hookJmpRel32       = "jmp_rel32"
@@ -441,4 +450,129 @@ func matchHookPatterns(code []byte, addr uintptr, is64Bit bool) (hookType string
 	}
 
 	return "", 0, false
+}
+
+// readModuleSectionUsingModBase reads a PE section by name from the running process,
+// using the actual module base address (mod.Base) for correct ASLR handling.
+func (s *ProcessScanner) readModuleSectionUsingModBase(mod ModuleInfo, peFile *pe.PEFile, sectionName string) (uintptr, []byte, error) {
+	for _, sec := range peFile.Sections {
+		name := string(bytes.TrimRight(sec.Name[:], "\x00"))
+		if name != sectionName {
+			continue
+		}
+
+		sectionAddr := uintptr(mod.Base) + uintptr(sec.VirtualAddress)
+		sectionSize := uintptr(max(uintptr(sec.VirtualSize), uintptr(sec.SizeOfRawData)))
+		data, err := ReadProcessMemory(s.pid, sectionAddr, sectionSize)
+		if err != nil {
+			return 0, nil, fmt.Errorf("read section %s failed: %w", sectionName, err)
+		}
+		return sectionAddr, data, nil
+	}
+	return 0, nil, fmt.Errorf("section %s not found", sectionName)
+}
+
+// DetectHooks scans loaded modules for inline function hooks by comparing
+// in-memory function entry bytes against known hook patterns.
+// PE files are parsed from disk; function entry bytes are read from the
+// running process's .text section in a single batch per module.
+func (s *ProcessScanner) DetectHooks(ctx context.Context) ([]HookInfo, error) {
+	var hooks []HookInfo
+
+	for _, mod := range s.modules {
+		select {
+		case <-ctx.Done():
+			return hooks, ctx.Err()
+		default:
+		}
+
+		if mod.Path == "" {
+			continue
+		}
+
+		peFile, err := pe.Open(mod.Path)
+		if err != nil {
+			continue
+		}
+
+		exports, err := peFile.Exports()
+		if err != nil || exports == nil {
+			continue
+		}
+
+		// Get the data directory for forwarder detection
+		var exportDirVA uint32
+		var exportDirSize uint32
+		if peFile.OptionalHeader64 != nil {
+			exportDirVA = peFile.OptionalHeader64.DataDirectory[0].VirtualAddress
+			exportDirSize = peFile.OptionalHeader64.DataDirectory[0].Size
+		} else if peFile.OptionalHeader32 != nil {
+			exportDirVA = peFile.OptionalHeader32.DataDirectory[0].VirtualAddress
+			exportDirSize = peFile.OptionalHeader32.DataDirectory[0].Size
+		}
+
+		// Batch-read the .text section once using the ACTUAL module base address
+		textBase, textData, err := s.readModuleSectionUsingModBase(mod, peFile, ".text")
+		if err != nil {
+			continue
+		}
+
+		is64Bit := peFile.Is64
+
+		for _, fn := range exports.Functions {
+			// Skip forwarder exports
+			if fn.Address >= exportDirVA && fn.Address < exportDirVA+exportDirSize {
+				continue
+			}
+
+			fnAddr := uintptr(mod.Base) + uintptr(fn.Address)
+
+			if fnAddr < textBase {
+				continue
+			}
+			offset := fnAddr - textBase
+			if offset >= uintptr(len(textData)) {
+				continue
+			}
+
+			maxRead := uintptr(20)
+			if offset+maxRead > uintptr(len(textData)) {
+				maxRead = uintptr(len(textData)) - offset
+			}
+			code := textData[offset : offset+maxRead]
+
+			hookType, target, matched := matchHookPatterns(code, fnAddr, is64Bit)
+			if matched {
+				sev := SevMedium
+				if hookType == hookJmpRel32 || hookType == hookMovRaxImm64Jmp {
+					sev = SevHigh
+				}
+				hooks = append(hooks, HookInfo{
+					ProcessID:    s.pid,
+					ModuleName:   mod.Name,
+					FunctionName: fn.Name,
+					FunctionAddr: fnAddr,
+					HookType:     hookType,
+					HookTarget:   target,
+					CurrentBytes: code,
+					Severity:     sev,
+				})
+			}
+		}
+
+		// IAT detection (optional)
+		if s.checkIAT {
+			iatHooks, err := s.detectIATHooks(mod, peFile)
+			if err == nil {
+				hooks = append(hooks, iatHooks...)
+			}
+		}
+	}
+
+	return hooks, nil
+}
+
+// detectIATHooks placeholder — implemented in Task 10
+func (s *ProcessScanner) detectIATHooks(mod ModuleInfo, peFile *pe.PEFile) ([]HookInfo, error) {
+	return nil, nil
 }

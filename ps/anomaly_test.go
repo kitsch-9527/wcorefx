@@ -1356,3 +1356,100 @@ func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
 	t.Error("DetectShellcode did not flag region at 0xC00000")
 }
 
+// TestMax verifies the max helper for uintptr.
+func TestMax(t *testing.T) {
+	tests := []struct {
+		a, b, want uintptr
+	}{
+		{1, 2, 2},
+		{5, 3, 5},
+		{4, 4, 4},
+		{0, 100, 100},
+		{100, 0, 100},
+	}
+	for _, tt := range tests {
+		got := max(tt.a, tt.b)
+		if got != tt.want {
+			t.Errorf("max(%d, %d) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
+// TestDetectHooks_ReturnsNonNil verifies DetectHooks returns a non-nil slice
+// and no error when run against the test process itself.
+func TestDetectHooks_ReturnsNonNil(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	hooks, err := s.DetectHooks(context.Background())
+	if err != nil {
+		t.Errorf("DetectHooks returned error: %v", err)
+	}
+	if hooks == nil {
+		t.Error("DetectHooks returned nil slice, want non-nil (at least empty)")
+	}
+	t.Logf("DetectHooks found %d hooks", len(hooks))
+}
+
+// TestDetectHooks_WithIATCheck verifies DetectHooks works with IAT checking enabled.
+func TestDetectHooks_WithIATCheck(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid, WithIATCheck())
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	hooks, err := s.DetectHooks(context.Background())
+	if err != nil {
+		t.Errorf("DetectHooks returned error: %v", err)
+	}
+	if hooks == nil {
+		t.Error("DetectHooks returned nil slice, want non-nil (at least empty)")
+	}
+	t.Logf("DetectHooks (with IAT check) found %d hooks", len(hooks))
+}
+
+// TestDetectHooks_ValidHookFields verifies populated fields when hooks are detected.
+// FunctionName may be empty for ordinal-only exports — that is valid.
+func TestDetectHooks_ValidHookFields(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	hooks, err := s.DetectHooks(context.Background())
+	if err != nil {
+		t.Fatalf("DetectHooks returned error: %v", err)
+	}
+
+	t.Logf("DetectHooks found %d hooks total", len(hooks))
+
+	for i, h := range hooks {
+		if h.ProcessID == 0 {
+			t.Errorf("hooks[%d].ProcessID is 0", i)
+		}
+		if h.ModuleName == "" {
+			t.Errorf("hooks[%d].ModuleName is empty", i)
+		}
+		if h.FunctionAddr == 0 {
+			t.Errorf("hooks[%d].FunctionAddr is 0", i)
+		}
+		if h.HookType == "" {
+			t.Errorf("hooks[%d].HookType is empty", i)
+		}
+		if len(h.CurrentBytes) == 0 {
+			t.Errorf("hooks[%d].CurrentBytes is empty", i)
+		}
+		if h.Severity != SevMedium && h.Severity != SevHigh {
+			t.Errorf("hooks[%d].Severity = %v, want SevMedium or SevHigh", i, h.Severity)
+		}
+	}
+}
+
