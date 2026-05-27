@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/nttypes"
@@ -572,7 +573,166 @@ func (s *ProcessScanner) DetectHooks(ctx context.Context) ([]HookInfo, error) {
 	return hooks, nil
 }
 
-// detectIATHooks placeholder — implemented in Task 10
+// findModuleByName finds a loaded module by its DLL name (case-insensitive).
+func (s *ProcessScanner) findModuleByName(name string) (ModuleInfo, bool) {
+	for _, m := range s.modules {
+		if strings.EqualFold(m.Name, name) {
+			return m, true
+		}
+	}
+	return ModuleInfo{}, false
+}
+
+// detectIATHooks checks whether imported function pointers in the given module
+// have been redirected (IAT hooking).
 func (s *ProcessScanner) detectIATHooks(mod ModuleInfo, peFile *pe.PEFile) ([]HookInfo, error) {
-	return nil, nil
+	imports, err := peFile.Imports()
+	if err != nil || imports == nil {
+		return nil, nil
+	}
+
+	var hooks []HookInfo
+
+	for _, desc := range imports {
+		// Find the DLL that provides these functions
+		dllMod, found := s.findModuleByName(desc.DllName)
+		if !found {
+			continue
+		}
+
+		// Parse DLL exports to build the legitimate target map
+		dllPe, err := pe.Open(dllMod.Path)
+		if err != nil {
+			continue
+		}
+		dllExports, err := dllPe.Exports()
+		if err != nil || dllExports == nil {
+			continue
+		}
+
+		// Get the DLL export directory range for forwarder detection
+		var dllExportDirVA, dllExportDirSize uint32
+		if dllPe.OptionalHeader64 != nil {
+			dllExportDirVA = dllPe.OptionalHeader64.DataDirectory[0].VirtualAddress
+			dllExportDirSize = dllPe.OptionalHeader64.DataDirectory[0].Size
+		} else if dllPe.OptionalHeader32 != nil {
+			dllExportDirVA = dllPe.OptionalHeader32.DataDirectory[0].VirtualAddress
+			dllExportDirSize = dllPe.OptionalHeader32.DataDirectory[0].Size
+		}
+
+		exportTargets := make(map[uintptr]string)
+		for _, fn := range dllExports.Functions {
+			// Skip forwarder exports — their "address" is an RVA to a forwarder string
+			// inside the export directory, not actual executable code.
+			if dllExportDirSize > 0 && fn.Address >= dllExportDirVA && fn.Address < dllExportDirVA+dllExportDirSize {
+				continue
+			}
+			exportTargets[uintptr(dllMod.Base)+uintptr(fn.Address)] = fn.Name
+		}
+
+		// Get the import directory's FirstThunk (IAT) RVA
+		var importDirVAddr, importDirSize uint32
+		if peFile.OptionalHeader64 != nil {
+			importDirVAddr = peFile.OptionalHeader64.DataDirectory[1].VirtualAddress
+			importDirSize = peFile.OptionalHeader64.DataDirectory[1].Size
+		} else if peFile.OptionalHeader32 != nil {
+			importDirVAddr = peFile.OptionalHeader32.DataDirectory[1].VirtualAddress
+			importDirSize = peFile.OptionalHeader32.DataDirectory[1].Size
+		} else {
+			continue
+		}
+
+		if importDirVAddr == 0 {
+			continue
+		}
+
+		// Read import descriptors from process memory (each 20 bytes)
+		iatBase := uintptr(mod.Base) + uintptr(importDirVAddr)
+		iatSize := uintptr(importDirSize)
+		iatData, err := ReadProcessMemory(s.pid, iatBase, iatSize)
+		if err != nil {
+			continue
+		}
+
+		// Walk IMAGE_IMPORT_DESCRIPTORs in memory (each 20 bytes)
+		numDescs := len(iatData) / 20
+		for i := 0; i < numDescs; i++ {
+			rawDesc := iatData[i*20 : i*20+20]
+			nameRVA := binary.LittleEndian.Uint32(rawDesc[12:16])
+			firstThunkRVA := binary.LittleEndian.Uint32(rawDesc[16:20])
+
+			if nameRVA == 0 || firstThunkRVA == 0 {
+				continue
+			}
+
+			// Read the IAT entries from process memory
+			var iatEntrySize uintptr
+			var entrySize int
+			if peFile.Is64 {
+				entrySize = 8
+				iatEntrySize = uintptr(len(desc.Functions) * 8)
+			} else {
+				entrySize = 4
+				iatEntrySize = uintptr(len(desc.Functions) * 4)
+			}
+
+			if iatEntrySize == 0 {
+				continue
+			}
+
+			iatEntryBase := uintptr(mod.Base) + uintptr(firstThunkRVA)
+			iatEntries, err := ReadProcessMemory(s.pid, iatEntryBase, iatEntrySize)
+			if err != nil {
+				continue
+			}
+
+			for j, fn := range desc.Functions {
+				var entryAddr uintptr
+				if peFile.Is64 {
+					off := j * entrySize
+					if off+entrySize > len(iatEntries) {
+						break
+					}
+					entryAddr = uintptr(binary.LittleEndian.Uint64(iatEntries[off:]))
+				} else {
+					off := j * entrySize
+					if off+entrySize > len(iatEntries) {
+						break
+					}
+					entryAddr = uintptr(binary.LittleEndian.Uint32(iatEntries[off:]))
+				}
+
+				if entryAddr == 0 {
+					continue
+				}
+
+				// Check if the IAT entry matches a known export
+				if _, known := exportTargets[entryAddr]; !known {
+					// Allow addresses within any loaded module's range.
+					// This covers forwarded exports (e.g. kernel32!HeapAlloc → ntdll)
+					// and internal module references that aren't listed as exports.
+					if s.modRanges.Contains(entryAddr) {
+						continue
+					}
+
+					funcName := fn.Name
+					if funcName == "" {
+						funcName = fmt.Sprintf("ordinal_%d", fn.Ordinal)
+					}
+
+					hooks = append(hooks, HookInfo{
+						ProcessID:    s.pid,
+						ModuleName:   dllMod.Name,
+						FunctionName: funcName,
+						FunctionAddr: iatEntryBase + uintptr(j)*uintptr(entrySize),
+						HookType:     "iat",
+						HookTarget:   entryAddr,
+						Severity:     SevCritical,
+					})
+				}
+			}
+		}
+	}
+
+	return hooks, nil
 }

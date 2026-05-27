@@ -5,6 +5,7 @@ package ps
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"unsafe"
 
@@ -1412,6 +1413,72 @@ func TestDetectHooks_WithIATCheck(t *testing.T) {
 		t.Error("DetectHooks returned nil slice, want non-nil (at least empty)")
 	}
 	t.Logf("DetectHooks (with IAT check) found %d hooks", len(hooks))
+}
+
+// TestFindModuleByName_FindsExisting verifies that a known module can be found by exact name.
+func TestFindModuleByName_FindsExisting(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	if len(s.modules) == 0 {
+		t.Fatal("no modules loaded")
+	}
+
+	target := s.modules[0].Name
+	mod, found := s.findModuleByName(target)
+	if !found {
+		t.Errorf("findModuleByName(%q) returned found=false, want true", target)
+	}
+	if mod.Name != target {
+		t.Errorf("findModuleByName(%q) returned name=%q, want %q", target, mod.Name, target)
+	}
+}
+
+// TestFindModuleByName_CaseInsensitive verifies case-insensitive matching.
+func TestFindModuleByName_CaseInsensitive(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	if len(s.modules) == 0 {
+		t.Fatal("no modules loaded")
+	}
+
+	target := s.modules[0].Name
+	upperName := strings.ToUpper(target)
+	lowerName := strings.ToLower(target)
+
+	_, found := s.findModuleByName(upperName)
+	if !found {
+		t.Errorf("findModuleByName(upper %q) returned found=false, want true", upperName)
+	}
+
+	_, found = s.findModuleByName(lowerName)
+	if !found {
+		t.Errorf("findModuleByName(lower %q) returned found=false, want true", lowerName)
+	}
+}
+
+// TestFindModuleByName_NotFound verifies that a non-existent module name returns false.
+func TestFindModuleByName_NotFound(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	_, found := s.findModuleByName("nonexistent.dll_that_does_not_exist")
+	if found {
+		t.Error("findModuleByName(\"nonexistent...\") returned found=true, want false")
+	}
 }
 
 // TestDetectHooks_ValidHookFields verifies populated fields when hooks are detected.
