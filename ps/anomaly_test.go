@@ -1127,6 +1127,186 @@ func TestDetectShellcode_UnknownType(t *testing.T) {
 	}
 }
 
+func TestMatchHookPatterns(t *testing.T) {
+	tests := []struct {
+		name       string
+		code       []byte
+		addr       uintptr
+		is64Bit    bool
+		wantType   string
+		wantTarget uintptr
+		wantMatch  bool
+	}{
+		// -- x64 patterns --
+		{
+			name:       "jmp_rel32_x64",
+			code:       []byte{0xE9, 0x00, 0x01, 0x00, 0x00},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "jmp_rel32",
+			wantTarget: 0x1105,
+			wantMatch:  true,
+		},
+		{
+			name:       "call_rel32_x64",
+			code:       []byte{0xE8, 0xFC, 0xFF, 0xFF, 0xFF},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "call_rel32",
+			wantTarget: 0x1001,
+			wantMatch:  true,
+		},
+		{
+			name:       "jmp_rip_off_x64",
+			code:       []byte{0xFF, 0x25, 0x78, 0x00, 0x00, 0x00},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "jmp_rip_off",
+			wantTarget: 0x107E,
+			wantMatch:  true,
+		},
+		{
+			name:       "mov_rax_imm64_jmp_rax_x64",
+			code:       []byte{0x48, 0xB8, 0xCD, 0xAB, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0xFF, 0xE0},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "mov_rax_imm64_jmp_rax",
+			wantTarget: 0x12345678ABCD,
+			wantMatch:  true,
+		},
+		{
+			name:       "mov_r11_imm64_jmp_r11_x64",
+			code:       []byte{0x49, 0xBB, 0xCD, 0xAB, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0x41, 0xFF, 0xE3},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "mov_r11_imm64_jmp_r11",
+			wantTarget: 0x12345678ABCD,
+			wantMatch:  true,
+		},
+		// -- x86 patterns --
+		{
+			name:       "push_imm32_ret_x86",
+			code:       []byte{0x68, 0x78, 0x56, 0x34, 0x12, 0xC3},
+			addr:       0x1000,
+			is64Bit:    false,
+			wantType:   "push_imm32_ret",
+			wantTarget: 0x12345678,
+			wantMatch:  true,
+		},
+		{
+			name:       "hotpatch_push_imm32_ret_x86",
+			code:       []byte{0x8B, 0xFF, 0x68, 0x78, 0x56, 0x34, 0x12, 0xC3},
+			addr:       0x1000,
+			is64Bit:    false,
+			wantType:   "hotpatch_push_imm32_ret",
+			wantTarget: 0x12345678,
+			wantMatch:  true,
+		},
+		{
+			name:       "jmp_imm_x86",
+			code:       []byte{0xFF, 0x25, 0x78, 0x56, 0x34, 0x12},
+			addr:       0x1000,
+			is64Bit:    false,
+			wantType:   "jmp_imm",
+			wantTarget: 0x12345678,
+			wantMatch:  true,
+		},
+		// -- cross-arch tests: 0xFF 0x25 is valid on both --
+		{
+			name:       "ff25_on_x64_matches_as_jmp_rip_off",
+			code:       []byte{0xFF, 0x25, 0x78, 0x56, 0x34, 0x12},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "jmp_rip_off",
+			wantTarget: 0x1234667E,
+			wantMatch:  true,
+		},
+		{
+			name:       "ff25_on_x86_matches_as_jmp_imm",
+			code:       []byte{0xFF, 0x25, 0x78, 0x00, 0x00, 0x00},
+			addr:       0x1000,
+			is64Bit:    false,
+			wantType:   "jmp_imm",
+			wantTarget: 0x78,
+			wantMatch:  true,
+		},
+		{
+			name:      "mov_rax_imm64_on_x86_no_match",
+			code:      []byte{0x48, 0xB8, 0xCD, 0xAB, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0xFF, 0xE0},
+			addr:      0x1000,
+			is64Bit:   false,
+			wantMatch: false,
+		},
+		{
+			name:      "mov_r11_imm64_on_x86_no_match",
+			code:      []byte{0x49, 0xBB, 0xCD, 0xAB, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0x41, 0xFF, 0xE3},
+			addr:      0x1000,
+			is64Bit:   false,
+			wantMatch: false,
+		},
+		// -- negative offset tests --
+		{
+			name:       "jmp_rel32_negative_offset",
+			code:       []byte{0xE9, 0xF6, 0xFF, 0xFF, 0xFF},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "jmp_rel32",
+			wantTarget: 0x0FFB,
+			wantMatch:  true,
+		},
+		{
+			name:       "call_rel32_negative_offset",
+			code:       []byte{0xE8, 0xF6, 0xFF, 0xFF, 0xFF},
+			addr:       0x1000,
+			is64Bit:    true,
+			wantType:   "call_rel32",
+			wantTarget: 0x0FFB,
+			wantMatch:  true,
+		},
+		// -- edge cases: short buffer --
+		{
+			name:      "short_buffer_single_byte",
+			code:      []byte{0x90},
+			addr:      0x1000,
+			is64Bit:   true,
+			wantMatch: false,
+		},
+		{
+			name:      "short_buffer_empty",
+			code:      []byte{},
+			addr:      0x1000,
+			is64Bit:   true,
+			wantMatch: false,
+		},
+		{
+			name:      "nop_sled_no_match",
+			code:      []byte{0x90, 0x90, 0x90, 0x90, 0x90},
+			addr:      0x1000,
+			is64Bit:   true,
+			wantMatch: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotType, gotTarget, gotMatch := matchHookPatterns(tt.code, tt.addr, tt.is64Bit)
+			if gotMatch != tt.wantMatch {
+				t.Errorf("matchHookPatterns() matched = %v, want %v", gotMatch, tt.wantMatch)
+				return
+			}
+			if !gotMatch {
+				return
+			}
+			if gotType != tt.wantType {
+				t.Errorf("matchHookPatterns() hookType = %q, want %q", gotType, tt.wantType)
+			}
+			if gotTarget != tt.wantTarget {
+				t.Errorf("matchHookPatterns() target = %#x, want %#x", gotTarget, tt.wantTarget)
+			}
+		})
+	}
+}
+
 // TestDetectShellcode_PopulatesAllFields verifies all ShellcodeInfo fields are populated.
 func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
 	pid := uint32(os.Getpid())

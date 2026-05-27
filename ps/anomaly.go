@@ -4,6 +4,7 @@ package ps
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"sort"
@@ -362,4 +363,82 @@ func min(a, b uintptr) uintptr {
 		return a
 	}
 	return b
+}
+
+// Hook pattern descriptions.
+const (
+	hookJmpRel32       = "jmp_rel32"
+	hookCallRel32      = "call_rel32"
+	hookJmpRipOff      = "jmp_rip_off"
+	hookPushImm32Ret   = "push_imm32_ret"
+	hookMovRaxImm64Jmp = "mov_rax_imm64_jmp_rax"
+	hookMovR11Imm64Jmp = "mov_r11_imm64_jmp_r11"
+	hookHotpatch       = "hotpatch_push_imm32_ret"
+	hookIndirectJmp    = "jmp_imm"
+)
+
+// matchHookPatterns checks the bytes at the given address against all known
+// inline hook patterns. Returns the hook type and target address if detected.
+func matchHookPatterns(code []byte, addr uintptr, is64Bit bool) (hookType string, target uintptr, matched bool) {
+	if len(code) < 5 {
+		return "", 0, false
+	}
+
+	// jmp rel32 (0xE9 + 4-byte signed offset)
+	if code[0] == 0xE9 && len(code) >= 5 {
+		offset := int32(binary.LittleEndian.Uint32(code[1:5]))
+		target := uintptr(int64(addr) + int64(offset) + 5)
+		return hookJmpRel32, target, true
+	}
+
+	// call rel32 (0xE8 + 4-byte signed offset)
+	if code[0] == 0xE8 && len(code) >= 5 {
+		offset := int32(binary.LittleEndian.Uint32(code[1:5]))
+		target := uintptr(int64(addr) + int64(offset) + 5)
+		return hookCallRel32, target, true
+	}
+
+	if is64Bit {
+		// jmp [rip+off] (0xFF 0x25 + 4-byte offset) — x64 indirect jmp via RIP
+		if len(code) >= 6 && code[0] == 0xFF && code[1] == 0x25 {
+			offset := int32(binary.LittleEndian.Uint32(code[2:6]))
+			ptrAddr := uintptr(int64(addr) + int64(offset) + 6)
+			return hookJmpRipOff, ptrAddr, true
+		}
+
+		// mov rax, imm64; jmp rax (48 B8 + 8-byte imm + FF E0) — 12 bytes
+		if len(code) >= 12 && code[0] == 0x48 && code[1] == 0xB8 &&
+			code[10] == 0xFF && code[11] == 0xE0 {
+			target := uintptr(binary.LittleEndian.Uint64(code[2:10]))
+			return hookMovRaxImm64Jmp, target, true
+		}
+
+		// mov r11, imm64; jmp r11 (49 BB + 8-byte imm + 41 FF E3) — 13 bytes
+		if len(code) >= 13 && code[0] == 0x49 && code[1] == 0xBB &&
+			code[10] == 0x41 && code[11] == 0xFF && code[12] == 0xE3 {
+			target := uintptr(binary.LittleEndian.Uint64(code[2:10]))
+			return hookMovR11Imm64Jmp, target, true
+		}
+	} else {
+		// push imm32; ret (68 + 4-byte value + C3) — x86, 6 bytes
+		if len(code) >= 6 && code[0] == 0x68 && code[5] == 0xC3 {
+			target := uintptr(binary.LittleEndian.Uint32(code[1:5]))
+			return hookPushImm32Ret, target, true
+		}
+
+		// Hotpatch: mov edi, edi; push imm32; ret (8B FF 68 + 4-byte + C3) — 8 bytes
+		if len(code) >= 8 && code[0] == 0x8B && code[1] == 0xFF &&
+			code[2] == 0x68 && code[7] == 0xC3 {
+			target := uintptr(binary.LittleEndian.Uint32(code[3:7]))
+			return hookHotpatch, target, true
+		}
+
+		// jmp [imm] (FF 25 + 4-byte absolute address) — x86 indirect jmp, 6 bytes
+		if len(code) >= 6 && code[0] == 0xFF && code[1] == 0x25 {
+			target := uintptr(binary.LittleEndian.Uint32(code[2:6]))
+			return hookIndirectJmp, target, true
+		}
+	}
+
+	return "", 0, false
 }
