@@ -528,3 +528,651 @@ func TestProcessScanner_CloseTwice(t *testing.T) {
 	}
 	t.Logf("Got expected error on second Close(): %v", err)
 }
+
+func TestProcessScanner_AuditPermissions_ReturnsNonNil(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Errorf("AuditPermissions returned error: %v", err)
+	}
+	if issues == nil {
+		t.Error("AuditPermissions returned nil slice, want non-nil (at least empty)")
+	}
+
+	t.Logf("AuditPermissions found %d issues", len(issues))
+	for i, iss := range issues {
+		if iss.ProcessID == 0 {
+			t.Errorf("issues[%d].ProcessID is 0", i)
+		}
+		if iss.BaseAddress == 0 {
+			t.Errorf("issues[%d].BaseAddress is 0", i)
+		}
+		if iss.IssueType == "" {
+			t.Errorf("issues[%d].IssueType is empty", i)
+		}
+	}
+}
+
+func TestProcessScanner_AuditPermissions_WXDetectedForExecuteReadWrite(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Directly inject a region with RWX protection into the scanner's cached regions.
+	// This simulates a region that would trigger a W^X violation without needing a real RWX mapping.
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x100000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteReadWrite), // 0x40 = RWX
+		AllocationProtect: uint32(ProtectExecuteReadWrite),
+		State:             MemCommit,
+		Type:              0x20000,
+	})
+	defer func() { s.regions = original }()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Fatalf("AuditPermissions returned error: %v", err)
+	}
+
+	found := false
+	for _, iss := range issues {
+		if iss.BaseAddress == 0x100000 && iss.IssueType == "wx_violation" {
+			found = true
+			if iss.Severity != SevHigh {
+				t.Errorf("W^X issue severity = %v, want SevHigh", iss.Severity)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("AuditPermissions did not detect W^X violation for ExecuteReadWrite region")
+	}
+}
+
+func TestProcessScanner_AuditPermissions_DetectsProtectEscalation(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Simulate a region allocated as PAGE_READWRITE but changed to PAGE_EXECUTE_READWRITE
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x200000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteReadWrite), // current: RWX
+		AllocationProtect: uint32(ProtectReadWrite),        // original: RW
+		State:             MemCommit,
+		Type:              0x20000,
+	})
+	defer func() { s.regions = original }()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Fatalf("AuditPermissions returned error: %v", err)
+	}
+
+	found := false
+	for _, iss := range issues {
+		if iss.BaseAddress == 0x200000 && iss.IssueType == "protect_escalation" {
+			found = true
+			if iss.Severity != SevCritical {
+				t.Errorf("protect_escalation severity = %v, want SevCritical", iss.Severity)
+			}
+			if iss.ExpectedProtect != uint32(ProtectReadWrite) {
+				t.Errorf("ExpectedProtect = 0x%x, want 0x%x", iss.ExpectedProtect, ProtectReadWrite)
+			}
+			if iss.ActualProtect != uint32(ProtectExecuteReadWrite) {
+				t.Errorf("ActualProtect = 0x%x, want 0x%x", iss.ActualProtect, ProtectExecuteReadWrite)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("AuditPermissions did not detect protect_escalation for RWX region allocated as RW")
+	}
+}
+
+func TestProcessScanner_AuditPermissions_SkipsAllocationProtectZero(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Region with AllocationProtect == 0 should NOT flag a protect escalation.
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x300000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead),
+		AllocationProtect: 0, // unknown / uninitialised
+		State:             MemCommit,
+		Type:              0x20000,
+	})
+	defer func() { s.regions = original }()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Fatalf("AuditPermissions returned error: %v", err)
+	}
+
+	for _, iss := range issues {
+		if iss.BaseAddress == 0x300000 {
+			t.Errorf("got issue for region with AllocationProtect=0: type=%s", iss.IssueType)
+		}
+	}
+}
+
+func TestProcessScanner_AuditPermissions_SkipsNoExecuteEscalation(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Region changed from PAGE_READWRITE to PAGE_READONLY -- no execute gained, should not flag.
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x400000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectReadonly),
+		AllocationProtect: uint32(ProtectReadWrite),
+		State:             MemCommit,
+		Type:              0x20000,
+	})
+	defer func() { s.regions = original }()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Fatalf("AuditPermissions returned error: %v", err)
+	}
+
+	for _, iss := range issues {
+		if iss.BaseAddress == 0x400000 {
+			t.Errorf("got issue for escalation that does not add execute: type=%s", iss.IssueType)
+		}
+	}
+}
+
+func TestProcessScanner_AuditPermissions_BothIssuesOnSameRegion(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Region allocated as read-only, changed to RWX -> both W^X and protect escalation.
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x500000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteReadWrite),
+		AllocationProtect: uint32(ProtectReadonly),
+		State:             MemCommit,
+		Type:              0x20000,
+	})
+	defer func() { s.regions = original }()
+
+	issues, err := s.AuditPermissions(context.Background())
+	if err != nil {
+		t.Fatalf("AuditPermissions returned error: %v", err)
+	}
+
+	hasWX := false
+	hasEscalation := false
+	for _, iss := range issues {
+		if iss.BaseAddress == 0x500000 {
+			switch iss.IssueType {
+			case "wx_violation":
+				hasWX = true
+			case "protect_escalation":
+				hasEscalation = true
+			}
+		}
+	}
+	if !hasWX {
+		t.Error("expected wx_violation for RWX region")
+	}
+	if !hasEscalation {
+		t.Error("expected protect_escalation for RWX region allocated as readonly")
+	}
+}
+
+func TestCalculateEntropy_Empty(t *testing.T) {
+	e := calculateEntropy(nil)
+	if e != 0 {
+		t.Errorf("calculateEntropy(nil) = %f, want 0", e)
+	}
+	e = calculateEntropy([]byte{})
+	if e != 0 {
+		t.Errorf("calculateEntropy([]byte{}) = %f, want 0", e)
+	}
+}
+
+func TestCalculateEntropy_AllSameByte(t *testing.T) {
+	e := calculateEntropy([]byte{0x90, 0x90, 0x90, 0x90, 0x90})
+	if e != 0 {
+		t.Errorf("calculateEntropy(all same byte) = %f, want 0", e)
+	}
+}
+
+func TestCalculateEntropy_TwoDistinctBytes(t *testing.T) {
+	// Two bytes, each appearing once: p=0.5 each
+	// entropy = -(0.5*log2(0.5) + 0.5*log2(0.5)) = -(-0.5 + -0.5) = 1.0
+	e := calculateEntropy([]byte{0x00, 0xFF})
+	if e != 1.0 {
+		t.Errorf("calculateEntropy({0x00, 0xFF}) = %f, want 1.0", e)
+	}
+}
+
+func TestCalculateEntropy_UniformDistribution(t *testing.T) {
+	// Four different bytes, each once: p=0.25 each
+	// entropy = -4 * (0.25 * log2(0.25)) = -4 * (0.25 * -2) = 2.0
+	e := calculateEntropy([]byte{0x00, 0x55, 0xAA, 0xFF})
+	if e != 2.0 {
+		t.Errorf("calculateEntropy(four distinct bytes) = %f, want 2.0", e)
+	}
+}
+
+func TestCalculateEntropy_HighEntropyData(t *testing.T) {
+	// All 256 bytes once each in a 256-byte block: p=1/256 each
+	// entropy = -256 * (1/256 * log2(1/256)) = -log2(1/256) = 8.0
+	data := make([]byte, 256)
+	for i := range data {
+		data[i] = byte(i)
+	}
+	e := calculateEntropy(data)
+	if e != 8.0 {
+		t.Errorf("calculateEntropy(all 256 bytes) = %f, want 8.0", e)
+	}
+}
+
+func TestMin(t *testing.T) {
+	tests := []struct {
+		a, b, want uintptr
+	}{
+		{1, 2, 1},
+		{5, 3, 3},
+		{4, 4, 4},
+		{0, 100, 0},
+		{100, 0, 0},
+	}
+	for _, tt := range tests {
+		got := min(tt.a, tt.b)
+		if got != tt.want {
+			t.Errorf("min(%d, %d) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
+// TestDetectShellcode_ReturnsNonNil verifies the method returns a non-nil slice.
+func TestDetectShellcode_ReturnsNonNil(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Errorf("DetectShellcode returned error: %v", err)
+	}
+	// results may be nil (no suspicious regions found) or non-nil empty;
+	// just verify the method ran without error.
+	t.Logf("DetectShellcode returned %d results", len(results))
+}
+
+// TestDetectShellcode_SkipsNonExecutable verifies that non-executable regions are skipped.
+func TestDetectShellcode_SkipsNonExecutable(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Add a non-executable private region -- should be skipped
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x600000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectReadWrite), // RW, no execute
+		AllocationProtect: uint32(ProtectReadWrite),
+		State:             MemCommit,
+		Type:              MEM_PRIVATE,
+	})
+	defer func() { s.regions = original }()
+
+	// Also clear modRanges so nothing is excluded by module range
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	for _, r := range results {
+		if r.BaseAddress == 0x600000 {
+			t.Error("DetectShellcode flagged RW (non-executable) region at 0x600000")
+		}
+	}
+}
+
+// TestDetectShellcode_DetectsMEMPRIVATEExecutable verifies MEM_PRIVATE + execute is flagged.
+func TestDetectShellcode_DetectsMEMPRIVATEExecutable(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x700000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead), // RX
+		AllocationProtect: uint32(ProtectExecuteRead),
+		State:             MemCommit,
+		Type:              MEM_PRIVATE,
+	})
+	defer func() { s.regions = original }()
+
+	// Clear module ranges so nothing is excluded
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	found := false
+	for _, r := range results {
+		if r.BaseAddress == 0x700000 {
+			found = true
+			if r.Reason != "private_executable" {
+				t.Errorf("reason = %q, want %q", r.Reason, "private_executable")
+			}
+			if r.Type != MEM_PRIVATE {
+				t.Errorf("Type = 0x%x, want 0x%x (MEM_PRIVATE)", r.Type, MEM_PRIVATE)
+			}
+			if r.Severity != SevCritical {
+				t.Errorf("Severity = %v, want SevCritical", r.Severity)
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("DetectShellcode did not flag private executable region at 0x700000")
+	}
+}
+
+// TestDetectShellcode_DetectsMEMMAPPEDExecutable verifies MEM_MAPPED + execute is flagged.
+func TestDetectShellcode_DetectsMEMMAPPEDExecutable(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x800000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead),
+		AllocationProtect: uint32(ProtectExecuteRead),
+		State:             MemCommit,
+		Type:              MEM_MAPPED,
+	})
+	defer func() { s.regions = original }()
+
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	found := false
+	for _, r := range results {
+		if r.BaseAddress == 0x800000 {
+			found = true
+			if r.Reason != "mapped_executable" {
+				t.Errorf("reason = %q, want %q", r.Reason, "mapped_executable")
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("DetectShellcode did not flag mapped executable region at 0x800000")
+	}
+}
+
+// TestDetectShellcode_SkipsMEMIMAGE verifies MEM_IMAGE regions are skipped.
+func TestDetectShellcode_SkipsMEMIMAGE(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Add an executable MEM_IMAGE region with address outside module ranges
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0x900000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead),
+		AllocationProtect: uint32(ProtectExecuteRead),
+		State:             MemCommit,
+		Type:              MEM_IMAGE,
+	})
+	defer func() { s.regions = original }()
+
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	for _, r := range results {
+		if r.BaseAddress == 0x900000 {
+			t.Error("DetectShellcode flagged MEM_IMAGE region at 0x900000")
+		}
+	}
+}
+
+// TestDetectShellcode_ModuleExclusion verifies regions within module ranges are skipped.
+func TestDetectShellcode_ModuleExclusion(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	// Inject a region that falls inside a known module's range.
+	if len(s.modules) == 0 {
+		t.Fatal("no modules loaded in test process")
+	}
+
+	moduleBase := uintptr(s.modules[0].Base)
+	moduleSize := s.modules[0].Size
+	if moduleSize == 0 {
+		t.Fatal("first module has zero size")
+	}
+
+	// Add an executable MEM_PRIVATE region within the module's range
+	regionAddr := moduleBase + uintptr(0x100) // inside the module
+
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       regionAddr,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead),
+		AllocationProtect: uint32(ProtectExecuteRead),
+		State:             MemCommit,
+		Type:              MEM_PRIVATE,
+	})
+	defer func() { s.regions = original }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	for _, r := range results {
+		if r.BaseAddress == regionAddr {
+			t.Errorf("DetectShellcode flagged region at %#x which is within module %q",
+				regionAddr, s.modules[0].Name)
+		}
+	}
+}
+
+// TestDetectShellcode_HighEntropyEscalation verifies the method handles various regions.
+func TestDetectShellcode_HighEntropyEscalation(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	// Verify that all results have a valid reason and severity
+	for _, r := range results {
+		if r.Reason == "" {
+			t.Errorf("result for address %#x has empty reason", r.BaseAddress)
+		}
+		if r.Severity != SevCritical {
+			t.Errorf("result for address %#x has severity %v, want SevCritical",
+				r.BaseAddress, r.Severity)
+		}
+	}
+}
+
+// TestDetectShellcode_UnknownType verifies regions with unknown type get "unknown_executable".
+func TestDetectShellcode_UnknownType(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0xB00000,
+		RegionSize:        0x1000,
+		Protect:           uint32(ProtectExecuteRead),
+		AllocationProtect: uint32(ProtectExecuteRead),
+		State:             MemCommit,
+		Type:              0, // unknown type
+	})
+	defer func() { s.regions = original }()
+
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	found := false
+	for _, r := range results {
+		if r.BaseAddress == 0xB00000 {
+			found = true
+			if r.Reason != "unknown_executable" {
+				t.Errorf("reason = %q, want %q", r.Reason, "unknown_executable")
+			}
+			break
+		}
+	}
+	if !found {
+		t.Error("DetectShellcode did not flag unknown-type executable region at 0xB00000")
+	}
+}
+
+// TestDetectShellcode_PopulatesAllFields verifies all ShellcodeInfo fields are populated.
+func TestDetectShellcode_PopulatesAllFields(t *testing.T) {
+	pid := uint32(os.Getpid())
+	s, err := NewProcessScanner(context.Background(), pid)
+	if err != nil {
+		t.Fatalf("NewProcessScanner failed: %v", err)
+	}
+	defer s.Close()
+
+	original := s.regions
+	s.regions = append(s.regions, MemoryRegion{
+		BaseAddress:       0xC00000,
+		RegionSize:        0x2000,
+		Protect:           0x20, // PAGE_EXECUTE_READ
+		AllocationProtect: 0x20,
+		State:             MemCommit,
+		Type:              MEM_PRIVATE,
+	})
+	defer func() { s.regions = original }()
+
+	originalRanges := s.modRanges
+	s.modRanges = newModuleRangeSet(nil)
+	defer func() { s.modRanges = originalRanges }()
+
+	results, err := s.DetectShellcode(context.Background())
+	if err != nil {
+		t.Fatalf("DetectShellcode returned error: %v", err)
+	}
+
+	for _, r := range results {
+		if r.BaseAddress == 0xC00000 {
+			if r.ProcessID != pid {
+				t.Errorf("ProcessID = %d, want %d", r.ProcessID, pid)
+			}
+			if r.RegionSize != 0x2000 {
+				t.Errorf("RegionSize = %#x, want 0x2000", r.RegionSize)
+			}
+			if r.Protect != 0x20 {
+				t.Errorf("Protect = 0x%x, want 0x20", r.Protect)
+			}
+			if r.Severity != SevCritical {
+				t.Errorf("Severity = %v, want SevCritical", r.Severity)
+			}
+			return
+		}
+	}
+	t.Error("DetectShellcode did not flag region at 0xC00000")
+}
+

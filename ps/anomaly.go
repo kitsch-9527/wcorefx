@@ -5,12 +5,20 @@ package ps
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
+)
+
+// Memory region type constants (from winnt.h).
+const (
+	MEM_IMAGE   = 0x1000000
+	MEM_MAPPED  = 0x40000
+	MEM_PRIVATE = 0x20000
 )
 
 // Severity represents the severity level of a detected anomaly.
@@ -231,4 +239,127 @@ func NewProcessScanner(ctx context.Context, pid uint32, opts ...ScannerOption) (
 // Close releases the process handle.
 func (s *ProcessScanner) Close() error {
 	return windows.CloseHandle(s.h)
+}
+
+// AuditPermissions checks all memory regions for permission anomalies:
+//   - W^X violations (write + execute simultaneously)
+//   - Protect escalation (AllocationProtect != Protect, indicating VirtualProtectEx)
+func (s *ProcessScanner) AuditPermissions(ctx context.Context) ([]PermissionIssue, error) {
+	issues := make([]PermissionIssue, 0)
+
+	for _, r := range s.regions {
+		prot := Protect(r.Protect)
+
+		// W^X violation
+		if prot.IsWX() {
+			issues = append(issues, PermissionIssue{
+				ProcessID:     s.pid,
+				BaseAddress:   r.BaseAddress,
+				RegionSize:    r.RegionSize,
+				ActualProtect: r.Protect,
+				IssueType:     "wx_violation",
+				Severity:      SevHigh,
+			})
+		}
+
+		// Protect escalation: current protect differs from allocation protect
+		if r.AllocationProtect != 0 && r.Protect != r.AllocationProtect {
+			allocProt := Protect(r.AllocationProtect)
+			// Only flag if the change added execute permission
+			if !allocProt.HasExecute() && prot.HasExecute() {
+				issues = append(issues, PermissionIssue{
+					ProcessID:        s.pid,
+					BaseAddress:      r.BaseAddress,
+					RegionSize:       r.RegionSize,
+					ExpectedProtect:  r.AllocationProtect,
+					ActualProtect:    r.Protect,
+					IssueType:        "protect_escalation",
+					Severity:         SevCritical,
+				})
+			}
+		}
+	}
+
+	return issues, nil
+}
+
+// calculateEntropy computes the Shannon entropy of a byte slice.
+func calculateEntropy(data []byte) float64 {
+	if len(data) == 0 {
+		return 0
+	}
+	freq := make(map[byte]float64)
+	for _, b := range data {
+		freq[b]++
+	}
+	var entropy float64
+	length := float64(len(data))
+	for _, count := range freq {
+		p := count / length
+		entropy -= p * math.Log2(p)
+	}
+	return entropy
+}
+
+// DetectShellcode finds executable memory regions that are not backed by any
+// loaded module -- a strong indicator of injected code or shellcode.
+func (s *ProcessScanner) DetectShellcode(ctx context.Context) ([]ShellcodeInfo, error) {
+	var results []ShellcodeInfo
+
+	for _, r := range s.regions {
+		prot := Protect(r.Protect)
+		if !prot.HasExecute() {
+			continue
+		}
+
+		// Skip MEM_IMAGE regions (they map to legitimate modules)
+		if r.Type == MEM_IMAGE {
+			continue
+		}
+
+		// Check if this region falls within a known module's address range
+		if s.modRanges.Contains(r.BaseAddress) {
+			continue
+		}
+
+		entry := ShellcodeInfo{
+			ProcessID:   s.pid,
+			BaseAddress: r.BaseAddress,
+			RegionSize:  r.RegionSize,
+			Protect:     r.Protect,
+			Type:        r.Type,
+			Severity:    SevCritical,
+		}
+
+		// Read content for entropy analysis (first 4KB)
+		data, err := ReadProcessMemory(s.pid, r.BaseAddress, min(r.RegionSize, 4096))
+		if err == nil && len(data) > 0 {
+			entry.Entropy = calculateEntropy(data)
+		}
+
+		// Determine reason
+		if r.Type == MEM_PRIVATE {
+			entry.Reason = "private_executable"
+		} else if r.Type == MEM_MAPPED {
+			entry.Reason = "mapped_executable"
+		} else {
+			entry.Reason = "unknown_executable"
+		}
+
+		if entry.Entropy > 7.0 {
+			entry.Reason = "high_entropy_executable"
+			entry.Severity = SevCritical
+		}
+
+		results = append(results, entry)
+	}
+
+	return results, nil
+}
+
+func min(a, b uintptr) uintptr {
+	if a < b {
+		return a
+	}
+	return b
 }
