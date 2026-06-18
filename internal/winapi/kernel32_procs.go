@@ -7,6 +7,7 @@ var (
 	ProcGetSystemTimes                   = NewProc("kernel32.dll", "GetSystemTimes")
 	ProcGetNativeSystemInfo              = NewProc("kernel32.dll", "GetNativeSystemInfo")
 	ProcGetTickCount64                   = NewProc("kernel32.dll", "GetTickCount64")
+	ProcGetTickCount                     = NewProc("kernel32.dll", "GetTickCount")
 	ProcGlobalMemoryStatusEx             = NewProc("kernel32.dll", "GlobalMemoryStatusEx")
 	ProcGetSystemDefaultLocaleName       = NewProc("kernel32.dll", "GetSystemDefaultLocaleName")
 	ProcGetLogicalProcessorInformationEx = NewProc("kernel32.dll", "GetLogicalProcessorInformationEx")
@@ -15,4 +16,5 @@ var (
 	ProcGetPriorityClass                 = NewProc("kernel32.dll", "GetPriorityClass")
 	ProcGetFinalPathNameByHandleW        = NewProc("kernel32.dll", "GetFinalPathNameByHandleW")
 	ProcTerminateProcess                 = NewProc("kernel32.dll", "TerminateProcess")
+	ProcGetActiveProcessorCount          = NewProc("kernel32.dll", "GetActiveProcessorCount")
 )

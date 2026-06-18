@@ -13,6 +13,8 @@ WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" �
 > 
 > **双架构支持**：同时支持 `GOARCH=amd64` 和 `GOARCH=386 GOOS=windows` 编译。386 编译产物在 WoW64 下可通过 `NtWow64*` API 访问 64 位进程数据（模块、内存、命令行等），详见 [docs/386-build-heavensgate-status.md](docs/386-build-heavensgate-status.md)。
 > 
+> **Windows XP 兼容**（仅 386 目标）：使用 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的 `go1.20-nt51` 工具链编译可生成在 Windows XP (NT 5.1) 上运行的二进制。同一份代码在官方 Go 1.20 (amd64) 和 go1.20-nt51 (386) 下均可编译，无需 build tag。DLL 函数地址改为首次调用时懒加载，在 XP 上不存在的 API（如 wevtapi、fwpuclnt）返回 error 而非进程崩溃。详见 [docs/xp-compat-proc-refactor.md](docs/xp-compat-proc-refactor.md)。
+> 
 > **AV 误报说明**：内存扫描 (`ps/memscan`) 和 DLL 注入 (`ps/inject`) 功能可能触发 Windows Defender 误报。详见 [docs/av-evasion-guide.md](docs/av-evasion-guide.md)。
 
 ## 包功能总览

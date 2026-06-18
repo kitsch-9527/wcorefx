@@ -52,7 +52,7 @@ wcorefx/
         ├── ntdll_procs.go           所有 ntdll 函数
         ├── advapi32_procs.go, ...
         ├── xor.go                   XOR 字符串解密工具
-        └── proc.go                  NewProc, Proc 类型（定参 syscall）
+        └── proc.go                  NewProc, Proc 类型（sync.Once 懒加载，不 panic）
 ```
 
 ## 风险等级
@@ -81,8 +81,10 @@ go test ./ps/inject
 go build ./ps/inject
 
 # 386 交叉编译
-GOARCH=386 GOOS=windows go build ./...
-GOARCH=386 GOOS=windows go test ./...
+# 需使用 go1.20-nt51 工具链：C:\Users\kitsch\sdk\go1.20-nt51\go
+$env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
+& "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" build ./...
+& "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" test ./...
 
 # 全部（inject 和 memscan 的测试可能报毒）
 go test ./ps/...
@@ -116,3 +118,4 @@ go test ./ps/...
 - 内存读取使用 `NtWow64ReadVirtualMemory64` 支持 >4GB 地址
 - `heavensgate_386.s` 使用 CET 安全的 `jmp far [rsp]` 进入 x64 模式
 - 架构相关的 Windows 结构体定义在 `memscan_structs_{386,amd64}.go` 中分别维护
+- **Windows XP 兼容**：使用 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的 `go1.20-nt51` 工具链编译，产物可在 XP (NT 5.1) 上运行。DLL 函数通过 `internal/winapi/proc.go` 懒加载，XP 上不存在的 API 返回 error 而非崩溃。详见 [docs/xp-compat-proc-refactor.md](docs/xp-compat-proc-refactor.md)。

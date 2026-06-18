@@ -252,7 +252,16 @@ func TokenElevation(procH windows.Handle) (ElevationInfo, error) {
 		&returnLen,
 	)
 	if err != nil {
-		return elevation, fmt.Errorf("GetTokenInformation failed: %w", err)
+		// XP fallback: TokenElevation info class (20) is Vista+ only.
+		// Use CheckTokenMembership (available on XP) to determine elevated status.
+		isAdmin, adminErr := IsAdmin()
+		if adminErr != nil {
+			return elevation, fmt.Errorf("GetTokenInformation failed: %w", err)
+		}
+		if isAdmin {
+			elevation.TokenIsElevated = 1
+		}
+		return elevation, nil
 	}
 	return elevation, nil
 }

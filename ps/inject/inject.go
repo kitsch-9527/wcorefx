@@ -5,6 +5,8 @@ package inject
 import (
 	"fmt"
 	"runtime"
+	"sync"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -17,6 +19,29 @@ const (
 	waitTimeout  uint32 = 0x00000102
 	waitObject0  uint32 = 0x00000000
 )
+
+// kernel32 function addresses for remote thread execution.
+// Lazily resolved via LoadLibrary+GetProcAddress (no x/sys/windows dependency).
+var (
+	kernel32Once   sync.Once
+	loadLibraryWAddr uintptr
+	freeLibraryAddr  uintptr
+)
+
+func lazyKernel32Addrs() (loadLib, freeLib uintptr) {
+	kernel32Once.Do(func() {
+		h, err := syscall.LoadLibrary("kernel32.dll")
+		if err != nil {
+			return // kernel32 is always loaded in every Windows process
+		}
+		loadLibraryWAddr, _ = syscall.GetProcAddress(h, "LoadLibraryW")
+		freeLibraryAddr, _ = syscall.GetProcAddress(h, "FreeLibrary")
+		// Keep the DLL loaded for the lifetime of the process.
+		// FreeLibrary is not called here since kernel32 refcount is managed
+		// by the OS loader.
+	})
+	return loadLibraryWAddr, freeLibraryAddr
+}
 
 // InjectDLL injects a DLL into the target process.
 // The caller architecture MUST match the target process architecture.
@@ -76,7 +101,7 @@ func InjectDLL(pid uint32, dllPath string, timeout time.Duration) (moduleHandle 
 	}
 
 	// Resolve the address of LoadLibraryW in kernel32.dll.
-	loadLibAddr := windows.NewLazySystemDLL("kernel32.dll").NewProc("LoadLibraryW").Addr()
+	loadLibAddr, _ := lazyKernel32Addrs()
 
 	// Create a remote thread that calls LoadLibraryW(remoteAddr).
 	threadHandle, err := winapi.ProcCreateRemoteThread.CallRet(
@@ -136,7 +161,7 @@ func UnloadDLL(pid uint32, moduleHandle uintptr, timeout time.Duration) error {
 	defer windows.CloseHandle(h)
 
 	// Resolve the address of FreeLibrary in kernel32.dll.
-	freeLibAddr := windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeLibrary").Addr()
+	_, freeLibAddr := lazyKernel32Addrs()
 
 	// Create a remote thread that calls FreeLibrary(moduleHandle).
 	threadHandle, err := winapi.ProcCreateRemoteThread.CallRet(

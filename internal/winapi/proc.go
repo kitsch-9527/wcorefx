@@ -3,9 +3,9 @@
 package winapi
 
 import (
+	"fmt"
+	"sync"
 	"syscall"
-
-	"golang.org/x/sys/windows"
 )
 
 // Convention specifies how a Windows API returns errors.
@@ -18,22 +18,52 @@ const (
 	ConvHandleRet                       // r1 == INVALID_HANDLE_VALUE (^uintptr(0)) signals error, use GetLastError()
 )
 
-// Proc wraps a Windows DLL procedure, normalising call conventions into Go error semantics.
+// Proc wraps a Windows DLL procedure, deferring DLL loading until the first
+// call, and normalising call conventions into Go error semantics.
 type Proc struct {
 	addr uintptr
 	conv Convention
+
+	// 懒加载字段 — 仅在首次 Call/CallRet 时触发 LoadLibrary+GetProcAddress
+	dll     string
+	name    string
+	once    sync.Once
+	loadErr error
+	// 注意：不保存 DLL 模块句柄。LoadLibrary 递增引用计数后，
+	// 由进程退出时 OS 自动卸载。需要时可加 handle + Close()。
 }
 
-// NewProc loads a system DLL procedure and returns a caller-ready Proc.
-// conv defaults to ConvWin32 if omitted.
+// NewProc creates a lazy-loading Proc. The underlying DLL is not loaded until
+// the first Call or CallRet. conv defaults to ConvWin32 if omitted.
 func NewProc(dll, name string, conv ...Convention) *Proc {
 	p := &Proc{
-		addr: windows.NewLazySystemDLL(dll).NewProc(name).Addr(),
+		dll:  dll,
+		name: name,
 	}
 	if len(conv) > 0 {
 		p.conv = conv[0]
 	}
 	return p
+}
+
+// load performs the actual DLL loading once (via sync.Once).
+// Subsequent calls return the cached result (success or error).
+func (p *Proc) load() error {
+	p.once.Do(func() {
+		h, err := syscall.LoadLibrary(p.dll)
+		if err != nil {
+			p.loadErr = fmt.Errorf("LoadLibrary(%s): %w", p.dll, err)
+			return
+		}
+		addr, err := syscall.GetProcAddress(h, p.name)
+		if err != nil {
+			syscall.FreeLibrary(h)
+			p.loadErr = fmt.Errorf("GetProcAddress(%s!%s): %w", p.dll, p.name, err)
+			return
+		}
+		p.addr = addr
+	})
+	return p.loadErr
 }
 
 // Call invokes the procedure with the given arguments.
@@ -48,28 +78,12 @@ func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
 }
 
-//go:noinline
+//go:noinline // 保守保留：CET shadow stack 在 inline 边界可能偏移
 func (p *Proc) call(args []uintptr) (uintptr, error) {
-	var r1 uintptr
-	var e1 syscall.Errno
-	switch len(args) {
-	case 0:
-		r1, _, e1 = syscall.Syscall(p.addr, 0, 0, 0, 0)
-	case 1:
-		r1, _, e1 = syscall.Syscall(p.addr, 1, args[0], 0, 0)
-	case 2:
-		r1, _, e1 = syscall.Syscall(p.addr, 2, args[0], args[1], 0)
-	case 3:
-		r1, _, e1 = syscall.Syscall(p.addr, 3, args[0], args[1], args[2])
-	case 4:
-		r1, _, e1 = syscall.Syscall6(p.addr, 4, args[0], args[1], args[2], args[3], 0, 0)
-	case 5:
-		r1, _, e1 = syscall.Syscall6(p.addr, 5, args[0], args[1], args[2], args[3], args[4], 0)
-	case 6:
-		r1, _, e1 = syscall.Syscall6(p.addr, 6, args[0], args[1], args[2], args[3], args[4], args[5])
-	default:
-		r1, _, e1 = syscall.SyscallN(p.addr, args...)
+	if err := p.load(); err != nil {
+		return 0, err
 	}
+	r1, _, e1 := syscall.SyscallN(p.addr, args...)
 	switch p.conv {
 	case ConvErrnoReturn:
 		if r1 != 0 {

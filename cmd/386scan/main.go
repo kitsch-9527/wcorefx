@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"github.com/kitsch-9527/wcorefx/ps"
 	"github.com/kitsch-9527/wcorefx/ps/memscan"
 	"golang.org/x/sys/windows"
@@ -188,12 +189,11 @@ func scanProcess(pid uint32) {
 }
 
 func isWow64() bool {
-	k32 := windows.NewLazySystemDLL("kernel32.dll")
-	proc := k32.NewProc("IsWow64Process")
-	if proc.Addr() == 0 {
+	p := winapi.NewProc("kernel32.dll", "IsWow64Process")
+	var wow64 uint32
+	err := p.Call(uintptr(^uint32(0)), uintptr(unsafe.Pointer(&wow64)))
+	if err != nil {
 		return false
 	}
-	var wow64 uint32
-	proc.Call(uintptr(^uint32(0)), uintptr(unsafe.Pointer(&wow64)))
 	return wow64 != 0
 }

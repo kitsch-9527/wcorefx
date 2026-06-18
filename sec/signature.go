@@ -224,7 +224,7 @@ func extractSignerInfo(path string) SignatureInfo {
 		defer windows.CertCloseStore(hStore, 0)
 	}
 	if hMsg != 0 {
-		defer closeCryptMsg(hMsg)
+		defer closeCryptMsg(uintptr(hMsg))
 	}
 
 	// Find the signer certificate by enumeration.
@@ -265,7 +265,7 @@ func extractTimestamp(hMsg windows.Handle) string {
 		return ""
 	}
 
-	data, err := cryptMsgGetParam(hMsg, _CMSG_SIGNER_UNAUTH_ATTR_PARAM, 0)
+	data, err := cryptMsgGetParam(uintptr(hMsg), _CMSG_SIGNER_UNAUTH_ATTR_PARAM, 0)
 	if err != nil || len(data) == 0 {
 		return ""
 	}

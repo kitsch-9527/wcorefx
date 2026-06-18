@@ -31,22 +31,21 @@ func TestNewProc_GetTickCount(t *testing.T) {
 	}
 }
 
-func TestNewProc_InvalidProcName(t *testing.T) {
-	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic for invalid procedure name")
-		}
-	}()
-	NewProc("kernel32.dll", "ThisProcDoesNotExist")
+func TestNewProc_NoPanicOnInvalidFuncName(t *testing.T) {
+	// NewProc should not panic at creation — load is deferred to Call/CallRet.
+	p := NewProc("kernel32.dll", "ThisProcDoesNotExist")
+	_, err := p.CallRet()
+	if err == nil {
+		t.Error("expected error from CallRet for invalid procedure name")
+	}
 }
 
-func TestNewProc_NonExistentDLL(t *testing.T) {
-	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic for non-existent DLL")
-		}
-	}()
-	NewProc("nonexistent.dll", "SomeProc")
+func TestNewProc_NoPanicOnNonExistentDLL(t *testing.T) {
+	p := NewProc("nonexistent.dll", "SomeProc")
+	_, err := p.CallRet()
+	if err == nil {
+		t.Error("expected error from CallRet for non-existent DLL")
+	}
 }
 
 func TestNewProc_GetSystemDirectory(t *testing.T) {
@@ -73,5 +72,38 @@ func TestNewProc_ConvWin32Failure(t *testing.T) {
 	// This should return a non-nil error (access denied or invalid param).
 	if err == nil {
 		t.Log("OpenProcess(0,0,0) succeeded unexpectedly (not a failure)")
+	}
+}
+
+func TestProc_LoadOnce(t *testing.T) {
+	// Multiple calls should only trigger load() once.
+	// First call loads the DLL; second call reuses cached addr.
+	p := NewProc("kernel32.dll", "GetCurrentProcess")
+	h1, err1 := p.CallRet()
+	if err1 != nil {
+		t.Fatalf("first call failed: %v", err1)
+	}
+	h2, err2 := p.CallRet()
+	if err2 != nil {
+		t.Fatalf("second call failed: %v", err2)
+	}
+	if h1 != h2 {
+		t.Errorf("same Proc returned different handles: %d vs %d", h1, h2)
+	}
+}
+
+func TestProc_LoadErrorPersists(t *testing.T) {
+	// Once load() fails, all subsequent calls return the same error.
+	p := NewProc("nonexistent.dll", "SomeProc")
+	_, err1 := p.CallRet()
+	if err1 == nil {
+		t.Fatal("expected error from first call")
+	}
+	_, err2 := p.CallRet()
+	if err2 == nil {
+		t.Fatal("expected error from second call")
+	}
+	if err1.Error() != err2.Error() {
+		t.Errorf("error should be identical across calls: %v vs %v", err1, err2)
 	}
 }

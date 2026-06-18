@@ -7,13 +7,15 @@ import (
 	"strings"
 	"unsafe"
 
-	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-const relationProcessorCore = 0
+const (
+	relationProcessorCore    = 0
+	allProcessorGroups  = 0xffff // ALL_PROCESSOR_GROUPS for GetActiveProcessorCount
+)
 
 // CPUInfo holds processor information.
 type CPUInfo struct {
@@ -51,8 +53,17 @@ func GetProcInfo() *ProcInfo {
 }
 
 // LogicalCPUCount returns the number of logical processors across all processor groups.
+// Falls back to GetNativeSystemInfo.dwNumberOfProcessors on pre-Win7 systems where
+// GetActiveProcessorCount is not available.
 func LogicalCPUCount() int {
-	return int(windows.GetActiveProcessorCount(windows.ALL_PROCESSOR_GROUPS))
+	// Use our lazy-loading Proc which returns error (not panic) when the proc
+	// doesn't exist — e.g. GetActiveProcessorCount was added in Windows 7.
+	ret, err := winapi.ProcGetActiveProcessorCount.CallRet(allProcessorGroups)
+	if err == nil && int(ret) > 0 {
+		return int(ret)
+	}
+	// Fallback for XP: use GetNativeSystemInfo (available on all Windows versions)
+	return int(getNativeSystemInfo().NumberOfProcessors())
 }
 
 // PhysicalCPUCount returns the number of physical cores.

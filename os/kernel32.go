@@ -55,7 +55,17 @@ func getNativeSystemInfo() SYSTEM_INFO {
 }
 
 func getTickCount64() uint64 {
-	ret, _ := winapi.ProcGetTickCount64.CallRet()
+	ret, err := winapi.ProcGetTickCount64.CallRet()
+	if err == nil {
+		return uint64(ret)
+	}
+	// Fallback for XP: GetTickCount64 不存在时使用 GetTickCount（32-bit, wraps ~49.7 days）
+	return getTickCount32()
+}
+
+// getTickCount32 使用 32-bit GetTickCount API（XP 兼容）。
+func getTickCount32() uint64 {
+	ret, _ := winapi.ProcGetTickCount.CallRet()
 	return uint64(ret)
 }
 

@@ -547,12 +547,13 @@ func evtUpdateBookmark(bookmark, event EvtHandle) error {
 	return winapi.ProcEvtUpdateBookmark.Call(uintptr(bookmark), uintptr(event))
 }
 
-// IsAvailable 检查wevtapi DLL是否可加载。
+// IsAvailable 检查 wevtapi DLL 是否可加载。
 func IsAvailable() (bool, error) {
-	err := windows.NewLazySystemDLL("wevtapi.dll").Load()
+	h, err := syscall.LoadLibrary("wevtapi.dll")
 	if err != nil {
 		return false, err
 	}
+	syscall.FreeLibrary(h)
 	return true, nil
 }
 
