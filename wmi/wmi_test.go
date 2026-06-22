@@ -3,6 +3,7 @@
 package wmi
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -244,6 +245,91 @@ func TestQueryOperatingSystem(t *testing.T) {
 		}
 		t.Logf("OperatingSystem: Caption=%s Version=%s Build=%s Arch=%s Registered=%s",
 			o.Caption, o.Version, o.BuildNumber, o.OSArchitecture, o.RegisteredUser)
+	}
+}
+
+// TestQueryMultiWQL exercises all 4 COM reference sites with different
+// WQL queries that return varying column counts and row counts.
+// This stresses the discoverColumns + Query result iteration paths.
+// On XP, the unpatched double-release would SEGV here.
+func TestQueryMultiWQL(t *testing.T) {
+	s, err := Connect()
+	if err != nil {
+		t.Fatalf("Connect() failed: %v", err)
+	}
+	defer s.Close()
+
+	queries := []struct {
+		name string
+		wql  string
+	}{
+		// 少列+少行
+		{name: "BIOS", wql: "SELECT * FROM Win32_BIOS"},
+		// 多列+多行（discoverColumns + 行遍历都压力大）
+		{name: "QFE", wql: "SELECT * FROM Win32_QuickFixEngineering"},
+		// 中等列+多行
+		{name: "Service", wql: "SELECT Name, State, StartMode FROM Win32_Service"},
+		// 单列
+		{name: "CompName", wql: "SELECT Name FROM Win32_ComputerSystem"},
+		// 指定列而非 SELECT *
+		{name: "OS_Partial", wql: "SELECT Caption, Version, BuildNumber FROM Win32_OperatingSystem"},
+	}
+
+	// 每个查询跑 3 轮积累 ref 压力
+	for _, q := range queries {
+		for i := 0; i < 3; i++ {
+			t.Run(fmt.Sprintf("%s/run%d", q.name, i+1), func(t *testing.T) {
+				result, err := s.Query(q.wql)
+				if err != nil {
+					t.Fatalf("Query(%q) failed: %v", q.wql, err)
+				}
+				t.Logf("Query(%q): %d columns, %d rows", q.name, len(result.Columns), len(result.Rows))
+				if len(result.Columns) == 0 {
+					t.Errorf("no columns returned")
+				}
+				if len(result.Rows) > 0 {
+					firstRow := result.Rows[0]
+					for col, val := range firstRow {
+						t.Logf("  %s = %v (%T)", col, val, val)
+						break
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestQueryStructMultiWQL exercises the discoverColumns + struct mapping
+// path (sites 3+4) with reused session.
+func TestQueryStructMultiWQL(t *testing.T) {
+	s, err := Connect()
+	if err != nil {
+		t.Fatalf("Connect() failed: %v", err)
+	}
+	defer s.Close()
+
+	// 每个 struct 查询跑 3 轮
+	for i := 0; i < 3; i++ {
+		t.Run(fmt.Sprintf("BIOS/%d", i+1), func(t *testing.T) {
+			var bios []BIOS
+			err := s.QueryStruct("SELECT * FROM Win32_BIOS", &bios)
+			if err != nil {
+				t.Fatalf("QueryStruct(BiOS) failed: %v", err)
+			}
+			if len(bios) == 0 {
+				t.Errorf("no results")
+			}
+		})
+		t.Run(fmt.Sprintf("OS/%d", i+1), func(t *testing.T) {
+			var osInfo []OperatingSystem
+			err := s.QueryStruct("SELECT * FROM Win32_OperatingSystem", &osInfo)
+			if err != nil {
+				t.Fatalf("QueryStruct(OS) failed: %v", err)
+			}
+			if len(osInfo) == 0 {
+				t.Errorf("no results")
+			}
+		})
 	}
 }
 

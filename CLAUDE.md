@@ -79,9 +79,9 @@ GOARCH=386 GOOS=windows  // 唯一目标
 
 ### 工具链
 
-- **go1.20-nt51 (386 fork)** — 唯一构建工具链（`C:\Users\kitsch\sdk\go1.20-nt51\go`）
+- **go1.20-nt51 (386 fork)** — 唯一构建工具链（`%USERPROFILE%\sdk\go1.20-nt51\go`）
   来自 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的自定义 Go 1.20 fork，修复了 `x/sys/windows.NewLazySystemDLL` 在 XP 上因 `LOAD_LIBRARY_SEARCH_SYSTEM32` 崩溃的问题。
-- **官方 Go 1.20 (amd64)** — 仅用于日常开发辅助（代码补全、本地测试）(`F:\Program Files\Go`)，**不用于发布构建**
+- **官方 Go 1.20 (amd64)** — 仅用于日常开发辅助（代码补全、本地测试），**不用于发布构建**
 
 ### Proc 懒加载
 

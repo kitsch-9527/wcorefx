@@ -81,7 +81,7 @@ go test ./ps/inject
 go build ./ps/inject
 
 # 386 交叉编译
-# 需使用 go1.20-nt51 工具链：C:\Users\kitsch\sdk\go1.20-nt51\go
+# 需使用 go1.20-nt51 工具链：%USERPROFILE%\sdk\go1.20-nt51\go
 $env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
 & "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" build ./...
 & "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" test ./...

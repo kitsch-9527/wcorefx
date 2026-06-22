@@ -24,9 +24,10 @@ type Session struct {
 }
 
 // Connect 建立 WMI 连接会话
-//   namespace - 可选参数，WMI 命名空间（默认 root\cimv2）
-//   返回 - WMI 会话对象
-//   返回 - 错误信息
+//
+//	namespace - 可选参数，WMI 命名空间（默认 root\cimv2）
+//	返回 - WMI 会话对象
+//	返回 - 错误信息
 func Connect(namespace ...string) (s *Session, err error) {
 	ns := `root\cimv2`
 	if len(namespace) > 0 && namespace[0] != "" {
@@ -98,9 +99,10 @@ type QueryResult struct {
 }
 
 // Query 执行 WQL 查询并返回动态结果
-//   wql - WQL 查询语句
-//   返回 - 查询结果
-//   返回 - 错误信息
+//
+//	wql - WQL 查询语句
+//	返回 - 查询结果
+//	返回 - 错误信息
 func (s *Session) Query(wql string) (*QueryResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -118,7 +120,6 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 	if objectSet == nil {
 		return nil, fmt.Errorf("ExecQuery 返回空结果集")
 	}
-	defer objectSet.Release()
 
 	newEnum, err := objectSet.GetProperty("_NewEnum")
 	if err != nil {
@@ -152,7 +153,6 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 
 		if columns == nil {
 			if err := discoverColumns(obj, &columns); err != nil {
-				obj.Release()
 				item.Clear()
 				return nil, fmt.Errorf("发现列名失败: %w", err)
 			}
@@ -169,7 +169,6 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 		}
 		rows = append(rows, row)
 
-		obj.Release()
 		item.Clear()
 	}
 
@@ -188,7 +187,6 @@ func discoverColumns(obj *ole.IDispatch, columns *[]string) error {
 	if props == nil {
 		return fmt.Errorf("Properties_ 返回空集合")
 	}
-	defer props.Release()
 
 	newEnum, err := props.GetProperty("_NewEnum")
 	if err != nil {
@@ -219,14 +217,12 @@ func discoverColumns(obj *ole.IDispatch, columns *[]string) error {
 
 		nameVar, err := oleutil.GetProperty(pObj, "Name")
 		if err != nil {
-			pObj.Release()
 			pItem.Clear()
 			continue
 		}
 		*columns = append(*columns, nameVar.ToString())
 		nameVar.Clear()
 
-		pObj.Release()
 		pItem.Clear()
 	}
 
@@ -271,9 +267,10 @@ func variantToValue(v *ole.VARIANT) interface{} {
 }
 
 // QueryStruct 执行 WQL 查询并将结果映射到结构体切片
-//   wql - WQL 查询语句
-//   dest - 目标结构体切片指针，如 &[]Process{}
-//   返回 - 错误信息
+//
+//	wql - WQL 查询语句
+//	dest - 目标结构体切片指针，如 &[]Process{}
+//	返回 - 错误信息
 //
 // 映射规则：优先使用 wmi 结构体标签，否则按字段名不区分大小写匹配
 func (s *Session) QueryStruct(wql string, dest interface{}) error {
