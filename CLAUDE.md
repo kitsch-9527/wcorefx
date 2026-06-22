@@ -63,16 +63,25 @@ Five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-huma
 
 Single-context layout — CONTEXT.md + docs/adr/ at the repo root. See `docs/agents/domain.md`.
 
-## XP/386 兼容构建
+## Single Build Target: XP/386
 
-项目支持 `GOARCH=386 GOOS=windows` 交叉编译，生成在 Win11-64 (WoW64) 和 Windows XP 上均可运行的二进制。
+本项目只有**一个编译目标**，无 amd64 构建：
+
+```
+GOARCH=386 GOOS=windows  // 唯一目标
+```
+
+此 32-bit 二进制必须同时满足：
+- **Windows XP (32-bit)** — 原生运行
+- **Windows 11 (64-bit, WoW64)** — 功能完整运行
+
+即 "build once, run everywhere" — 一个二进制覆盖从 XP 到 Win11 的所有 Windows 版本。
 
 ### 工具链
 
-- **官方 Go 1.20 (amd64)** — 日常开发、Win7+ 测试（`F:\Program Files\Go`）
-- **go1.20-nt51 (386 fork)** — XP 兼容构建（`C:\Users\kitsch\sdk\go1.20-nt51\go`）
-
-来自 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的自定义 Go 1.20 fork，修复了 `x/sys/windows.NewLazySystemDLL` 在 XP 上因 `LOAD_LIBRARY_SEARCH_SYSTEM32` 崩溃的问题。
+- **go1.20-nt51 (386 fork)** — 唯一构建工具链（`C:\Users\kitsch\sdk\go1.20-nt51\go`）
+  来自 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的自定义 Go 1.20 fork，修复了 `x/sys/windows.NewLazySystemDLL` 在 XP 上因 `LOAD_LIBRARY_SEARCH_SYSTEM32` 崩溃的问题。
+- **官方 Go 1.20 (amd64)** — 仅用于日常开发辅助（代码补全、本地测试）(`F:\Program Files\Go`)，**不用于发布构建**
 
 ### Proc 懒加载
 
@@ -83,11 +92,11 @@ Single-context layout — CONTEXT.md + docs/adr/ at the repo root. See `docs/age
 ### 构建命令
 
 ```bash
-# 386 构建（go1.20-nt51 工具链）
+# 构建（386，go1.20-nt51 工具链）
 $env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
 & "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" build -o output.exe ./cmd/target
 
-# 386 测试
+# 测试
 $env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
 & "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" test ./...
 ```
