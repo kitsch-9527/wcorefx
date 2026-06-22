@@ -17,4 +17,5 @@ var (
 	ProcGetFinalPathNameByHandleW        = NewProc("kernel32.dll", "GetFinalPathNameByHandleW")
 	ProcTerminateProcess                 = NewProc("kernel32.dll", "TerminateProcess")
 	ProcGetActiveProcessorCount          = NewProc("kernel32.dll", "GetActiveProcessorCount")
+	ProcGetConsoleProcessList            = NewProc("kernel32.dll", "GetConsoleProcessList")
 )
