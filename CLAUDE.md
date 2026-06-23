@@ -89,6 +89,27 @@ GOARCH=386 GOOS=windows  // 唯一目标
 
 详见 [docs/xp-compat-proc-refactor.md](docs/xp-compat-proc-refactor.md)。
 
+### WoW64 FS Redirection 修复
+
+32-bit 二进制在 64-bit Windows 上运行时，所有对 `C:\Windows\System32\` 的 `CreateFile`/`os.Open()`/`os.Stat()` 调用被 WoW64 FS 重定向透明地映射到 `C:\Windows\SysWOW64\`。由于绝大多数内核驱动文件（.sys、ntoskrnl.exe）不存在于 SysWOW64，会导致文件不存在错误。
+
+**解决方案：路径归一化（`System32` → `Sysnative`）**
+
+- `internal/winapi/wow64.go` — `IsWow64()` 检测 + `NormalizeSystemPath()` 替换路径中的 `\System32\` 为 `\Sysnative\`
+- `fs/wow64.go` — `NormalizePath()` 公开 API，供外部调用方使用
+- `fs/file.go` 内部函数（getFileTime、Sha1、Exists 等 7 个）已自动调用 `normalizePath()`
+- `sec/signature.go`（VerifyFileSignature、verifyWithWinTrust、extractSignerInfo）已自动调用 `NormalizePath()`
+
+**外部代码使用：**
+```go
+import "github.com/kitsch-9527/wcorefx/fs"
+path = fs.NormalizePath(path)
+```
+
+选择 `Sysnative` 而非 `Wow64DisableWow64FsRedirection` 的理由：无线程级副作用、微软未废弃、仅 32-bit 进程可见。
+
+详见 [docs/wow64-fs-redirection-fix.md](docs/wow64-fs-redirection-fix.md)。
+
 ### 构建命令
 
 ```bash

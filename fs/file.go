@@ -9,11 +9,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// versionInfoMu serializes access to GetFileVersionInfoSize/GetFileVersionInfo/
+// VerQueryValue.  Under the nt51 (XP-compat) Go toolchain concurrent calls to
+// version.dll from multiple goroutines can produce spurious errors on 32-bit
+// (Wow64).  A single mutex eliminates the race.
+var versionInfoMu sync.Mutex
 
 const maxPath = 260
 
@@ -113,6 +120,7 @@ func ModifyTime(path string) (int64, error) {
 
 // getFileTime opens the file and retrieves its timestamps.
 func getFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windows.Filetime) error {
+	path = normalizePath(path)
 	handle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(path),
 		windows.GENERIC_READ,
@@ -136,6 +144,7 @@ func getFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windo
 
 // setFileTime opens the file and sets its timestamps.
 func setFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windows.Filetime) error {
+	path = normalizePath(path)
 	handle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(path),
 		windows.GENERIC_WRITE,
@@ -159,6 +168,7 @@ func setFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windo
 
 // GetAttrs 返回文件的 Windows 属性标志（FILE_ATTRIBUTE_READONLY 等）。
 func GetAttrs(path string) (uint32, error) {
+	path = normalizePath(path)
 	ptr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 0, err
@@ -172,6 +182,7 @@ func GetAttrs(path string) (uint32, error) {
 
 // SetAttrs 设置文件的 Windows 属性标志。
 func SetAttrs(path string, attrs uint32) error {
+	path = normalizePath(path)
 	ptr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
@@ -198,6 +209,9 @@ func CopyCreationTime(src, dst string) error {
 //   subTranslation - 可选的语言/代码页翻译字符串指针（nil 表示自动检测）。
 //   返回 - 查询到的版本信息字符串，失败时返回错误。
 func Info(path string, infoType InfoType, subTranslation *string) (string, error) {
+	versionInfoMu.Lock()
+	defer versionInfoMu.Unlock()
+
 	versionInfo, err := getResourceVersionInfo(path)
 	if err != nil {
 		return "", fmt.Errorf("getResourceVersionInfo failed: %w", err)
@@ -210,57 +224,88 @@ func getFileInfoByBlock(versionInfo []byte, infoType InfoType, subTranslation *s
 	if len(versionInfo) < int(unsafe.Sizeof(windows.VS_FIXEDFILEINFO{})) {
 		return "", fmt.Errorf("version info buffer too small: %d bytes", len(versionInfo))
 	}
+
+	if subTranslation != nil {
+		// Explicit translation specified — single attempt.
+		subBlock := fmt.Sprintf("\\StringFileInfo\\%s\\%s", *subTranslation, infoType)
+		if len(subBlock) > maxPath {
+			return "", fmt.Errorf("query path too long (max %d bytes)", maxPath)
+		}
+		var infoBuf unsafe.Pointer
+		var bufLen uint32
+		err := windows.VerQueryValue(
+			unsafe.Pointer(&versionInfo[0]),
+			subBlock,
+			unsafe.Pointer(&infoBuf),
+			&bufLen,
+		)
+		if err != nil || infoBuf == nil || bufLen == 0 {
+			return "", fmt.Errorf("failed to get %s info: %w", infoType, err)
+		}
+		return windows.UTF16PtrToString((*uint16)(infoBuf)), nil
+	}
+
+	// Auto-detect: query available language/codepage translations.
 	type langAndCodePage struct {
 		Language uint16
 		CodePage uint16
 	}
+	var translations *langAndCodePage
+	var transSize uint32
 
-	var (
-		translation *langAndCodePage
-		bufferSize  uint32
-		subBlock    string
-	)
-
-	if subTranslation == nil {
-		err := windows.VerQueryValue(
-			unsafe.Pointer(&versionInfo[0]),
-			"\\VarFileInfo\\Translation",
-			unsafe.Pointer(&translation),
-			&bufferSize,
-		)
-		if err != nil || translation == nil || bufferSize == 0 {
-			return "", fmt.Errorf("failed to get language/codepage: %w", err)
-		}
-		subBlock = fmt.Sprintf(
-			"\\StringFileInfo\\%04X%04X\\%s",
-			translation.Language,
-			translation.CodePage,
-			infoType,
-		)
-	} else {
-		subBlock = fmt.Sprintf("\\StringFileInfo\\%s\\%s", *subTranslation, infoType)
-	}
-
-	if len(subBlock) > maxPath {
-		return "", fmt.Errorf("query path too long (max %d bytes)", maxPath)
-	}
-
-	var infoBuf unsafe.Pointer
 	err := windows.VerQueryValue(
 		unsafe.Pointer(&versionInfo[0]),
-		subBlock,
-		unsafe.Pointer(&infoBuf),
-		&bufferSize,
+		"\\VarFileInfo\\Translation",
+		unsafe.Pointer(&translations),
+		&transSize,
 	)
-	if err != nil || infoBuf == nil || bufferSize == 0 {
-		return "", fmt.Errorf("failed to get %s info: %w", infoType, err)
+	if err != nil || translations == nil || transSize < 4 {
+		return "", fmt.Errorf("failed to get language/codepage: %w", err)
 	}
 
-	return windows.UTF16PtrToString((*uint16)(infoBuf)), nil
+	numTrans := int(transSize) / int(unsafe.Sizeof(langAndCodePage{}))
+	if numTrans == 0 {
+		return "", fmt.Errorf("no language/codepage entries found")
+	}
+
+	// Iterate through all translations and try each string table.
+	// Some PE files store strings only under specific translations;
+	// querying the wrong one returns ERROR_RESOURCE_TYPE_NOT_FOUND,
+	// particularly on 32-bit (WoW64) where VerQueryValueW may treat
+	// puLen as an input constraint.
+	transSlice := unsafe.Slice(translations, numTrans)
+	var lastErr error
+	for _, trans := range transSlice {
+		subBlock := fmt.Sprintf(
+			"\\StringFileInfo\\%04X%04X\\%s",
+			trans.Language,
+			trans.CodePage,
+			infoType,
+		)
+		if len(subBlock) > maxPath {
+			continue
+		}
+
+		var infoBuf unsafe.Pointer
+		var bufLen uint32
+		err := windows.VerQueryValue(
+			unsafe.Pointer(&versionInfo[0]),
+			subBlock,
+			unsafe.Pointer(&infoBuf),
+			&bufLen,
+		)
+		if err == nil && infoBuf != nil && bufLen > 0 {
+			return windows.UTF16PtrToString((*uint16)(infoBuf)), nil
+		}
+		lastErr = err
+	}
+
+	return "", fmt.Errorf("failed to get %s info: %w", infoType, lastErr)
 }
 
 // getResourceVersionInfo retrieves the raw version resource data for a file.
 func getResourceVersionInfo(path string) ([]byte, error) {
+	path = normalizePath(path)
 	var zeroHandle windows.Handle
 	bufferSize, err := windows.GetFileVersionInfoSize(path, &zeroHandle)
 	if err != nil {
@@ -402,6 +447,7 @@ func VersionInfo(path string) (FileVersion, error) {
 //   path - 目标文件路径。
 //   返回 - 40 字符的 SHA1 十六进制字符串，失败时返回错误。
 func Sha1(path string) (string, error) {
+	path = normalizePath(path)
 	f, err := os.Open(path)
 	if err != nil {
 		return "", fmt.Errorf("open file failed: %w", err)
@@ -426,6 +472,7 @@ func DirDel(path string) error {
 
 // Exists 判断路径是否存在。
 func Exists(path string) bool {
+	path = normalizePath(path)
 	_, err := os.Stat(path)
 	return err == nil
 }

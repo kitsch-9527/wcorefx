@@ -11,6 +11,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/fs"
 	"golang.org/x/sys/windows"
 )
 
@@ -161,6 +162,7 @@ func formatSerial(blob *windows.CryptIntegerBlob) string {
 
 // verifyWithWinTrust 使用 WinVerifyTrustEx 验证文件签名，返回原始 HRESULT。
 func verifyWithWinTrust(path string) (uintptr, error) {
+	path = fs.NormalizePath(path)
 	filePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 1, err
@@ -200,6 +202,7 @@ func verifyWithWinTrust(path string) (uintptr, error) {
 func extractSignerInfo(path string) SignatureInfo {
 	info := SignatureInfo{Status: StatusValid}
 
+	path = fs.NormalizePath(path)
 	filePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return info
@@ -495,6 +498,7 @@ func decodeGenTime(data []byte) string {
 //   返回包含签名状态和签名者信息的 SignatureInfo。
 //   error 仅在操作失败时返回（文件不存在、权限不足等），"未签名"或"签名无效"不属于错误。
 func VerifyFileSignature(path string) (SignatureInfo, error) {
+	path = fs.NormalizePath(path)
 	if _, err := os.Stat(path); err != nil {
 		return SignatureInfo{}, fmt.Errorf("VerifyFileSignature: %w", err)
 	}
