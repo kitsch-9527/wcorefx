@@ -20,6 +20,7 @@ func closeCryptMsg(hMsg uintptr) {
 var procCryptMsgGetParam = winapi.NewProc("crypt32.dll", "CryptMsgGetParam")
 
 const _CMSG_SIGNER_UNAUTH_ATTR_PARAM = 10
+const _CMSG_SIGNER_INFO_PARAM = 6
 
 // cryptMsgGetParam calls CryptMsgGetParam and returns the raw parameter data.
 func cryptMsgGetParam(hMsg uintptr, paramType uint32, index uint32) ([]byte, error) {
