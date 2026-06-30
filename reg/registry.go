@@ -6,8 +6,22 @@ import (
 	"fmt"
 	"strings"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
+
+// WoW64 registry access flags for 32-bit processes on 64-bit Windows.
+//
+// When a 32-bit process accesses HKLM\SOFTWARE on 64-bit Windows, the
+// registry redirector transparently maps it to
+// HKLM\SOFTWARE\Wow6432Node (the 32-bit view). To access the native
+// 64-bit view, OR KEY_WOW64_64KEY into the desired access mask.
+//
+//	// 32-bit process → open the 64-bit SOFTWARE hive
+//	k, err := reg.OpenKeyWithFlags(path, registry.QUERY_VALUE|reg.KEY_WOW64_64KEY)
+//
+// On native 32-bit Windows these flags are ignored.
+const KEY_WOW64_64KEY = windows.KEY_WOW64_64KEY
 
 // ValueInfo 表示注册表值的信息
 type ValueInfo struct {
@@ -47,6 +61,32 @@ func parsePath(path string) (registry.Key, string, error) {
 		return 0, "", fmt.Errorf("unknown root key: %s", parts[0])
 	}
 	return rootKey, parts[1], nil
+}
+
+// OpenKeyWithFlags 以自定义访问标志打开注册表键。
+//
+// 相比 OpenKey 固定 samDesired 的便利函数（EnumValues / EnumSubKeys 等），
+// OpenKeyWithFlags 将完整访问掩码交由调用方控制，适用于需要指定
+// KEY_WOW64_64KEY / KEY_WOW64_32KEY 等 WoW64 标志的场景。
+//
+// 调用方必须对返回的 Key 调用 Close()。
+//
+//	// 32-bit 进程打开 64-bit 注册表视图
+//	k, err := reg.OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`,
+//	    registry.QUERY_VALUE|reg.KEY_WOW64_64KEY)
+//	if err != nil { ... }
+//	defer k.Close()
+//	// 用 k.ReadValueNames / k.GetStringValue 等操作
+func OpenKeyWithFlags(p string, desiredAccess uint32) (registry.Key, error) {
+	rootKey, subPath, err := parsePath(p)
+	if err != nil {
+		return 0, err
+	}
+	k, err := registry.OpenKey(rootKey, subPath, desiredAccess)
+	if err != nil {
+		return 0, fmt.Errorf("open key failed: %w", err)
+	}
+	return k, nil
 }
 
 // CheckPath 检查注册表路径是否存在

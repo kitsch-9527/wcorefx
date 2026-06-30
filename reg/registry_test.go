@@ -8,6 +8,80 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+func TestOpenKeyWithFlags_KnownKey(t *testing.T) {
+	k, err := OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
+	if err != nil {
+		t.Fatalf("OpenKeyWithFlags() error = %v", err)
+	}
+	defer k.Close()
+
+	// Verify the returned handle is usable — read a known value
+	s, _, err := k.GetStringValue("SystemRoot")
+	if err != nil {
+		t.Fatalf("GetStringValue on opened key failed: %v", err)
+	}
+	if s == "" {
+		t.Error("GetStringValue returned empty string")
+	}
+	t.Logf("SystemRoot = %s", s)
+}
+
+func TestOpenKeyWithFlags_NonExistentKey(t *testing.T) {
+	_, err := OpenKeyWithFlags(`HKLM\NONEXISTENT_KEY_XYZ_FOR_TEST_98765`, registry.QUERY_VALUE)
+	if err == nil {
+		t.Error("OpenKeyWithFlags() expected error for non-existent key")
+	}
+}
+
+func TestOpenKeyWithFlags_InvalidPath(t *testing.T) {
+	_, err := OpenKeyWithFlags(``, registry.QUERY_VALUE)
+	if err == nil {
+		t.Error("OpenKeyWithFlags() expected error for empty path")
+	}
+}
+
+func TestOpenKeyWithFlags_ReturnsReadableKey(t *testing.T) {
+	k, err := OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
+	if err != nil {
+		t.Fatalf("OpenKeyWithFlags() error = %v", err)
+	}
+	defer k.Close()
+
+	names, err := k.ReadValueNames(0)
+	if err != nil {
+		t.Fatalf("ReadValueNames on opened key failed: %v", err)
+	}
+	if len(names) == 0 {
+		t.Error("ReadValueNames returned empty list for CurrentVersion")
+	}
+	t.Logf("Read %d value names", len(names))
+}
+
+func TestOpenKeyWithFlags_Wow6464Key(t *testing.T) {
+	// KEY_WOW64_64KEY should not cause errors even on 32-bit Windows
+	// (it's silently ignored by the OS). On WoW64 it accesses the 64-bit view.
+	k, err := OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
+		registry.QUERY_VALUE|KEY_WOW64_64KEY)
+	if err != nil {
+		t.Fatalf("OpenKeyWithFlags with KEY_WOW64_64KEY error = %v", err)
+	}
+	k.Close()
+
+	// Verify both views are openable on a system with both (WoW64).
+	// The 64-bit view should exist alongside the default (32-bit) view.
+	k64, err := OpenKeyWithFlags(`HKLM\SOFTWARE`, registry.READ|KEY_WOW64_64KEY)
+	if err != nil {
+		t.Fatalf("64-bit view: OpenKeyWithFlags error = %v", err)
+	}
+	k64.Close()
+
+	k32, err := OpenKeyWithFlags(`HKLM\SOFTWARE`, registry.READ)
+	if err != nil {
+		t.Fatalf("32-bit view: OpenKeyWithFlags error = %v", err)
+	}
+	k32.Close()
+}
+
 func TestCheckPath_ValidPath(t *testing.T) {
 	got := CheckPath(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`)
 	if !got {

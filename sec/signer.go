@@ -111,7 +111,7 @@ type cmsgSignerInfoOffsets struct {
 func signerInfoOffsets(ps int) cmsgSignerInfoOffsets {
 	if ps == 8 {
 		return cmsgSignerInfoOffsets{
-			IssuerCB:    4,
+			IssuerCB:    8, // Issuer.cbData at offset 8 (4-byte dwVersion + 4-byte alignment padding)
 			IssuerPB:    16,
 			SerialCB:    24,
 			SerialPB:    32,

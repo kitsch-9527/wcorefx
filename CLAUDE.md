@@ -112,6 +112,13 @@ path = fs.NormalizePath(path)
 
 ### 构建命令
 
+> **⚠️ `GO111MODULE` 环境变量：** 当前系统默认设为 `off`。
+> 本项目使用 Go Modules，直接在 shell 中运行 `go build` / `go test` 前必须先设置：
+> ```powershell
+> $env:GO111MODULE = "on"
+> ```
+> 构建脚本已自动处理此问题。
+
 ```bash
 # 构建（386，go1.20-nt51 工具链）
 $env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
