@@ -366,6 +366,9 @@ func LookupPrivilegeNameByLUID(luid windows.LUID) (string, error) {
 	}
 
 	name := make([]uint16, nameSize)
+	if len(name) == 0 {
+		return "", fmt.Errorf("LookupPrivilegeName returned zero buffer size for LUID")
+	}
 	err = LookupPrivilegeName(nil, &luid, &name[0], &nameSize)
 	if err != nil {
 		return "", fmt.Errorf("LookupPrivilegeName failed: %w", err)
