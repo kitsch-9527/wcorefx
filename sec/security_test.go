@@ -3,7 +3,6 @@
 package sec
 
 import (
-	"os"
 	"testing"
 
 	"golang.org/x/sys/windows"
@@ -55,19 +54,6 @@ func TestLookupSIDAccount(t *testing.T) {
 	if domain == "" && name == "" {
 		t.Error("LookupSIDAccount returned empty domain and name")
 	}
-}
-
-func TestVerifyFileSignature(t *testing.T) {
-	exe, err := os.Executable()
-	if err != nil {
-		t.Skipf("Cannot determine executable path: %v", err)
-	}
-
-	info, err := VerifyFileSignature(exe)
-	if err != nil {
-		t.Fatalf("VerifyFileSignature(%q) failed: %v", exe, err)
-	}
-	t.Logf("VerifyFileSignature(%q) = status=%s subject_cn=%q", exe, info.Status, info.SubjectCN)
 }
 
 func TestTokenElevation(t *testing.T) {

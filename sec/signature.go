@@ -6,7 +6,6 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
-	"os"
 	"syscall"
 	"time"
 	"unsafe"
@@ -14,105 +13,6 @@ import (
 	"github.com/kitsch-9527/wcorefx/fs"
 	"golang.org/x/sys/windows"
 )
-
-// SignatureStatus 表示文件数字签名的验证状态。
-type SignatureStatus int
-
-const (
-	// StatusUnsigned 文件未签名。
-	StatusUnsigned SignatureStatus = iota
-	// StatusValid 文件签名有效。
-	StatusValid
-	// StatusInvalid 文件签名存在但验证失败（被篡改、证书不可信等）。
-	StatusInvalid
-)
-
-// String 返回 SignatureStatus 的可读表示。
-func (s SignatureStatus) String() string {
-	switch s {
-	case StatusUnsigned:
-		return "unsigned"
-	case StatusValid:
-		return "valid"
-	case StatusInvalid:
-		return "invalid"
-	default:
-		return fmt.Sprintf("SignatureStatus(%d)", int(s))
-	}
-}
-
-// GoString 实现 fmt.GoStringer。
-func (s SignatureStatus) GoString() string {
-	switch s {
-	case StatusUnsigned:
-		return "StatusUnsigned"
-	case StatusValid:
-		return "StatusValid"
-	case StatusInvalid:
-		return "StatusInvalid"
-	default:
-		return fmt.Sprintf("SignatureStatus(%d)", int(s))
-	}
-}
-
-// SignatureInfo 包含文件数字签名验证的完整结果。
-type SignatureInfo struct {
-	Status    SignatureStatus `json:"status"`
-	SubjectCN string          `json:"subject_cn,omitempty"`
-	SubjectO  string          `json:"subject_o,omitempty"`
-	IssuerCN  string          `json:"issuer_cn,omitempty"`
-	IssuerO   string          `json:"issuer_o,omitempty"`
-	Serial    string          `json:"serial,omitempty"`
-	Timestamp string          `json:"timestamp,omitempty"`
-}
-
-// ── HRESULT constants from WinVerifyTrust ──────────────────────────────
-
-const (
-	_TRUST_E_SUBJECT_FORMAT_UNKNOWN = 0x800B0003
-	_TRUST_E_NOSIGNATURE            = 0x800B0100
-	_TRUST_E_BAD_DIGEST             = 0x80096010
-	_TRUST_E_SUBJECT_NOT_TRUSTED    = 0x800B0004
-	_CERT_E_UNTRUSTEDROOT           = 0x800B0109
-	_CERT_E_CHAINING                = 0x800B010A
-	_CERT_E_EXPIRED                 = 0x800B0101
-)
-
-// hresultToStatus maps WinVerifyTrust HRESULT errors to SignatureStatus.
-func hresultToStatus(errno uint32) SignatureStatus {
-	switch errno {
-	case _TRUST_E_NOSIGNATURE, _TRUST_E_SUBJECT_FORMAT_UNKNOWN:
-		return StatusUnsigned
-	case _TRUST_E_BAD_DIGEST, _TRUST_E_SUBJECT_NOT_TRUSTED,
-		_CERT_E_UNTRUSTEDROOT, _CERT_E_CHAINING, _CERT_E_EXPIRED:
-		return StatusInvalid
-	default:
-		return StatusInvalid
-	}
-}
-
-// lastCertInStore 枚举证书存储中的所有证书并返回最后一个。
-// 在 Authenticode 签名中，最后一个证书是叶子证书（签名者证书）。
-// 调用者必须使用 CertFreeCertificateContext 释放返回的上下文。
-func lastCertInStore(hStore windows.Handle) *windows.CertContext {
-	var last *windows.CertContext
-	var prev *windows.CertContext
-	for {
-		// CertEnumCertificatesInStore frees pPrevCertContext internally,
-		// so we duplicate the current cert to keep it alive.
-		cert, err := windows.CertEnumCertificatesInStore(hStore, prev)
-		if err != nil {
-			break
-		}
-		prev = cert
-		dup := windows.CertDuplicateCertificateContext(cert)
-		if last != nil {
-			windows.CertFreeCertificateContext(last)
-		}
-		last = dup
-	}
-	return last
-}
 
 // ── CertGetNameString ──────────────────────────────────────────────────
 
@@ -154,15 +54,15 @@ func formatSerial(blob *windows.CryptIntegerBlob) string {
 	if blob == nil || blob.Size == 0 || blob.Data == nil {
 		return ""
 	}
-	// DER INTEGER is big-endian; reverse to display in conventional order.
-	// Go tooling typically shows serial as colon-separated hex big-endian.
 	bytes := unsafe.Slice(blob.Data, int(blob.Size))
 	return fmt.Sprintf("%x", bytes)
 }
 
+// ── WinVerifyTrust ─────────────────────────────────────────────────────
+
 // verifyWithWinTrust 使用 WinVerifyTrustEx 验证文件签名，返回原始 HRESULT。
 func verifyWithWinTrust(path string) (uintptr, error) {
-	path = fs.NormalizePath(path)
+	path = fs.NormalizePath(path) //nolint:typecheck  — fs imported via signer.go
 	filePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 1, err
@@ -181,7 +81,6 @@ func verifyWithWinTrust(path string) (uintptr, error) {
 		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&fileInfo),
 	}
 	defer func() {
-		// Close the verification
 		winT.StateAction = windows.WTD_STATEACTION_CLOSE
 		windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
 	}()
@@ -195,85 +94,6 @@ func verifyWithWinTrust(path string) (uintptr, error) {
 		return uintptr(errno), nil
 	}
 	return 1, err
-}
-
-// extractSignerInfo 使用 CryptQueryObject 从已签名文件中提取签名者信息。
-// 仅当 WinVerifyTrust 确认签名有效后才调用此函数。
-func extractSignerInfo(path string) SignatureInfo {
-	info := SignatureInfo{Status: StatusValid}
-
-	path = fs.NormalizePath(path)
-	filePtr, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return info
-	}
-
-	var hStore, hMsg windows.Handle
-	err = windows.CryptQueryObject(
-		windows.CERT_QUERY_OBJECT_FILE,
-		unsafe.Pointer(filePtr),
-		windows.CERT_QUERY_CONTENT_FLAG_ALL,
-		windows.CERT_QUERY_FORMAT_FLAG_ALL,
-		0,
-		nil, nil, nil,
-		&hStore, &hMsg, nil,
-	)
-	if err != nil {
-		// Not an embedded-signed file (e.g. catalog-signed); valid but no details.
-		info.Status = StatusValid
-		return info
-	}
-	if hStore != 0 {
-		defer windows.CertCloseStore(hStore, 0)
-	}
-	if hMsg != 0 {
-		defer closeCryptMsg(uintptr(hMsg))
-	}
-
-	// Find the signer certificate by enumeration.
-	// CERT_FIND_SIGNER (0x80007) is unreliable with CryptQueryObject handles,
-	// so enumerate all certs and take the last one, which is the leaf/signer
-	// cert in the Authenticode certificate chain.
-	signerCert := lastCertInStore(hStore)
-	if signerCert == nil {
-		return info
-	}
-	defer windows.CertFreeCertificateContext(signerCert)
-
-	// Extract subject information
-	info.SubjectCN = getCertName(signerCert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nil)
-	info.SubjectO = getCertName(signerCert, _CERT_NAME_ATTR_TYPE, 0, oidPtr(_szOID_ORGANIZATION_NAME))
-
-	// Extract issuer information (add CERT_NAME_ISSUER_FLAG)
-	info.IssuerCN = getCertName(signerCert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, _CERT_NAME_ISSUER_FLAG, nil)
-	info.IssuerO = getCertName(signerCert, _CERT_NAME_ATTR_TYPE, _CERT_NAME_ISSUER_FLAG, oidPtr(_szOID_ORGANIZATION_NAME))
-
-	// Extract serial number
-	if signerCert.CertInfo != nil {
-		info.Serial = formatSerial(&signerCert.CertInfo.SerialNumber)
-	}
-
-	// Try to extract timestamp
-	info.Timestamp = extractTimestamp(hMsg)
-
-	return info
-}
-
-// extractTimestamp 从 unauthenticated attributes 中提取签名时间戳（RFC3339）。
-//
-// 使用 CryptMsgGetParam 获取未认证属性的原始 DER 编码，然后逐层解析
-// PKCS7 ContentInfo → SignedData → encapContentInfo → TSTInfo → genTime。
-func extractTimestamp(hMsg windows.Handle) string {
-	if hMsg == 0 {
-		return ""
-	}
-
-	data, err := cryptMsgGetParam(uintptr(hMsg), _CMSG_SIGNER_UNAUTH_ATTR_PARAM, 0)
-	if err != nil || len(data) == 0 {
-		return ""
-	}
-
-	return decodeTimestampFromAttrs(data)
 }
 
 // ── ASN.1 DER reader helpers ────────────────────────────────────────────
@@ -491,27 +311,4 @@ func decodeGenTime(data []byte) string {
 		return ""
 	}
 	return tsi.GenTime.Format(time.RFC3339)
-}
-
-// VerifyFileSignature 验证文件数字签名并返回完整的签名信息。
-//   path - 目标文件路径。
-//   返回包含签名状态和签名者信息的 SignatureInfo。
-//   error 仅在操作失败时返回（文件不存在、权限不足等），"未签名"或"签名无效"不属于错误。
-func VerifyFileSignature(path string) (SignatureInfo, error) {
-	path = fs.NormalizePath(path)
-	if _, err := os.Stat(path); err != nil {
-		return SignatureInfo{}, fmt.Errorf("VerifyFileSignature: %w", err)
-	}
-
-	hresult, err := verifyWithWinTrust(path)
-	if err != nil {
-		return SignatureInfo{}, err
-	}
-
-	if hresult != 0 {
-		return SignatureInfo{Status: hresultToStatus(uint32(hresult))}, nil
-	}
-
-	// Signature valid — extract signer info
-	return extractSignerInfo(path), nil
 }

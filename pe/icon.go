@@ -290,7 +290,7 @@ func buildICO(w, h int, xorData, andData []byte) []byte {
 	binary.Write(buf, binary.LittleEndian, uint16(1))  // planes
 	binary.Write(buf, binary.LittleEndian, uint16(32)) // bitCount
 	binary.Write(buf, binary.LittleEndian, dataSize)   // sizeInBytes
-	binary.Write(buf, binary.LittleEndian, dataOffset) // imageOffset
+	binary.Write(buf, binary.LittleEndian, uint32(dataOffset)) // imageOffset
 
 	// ── BITMAPINFOHEADER inside image data ───────────────────────────────
 	binary.Write(buf, binary.LittleEndian, uint32(40))                               // biSize

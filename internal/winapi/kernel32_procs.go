@@ -19,4 +19,5 @@ var (
 	ProcGetActiveProcessorCount          = NewProc("kernel32.dll", "GetActiveProcessorCount")
 	ProcGetConsoleProcessList            = NewProc("kernel32.dll", "GetConsoleProcessList")
 	ProcIsWow64Process                   = NewProc("kernel32.dll", "IsWow64Process")
+	ProcExpandEnvironmentStringsW        = NewProc("kernel32.dll", "ExpandEnvironmentStringsW")
 )

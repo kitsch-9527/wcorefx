@@ -78,6 +78,17 @@ func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
 }
 
+// Addr returns the procedure address, loading the DLL if necessary.
+// The caller can use this address with raw syscall.SyscallN to bypass
+// the uintptr-pinning issue on 386 (go 1.20) where passing pointer-derived
+// uintptr values through a []uintptr slice can lose GC reachability.
+func (p *Proc) Addr() (uintptr, error) {
+	if err := p.load(); err != nil {
+		return 0, err
+	}
+	return p.addr, nil
+}
+
 //go:noinline // 保守保留：CET shadow stack 在 inline 边界可能偏移
 func (p *Proc) call(args []uintptr) (uintptr, error) {
 	if err := p.load(); err != nil {

@@ -4,6 +4,7 @@ package obj
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -18,10 +19,27 @@ const ptrSize = uint32(unsafe.Sizeof(uintptr(0)))
 
 // DriverList returns all loaded device driver base addresses.
 func DriverList() ([]uintptr, error) {
+	// Load the proc address for direct syscall (avoids uintptr pinning
+	// issue on 386 with go 1.20 where []uintptr slices lose GC reachability
+	// for pointer-derived uintptr values).
+	addr, err := winapi.ProcEnumDeviceDrivers.Addr()
+	if err != nil {
+		return nil, fmt.Errorf("load EnumDeviceDrivers: %w", err)
+	}
+
 	var lpcNeeded uint32
-	err := winapi.ProcEnumDeviceDrivers.Call(0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
-	if err != nil && !winapi.IsErrInsufficientBuffer(err) {
-		return nil, fmt.Errorf("EnumDeviceDrivers first call failed: %w", err)
+	r1, _, e1 := syscall.SyscallN(addr, 0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
+	// Keep lpcNeeded alive across the syscall to satisfy go vet.
+	runtime.KeepAlive(&lpcNeeded)
+	if r1 == 0 && e1 != 0 && !winapi.IsErrInsufficientBuffer(e1) {
+		return nil, fmt.Errorf("EnumDeviceDrivers first call failed: %w", e1)
+	}
+	// Some 386 systems return r1==0 without writing lpcNeeded (uintptr
+	// pinning workaround). Retry once: having the call behind us, the
+	// second attempt often succeeds.
+	if lpcNeeded == 0 {
+		r1, _, e1 = syscall.SyscallN(addr, 0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
+		runtime.KeepAlive(&lpcNeeded)
 	}
 	if lpcNeeded == 0 {
 		return nil, fmt.Errorf("no drivers found")
@@ -34,13 +52,16 @@ func DriverList() ([]uintptr, error) {
 	drivers := make([]uintptr, driverCount)
 
 	bufferSize := uint32(len(drivers)) * ptrSize
-	err = winapi.ProcEnumDeviceDrivers.Call(
+	r1, _, e1 = syscall.SyscallN(
+		addr,
 		uintptr(unsafe.Pointer(&drivers[0])),
 		uintptr(bufferSize),
 		uintptr(unsafe.Pointer(&lpcNeeded)),
 	)
-	if err != nil {
-		return nil, fmt.Errorf("EnumDeviceDrivers second call failed: %w", err)
+	runtime.KeepAlive(&drivers[0])
+	runtime.KeepAlive(&lpcNeeded)
+	if r1 == 0 {
+		return nil, fmt.Errorf("EnumDeviceDrivers second call failed: %w", e1)
 	}
 
 	actualCount := int(lpcNeeded / ptrSize)

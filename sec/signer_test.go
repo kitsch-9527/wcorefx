@@ -131,37 +131,3 @@ func TestFileSignature_ZeroValues(t *testing.T) {
 	}
 }
 
-func TestVerifyFileSignatures_ConsistentWithVerifyFileSignature(t *testing.T) {
-	// For a single-signed file, both functions should agree on CNs.
-	path := filepath.Join(os.Getenv("SystemRoot"), "System32", "kernel32.dll")
-
-	oldInfo, err := VerifyFileSignature(path)
-	if err != nil {
-		t.Fatalf("VerifyFileSignature(%q) failed: %v", path, err)
-	}
-	if oldInfo.Status != StatusValid {
-		t.Fatalf("VerifyFileSignature returned status=%v, want StatusValid", oldInfo.Status)
-	}
-
-	fsig, err := VerifyFileSignatures(path)
-	if err != nil {
-		t.Fatalf("VerifyFileSignatures(%q) failed: %v", path, err)
-	}
-	if len(fsig.Signers) == 0 {
-		t.Fatal("VerifyFileSignatures returned empty Signers")
-	}
-
-	s := fsig.Signers[0]
-	if s.SubjectCN != oldInfo.SubjectCN {
-		t.Errorf("SubjectCN mismatch: old=%q new=%q", oldInfo.SubjectCN, s.SubjectCN)
-	}
-	if s.SubjectO != oldInfo.SubjectO {
-		t.Errorf("SubjectO mismatch: old=%q new=%q", oldInfo.SubjectO, s.SubjectO)
-	}
-	if s.IssuerCN != oldInfo.IssuerCN {
-		t.Errorf("IssuerCN mismatch: old=%q new=%q", oldInfo.IssuerCN, s.IssuerCN)
-	}
-	if s.IssuerO != oldInfo.IssuerO {
-		t.Errorf("IssuerO mismatch: old=%q new=%q", oldInfo.IssuerO, s.IssuerO)
-	}
-}

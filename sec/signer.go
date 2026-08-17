@@ -59,7 +59,7 @@ var oidToHashAlgo = map[string]string{
 
 // VerifyFileSignatures 验证文件的所有数字签名并返回完整的签名列表。
 //
-// 与 VerifyFileSignature 不同，此函数枚举所有签名者而非只取最后一个证书。
+// 枚举所有签名者（支持双签名/SHA1+SHA256）。
 //
 // path - 目标文件路径（自动经过 NormalizePath 处理）。
 //
