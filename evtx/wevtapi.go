@@ -667,7 +667,55 @@ func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32)
 	return evtOpenPublisherMetadata(session, p, nil, lang, 0)
 }
 
-// Channels 列出所有已注册的通道。
+// FormatMessageById 获取指定 EventID 的消息模板。
+//
+// 不需要事件句柄，直接通过 Provider 名称和 EventID 获取消息模板。
+// 使用 EvtFormatMessageId 标志获取带 %1 %2 占位符的原始模板。
+//
+// 参数：
+//   - publisherName: Provider 名称（如 "ESENT"、"Microsoft-Windows-Security-Auditing"）
+//   - eventID: 事件 ID（如 102、4624）
+//   - lang: 语言 LCID（如 1033=en-US、2052=zh-CN）
+//
+// 返回：
+//   - 消息模板字符串（带 %1 %2 占位符）
+//   - 错误（如果 API 调用失败）
+func FormatMessageById(publisherName string, eventID uint32, lang uint32) (string, error) {
+	ph, err := OpenPublisherMetadata(0, publisherName, lang)
+	if err != nil {
+		return "", fmt.Errorf("OpenPublisherMetadata(%s, %d): %w", publisherName, lang, err)
+	}
+	defer ph.Close()
+
+	// First call: get required buffer size
+	var bufferUsed uint32
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageId, 0, nil, &bufferUsed)
+	if err != nil && err != ERROR_INSUFFICIENT_BUFFER {
+		return "", fmt.Errorf("EvtFormatMessage(%s, %d) size: %w", publisherName, eventID, err)
+	}
+
+	// 如果 bufferUsed 为 0，说明没有消息
+	if bufferUsed == 0 {
+		return "", nil
+	}
+
+	// Second call: get the actual message
+	bufferUsed *= 2 // UTF-16 bytes
+	buffer := make([]byte, bufferUsed)
+	bufferUsed = 0
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageId,
+		uint32(len(buffer)/2), &buffer[0], &bufferUsed)
+	if err != nil {
+		return "", fmt.Errorf("EvtFormatMessage(%s, %d): %w", publisherName, eventID, err)
+	}
+
+	// Convert UTF-16 bytes to Go string
+	if bufferUsed == 0 {
+		return "", nil
+	}
+	u16 := unsafe.Slice((*uint16)(unsafe.Pointer(&buffer[0])), bufferUsed)
+	return windows.UTF16ToString(u16), nil
+}
 func Channels() ([]string, error) {
 	handle, err := evtOpenChannelEnum(0, 0)
 	if err != nil {
