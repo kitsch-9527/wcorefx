@@ -123,7 +123,9 @@ func flagsString[T ~uint32](value T, names []flagName[T]) string {
 		known |= n.flag
 	}
 	if value&^known != 0 {
-		return fmt.Sprintf("%T(%#x)", value, value)
+		// The value formats its number, not itself: fmt calls String for
+		// the hexadecimal verb too, which would call this function again.
+		return fmt.Sprintf("%T(%#x)", value, uint32(value))
 	}
 	var set []string
 	for _, n := range names {

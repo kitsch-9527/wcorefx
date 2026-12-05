@@ -17,6 +17,18 @@ func openRegistryKey(path string) (registry.Key, error) {
 	return key, nil
 }
 
+// openRegistryKey64 opens the key path below HKEY_LOCAL_MACHINE for reading
+// in the view of a 64-bit process. A 32-bit process on 64-bit Windows sees
+// another view of keys such as SOFTWARE\Microsoft\Cryptography, and the
+// identifier of the computer exists in the 64-bit view alone.
+func openRegistryKey64(path string) (registry.Key, error) {
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return 0, fmt.Errorf("open registry key %s: %w", path, err)
+	}
+	return key, nil
+}
+
 // registryString returns the string value name of key, with references to
 // environment variables expanded.
 func registryString(key registry.Key, name string) (string, error) {

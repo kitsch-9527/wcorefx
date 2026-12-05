@@ -9,7 +9,20 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const ioctlDiskPerformance = 0x70020
+const (
+	// ioctlDiskPerformance asks a disk device for its performance counters.
+	ioctlDiskPerformance = 0x70020
+	// ioctlStorageGetDeviceNumber asks a volume for the number of the
+	// device that holds it.
+	ioctlStorageGetDeviceNumber = 0x2D1080
+)
+
+// storageDeviceNumber mirrors the Win32 STORAGE_DEVICE_NUMBER structure.
+type storageDeviceNumber struct {
+	DeviceType      uint32
+	DeviceNumber    uint32
+	PartitionNumber uint32
+}
 
 type diskPerformance struct {
 	BytesRead           int64
@@ -53,20 +66,14 @@ func GetDiskIOCounters(drive string) (*DiskIOCounters, error) {
 	}
 	defer windows.CloseHandle(handle)
 
-	var perf diskPerformance
-	var bytesReturned uint32
-	err = windows.DeviceIoControl(
-		handle,
-		ioctlDiskPerformance,
-		nil,
-		0,
-		(*byte)(unsafe.Pointer(&perf)),
-		uint32(unsafe.Sizeof(perf)),
-		&bytesReturned,
-		nil,
-	)
+	perf, err := diskPerformanceOf(handle)
 	if err != nil {
-		return nil, fmt.Errorf("DeviceIoControl(IOCTL_DISK_PERFORMANCE) failed: %w", err)
+		// Windows does not give the counters of a volume, only those of
+		// the disk that holds it.
+		perf, err = diskPerformanceOfDisk(handle)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return &DiskIOCounters{
@@ -77,4 +84,61 @@ func GetDiskIOCounters(drive string) (*DiskIOCounters, error) {
 		ReadTime:   uint64(perf.ReadTime / 10000), // 100ns units to ms
 		WriteTime:  uint64(perf.WriteTime / 10000),
 	}, nil
+}
+
+// diskPerformanceOf asks the device that handle opens for its performance
+// counters.
+func diskPerformanceOf(handle windows.Handle) (diskPerformance, error) {
+	var perf diskPerformance
+	var returned uint32
+	err := windows.DeviceIoControl(
+		handle,
+		ioctlDiskPerformance,
+		nil,
+		0,
+		(*byte)(unsafe.Pointer(&perf)),
+		uint32(unsafe.Sizeof(perf)),
+		&returned,
+		nil,
+	)
+	if err != nil {
+		return diskPerformance{}, fmt.Errorf("DeviceIoControl(IOCTL_DISK_PERFORMANCE) failed: %w", err)
+	}
+	return perf, nil
+}
+
+// diskPerformanceOfDisk asks the physical disk that holds the volume that
+// volume opens for its performance counters. A disk carries every volume on
+// it, so the counters count the I/O of them all.
+func diskPerformanceOfDisk(volume windows.Handle) (diskPerformance, error) {
+	var number storageDeviceNumber
+	var returned uint32
+	err := windows.DeviceIoControl(
+		volume,
+		ioctlStorageGetDeviceNumber,
+		nil,
+		0,
+		(*byte)(unsafe.Pointer(&number)),
+		uint32(unsafe.Sizeof(number)),
+		&returned,
+		nil,
+	)
+	if err != nil {
+		return diskPerformance{}, fmt.Errorf("DeviceIoControl(IOCTL_STORAGE_GET_DEVICE_NUMBER) failed: %w", err)
+	}
+	path := fmt.Sprintf(`\\.\PhysicalDrive%d`, number.DeviceNumber)
+	disk, err := windows.CreateFile(
+		windows.StringToUTF16Ptr(path),
+		windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil,
+		windows.OPEN_EXISTING,
+		0,
+		0,
+	)
+	if err != nil {
+		return diskPerformance{}, fmt.Errorf("CreateFile(%s) failed: %w", path, err)
+	}
+	defer windows.CloseHandle(disk)
+	return diskPerformanceOf(disk)
 }

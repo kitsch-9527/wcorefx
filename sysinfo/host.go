@@ -37,7 +37,7 @@ func Host() (HostInfo, error) {
 		return HostInfo{}, err
 	}
 
-	currentVersion, err := openRegistryKey(currentVersionKey)
+	currentVersion, err := openRegistryKey64(currentVersionKey)
 	if err != nil {
 		return HostInfo{}, err
 	}
@@ -58,7 +58,7 @@ func Host() (HostInfo, error) {
 		displayVersion = optionalRegistryString(currentVersion, "ReleaseId")
 	}
 
-	cryptography, err := openRegistryKey(cryptographyKey)
+	cryptography, err := openRegistryKey64(cryptographyKey)
 	if err != nil {
 		return HostInfo{}, err
 	}
