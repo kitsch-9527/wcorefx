@@ -65,7 +65,11 @@ func ParseFile(path string) (*Info, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read prefetch file: %w", err)
 	}
+	return parse(data, path)
+}
 
+// parse reads the content of a prefetch file that lies at path.
+func parse(data []byte, path string) (*Info, error) {
 	if len(data) < minPfSize {
 		return nil, fmt.Errorf(
 			"prefetch file too small: %d bytes (minimum %d)",
@@ -102,8 +106,12 @@ func ParseFile(path string) (*Info, error) {
 	return info, nil
 }
 
-// parsePF30 extracts fields from a PF30-format (Windows 10+) .pf file.
+// parsePF30 extracts fields from a PF30-format (Windows 10+) .pf file, which
+// has at least minPfSize bytes.
 func parsePF30(data []byte, info *Info) {
+	if len(data) < pf30CreatedOffset+8 {
+		return
+	}
 	info.RunCount = binary.LittleEndian.Uint32(data[pf30RunCountOffset : pf30RunCountOffset+4])
 
 	info.LastRun = winapi.FiletimeWordsToTime(
@@ -121,8 +129,12 @@ func parsePF30(data []byte, info *Info) {
 	// leave it as zero (omitempty) for now to avoid brittle parsing.
 }
 
-// parsePF10 extracts fields from a PF10-format (Windows 8/8.1) .pf file.
+// parsePF10 extracts fields from a PF10-format (Windows 8/8.1) .pf file,
+// which has at least minPfSize bytes.
 func parsePF10(data []byte, info *Info) {
+	if len(data) < pf10CreatedOffset+8 {
+		return
+	}
 	info.RunCount = binary.LittleEndian.Uint32(data[pf10RunCountOffset : pf10RunCountOffset+4])
 
 	info.LastRun = winapi.FiletimeWordsToTime(

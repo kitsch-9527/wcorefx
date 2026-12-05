@@ -75,7 +75,11 @@ func Parse(path string) (*Info, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read lnk file: %w", err)
 	}
+	return parse(data)
+}
 
+// parse reads the content of a Shell Link file.
+func parse(data []byte) (*Info, error) {
 	if len(data) < 76 {
 		return nil, fmt.Errorf("file too small for LNK header: %d bytes", len(data))
 	}
