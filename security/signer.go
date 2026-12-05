@@ -4,7 +4,6 @@ package security
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"os"
 	"time"
@@ -105,63 +104,46 @@ func VerifySignature(path string) (FileSignature, error) {
 
 // ── Internal: signer enumeration ──────────────────────────────────────────
 
-// pointerByteSize returns 8 on 64-bit, 4 on 32-bit.
-func pointerByteSize() int {
-	if unsafe.Sizeof(uintptr(0)) == 8 {
-		return 8
-	}
-	return 4
+// The structures of the signer information that CryptMsgGetParam returns.
+// Their layout follows the width of a pointer, which Go lays out as the C
+// compiler of Windows does, so one definition serves both architectures.
+
+// cryptDataBlob mirrors the Win32 CRYPT_DATA_BLOB structure.
+type cryptDataBlob struct {
+	Size uint32
+	Data *byte
 }
 
-// cmsgSignerInfoOffsets precomputes byte offsets of CMSG_SIGNER_INFO fields
-// for a given pointer size.
-type cmsgSignerInfoOffsets struct {
-	IssuerCB    int
-	IssuerPB    int
-	SerialCB    int
-	SerialPB    int
-	HashOID     int
-	UnauthCAttr int
-	UnauthRAttr int
-	Size        int
+// cryptAlgorithmIdentifier mirrors the Win32 CRYPT_ALGORITHM_IDENTIFIER
+// structure.
+type cryptAlgorithmIdentifier struct {
+	ObjID      *byte
+	Parameters cryptDataBlob
 }
 
-func signerInfoOffsets(ps int) cmsgSignerInfoOffsets {
-	if ps == 8 {
-		return cmsgSignerInfoOffsets{
-			IssuerCB:    8, // Issuer.cbData at offset 8 (4-byte dwVersion + 4-byte alignment padding)
-			IssuerPB:    16,
-			SerialCB:    24,
-			SerialPB:    32,
-			HashOID:     40,
-			UnauthCAttr: 120,
-			UnauthRAttr: 128,
-			Size:        136,
-		}
-	}
-	// 32-bit layout (no padding)
-	return cmsgSignerInfoOffsets{
-		IssuerCB:    4,
-		IssuerPB:    8,
-		SerialCB:    12,
-		SerialPB:    16,
-		HashOID:     20,
-		UnauthCAttr: 60,
-		UnauthRAttr: 64,
-		Size:        68,
-	}
+// cryptAttributes mirrors the Win32 CRYPT_ATTRIBUTES structure.
+type cryptAttributes struct {
+	Count      uint32
+	Attributes *cryptAttribute
 }
 
-// readUint32At reads a uint32 from data at offset off.
-func readUint32At(data []byte, off int) uint32 {
-	return binary.LittleEndian.Uint32(data[off:])
+// cryptAttribute mirrors the Win32 CRYPT_ATTRIBUTE structure.
+type cryptAttribute struct {
+	ObjID  *byte
+	Count  uint32
+	Values *cryptDataBlob
 }
 
-// readPtrAt reads the pointer stored at data[off] and returns it as a typed
-// pointer. The slot is read with the native pointer size, so the value never
-// passes through uintptr.
-func readPtrAt(data []byte, off int) *byte {
-	return *(**byte)(unsafe.Pointer(&data[off]))
+// cmsgSignerInfo mirrors the Win32 CMSG_SIGNER_INFO structure.
+type cmsgSignerInfo struct {
+	Version                 uint32
+	Issuer                  cryptDataBlob
+	SerialNumber            cryptDataBlob
+	HashAlgorithm           cryptAlgorithmIdentifier
+	HashEncryptionAlgorithm cryptAlgorithmIdentifier
+	EncryptedHash           cryptDataBlob
+	AuthAttrs               cryptAttributes
+	UnauthAttrs             cryptAttributes
 }
 
 // enumerateSigners extracts all signer information from a signed file.
@@ -192,8 +174,7 @@ func enumerateSigners(path string) (FileSignature, error) {
 		defer closeCryptMsg(uintptr(hMsg))
 	}
 
-	ps := pointerByteSize()
-	offsets := signerInfoOffsets(ps)
+	structSize := int(unsafe.Sizeof(cmsgSignerInfo{}))
 
 	var signers []SignerInfo
 	var earliest time.Time
@@ -203,11 +184,11 @@ func enumerateSigners(path string) (FileSignature, error) {
 		if err != nil {
 			break
 		}
-		if len(siData) < offsets.Size {
+		if len(siData) < structSize {
 			break
 		}
 
-		signer := parseSignerInfo(siData, hStore, hMsg, i, offsets)
+		signer := parseSignerInfo((*cmsgSignerInfo)(unsafe.Pointer(&siData[0])), hStore, hMsg, i)
 		signers = append(signers, signer)
 
 		if !signer.SigningTime.IsZero() && (earliest.IsZero() || signer.SigningTime.Before(earliest)) {
@@ -223,35 +204,25 @@ func enumerateSigners(path string) (FileSignature, error) {
 }
 
 // parseSignerInfo parses a single CMSG_SIGNER_INFO entry into a SignerInfo.
-func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, index int, off cmsgSignerInfoOffsets) SignerInfo {
+func parseSignerInfo(raw *cmsgSignerInfo, hStore windows.Handle, hMsg windows.Handle, index int) SignerInfo {
 	info := SignerInfo{Valid: true}
 
-	// Read Issuer blob
-	issuerCB := readUint32At(data, off.IssuerCB)
-	issuerPB := readPtrAt(data, off.IssuerPB)
-
-	// Read Serial blob
-	serialCB := readUint32At(data, off.SerialCB)
-	serialPB := readPtrAt(data, off.SerialPB)
-
-	// Read HashAlgorithm OID pointer
-	hashOIDPtr := readPtrAt(data, off.HashOID)
-
-	// Extract HashAlgo OID string
-	if hashOIDPtr != nil {
-		info.HashAlgorithmOID = readAnsiString(unsafe.Pointer(hashOIDPtr), 64)
+	// Extract the OID of the hash algorithm.
+	if raw.HashAlgorithm.ObjID != nil {
+		info.HashAlgorithmOID = readAnsiString(unsafe.Pointer(raw.HashAlgorithm.ObjID), 64)
 		if name, ok := oidToHashAlgo[info.HashAlgorithmOID]; ok {
 			info.HashAlgorithm = name
 		}
 	}
 
-	// Build issuer and serial byte slices for cert matching
+	// Build the issuer and serial byte slices that identify the
+	// certificate of the signer.
 	var issuerBytes, serialBytes []byte
-	if issuerPB != nil && issuerCB > 0 {
-		issuerBytes = unsafe.Slice(issuerPB, int(issuerCB))
+	if raw.Issuer.Data != nil && raw.Issuer.Size > 0 {
+		issuerBytes = unsafe.Slice(raw.Issuer.Data, int(raw.Issuer.Size))
 	}
-	if serialPB != nil && serialCB > 0 {
-		serialBytes = unsafe.Slice(serialPB, int(serialCB))
+	if raw.SerialNumber.Data != nil && raw.SerialNumber.Size > 0 {
+		serialBytes = unsafe.Slice(raw.SerialNumber.Data, int(raw.SerialNumber.Size))
 	}
 
 	// Find matching cert in store

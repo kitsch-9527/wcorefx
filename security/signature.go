@@ -138,77 +138,60 @@ func skipDER(data []byte) (rest []byte, err error) {
 
 // ── Timestamp extraction helpers ────────────────────────────────────────
 
-// cryptAttributes 对应 Win32 CRYPT_ATTRIBUTES（64 位布局）。
-type cryptAttributes struct {
-	cAttr  uint32
-	_      [4]byte // padding
-	rgAttr uintptr // *CRYPT_ATTRIBUTE
-}
-
-// cryptAttribute 对应 Win32 CRYPT_ATTRIBUTE（64 位布局）。
-type cryptAttribute struct {
-	pszObjId uintptr // LPSTR
-	cValue   uint32
-	_        [4]byte // padding
-	rgValue  uintptr // *CRYPT_ATTR_BLOB
-}
-
-// cryptBlob 对应 Win32 CRYPT_DATA_BLOB（64 位布局）。
-type cryptBlob struct {
-	cbData uint32
-	_      [4]byte // padding
-	pbData uintptr // *byte
-}
-
 // decodeTimestampFromAttrs parses the decoded CRYPT_ATTRIBUTES and returns
 // the time of the countersignature, or the zero time when there is none.
 func decodeTimestampFromAttrs(data []byte) time.Time {
 	if len(data) < int(unsafe.Sizeof(cryptAttributes{})) {
 		return time.Time{}
 	}
-	p := unsafe.Pointer(&data[0])
-	attrs := (*cryptAttributes)(p)
-	if attrs.cAttr == 0 {
-		return time.Time{}
-	}
-	dataLen := uintptr(len(data))
-
-	// rgAttr is an absolute pointer into the buffer — compute offset from base.
-	attrOff := uintptr(attrs.rgAttr) - uintptr(p)
-	if attrOff+unsafe.Sizeof(cryptAttribute{}) > dataLen {
+	attrs := (*cryptAttributes)(unsafe.Pointer(&data[0]))
+	if attrs.Count == 0 || attrs.Attributes == nil {
 		return time.Time{}
 	}
 
-	for i := uint32(0); i < attrs.cAttr; i++ {
-		attr := (*cryptAttribute)(unsafe.Add(p, attrOff+uintptr(i)*unsafe.Sizeof(cryptAttribute{})))
-		oidOff := uintptr(attr.pszObjId) - uintptr(p)
-		if oidOff >= dataLen {
-			continue
-		}
-		oid := readAnsiString(unsafe.Add(p, oidOff), 128)
-		if oid != "1.3.6.1.4.1.311.3.3.1" {
-			continue
-		}
+	// The pointers of the structure point into the buffer that holds it,
+	// so a pointer outside the buffer is a corrupt structure.
+	start := uintptr(unsafe.Pointer(&data[0]))
+	end := start + uintptr(len(data))
 
-		// Found timestamp attribute — iterate values
-		blobOff := uintptr(attr.rgValue) - uintptr(p)
-		if blobOff+unsafe.Sizeof(cryptBlob{}) > dataLen {
+	attributeSize := unsafe.Sizeof(cryptAttribute{})
+	valueSize := unsafe.Sizeof(cryptDataBlob{})
+	if address := uintptr(unsafe.Pointer(attrs.Attributes)); address < start || address+attributeSize > end {
+		return time.Time{}
+	}
+	for i := uint32(0); i < attrs.Count; i++ {
+		at := unsafe.Add(unsafe.Pointer(attrs.Attributes), uintptr(i)*attributeSize)
+		if uintptr(at)+attributeSize > end {
+			return time.Time{}
+		}
+		attribute := (*cryptAttribute)(at)
+		if attribute.ObjID == nil || uintptr(unsafe.Pointer(attribute.ObjID)) >= end {
 			continue
 		}
-		for j := uint32(0); j < attr.cValue; j++ {
-			blob := (*cryptBlob)(unsafe.Add(p, blobOff+uintptr(j)*unsafe.Sizeof(cryptBlob{})))
-			if blob.cbData == 0 || blob.pbData == 0 {
+		if oid := readAnsiString(unsafe.Pointer(attribute.ObjID), 128); oid != "1.3.6.1.4.1.311.3.3.1" {
+			continue
+		}
+		if attribute.Count == 0 || attribute.Values == nil {
+			continue
+		}
+		if address := uintptr(unsafe.Pointer(attribute.Values)); address < start || address+valueSize > end {
+			continue
+		}
+		for j := uint32(0); j < attribute.Count; j++ {
+			at := unsafe.Add(unsafe.Pointer(attribute.Values), uintptr(j)*valueSize)
+			if uintptr(at)+valueSize > end {
+				break
+			}
+			blob := (*cryptDataBlob)(at)
+			if blob.Size == 0 || blob.Data == nil {
 				continue
 			}
-			dataOff := uintptr(blob.pbData) - uintptr(p)
-			if dataOff+uintptr(blob.cbData) > dataLen {
+			if address := uintptr(unsafe.Pointer(blob.Data)); address < start || address+uintptr(blob.Size) > end {
 				continue
 			}
-			tsBlob := unsafe.Slice((*byte)(unsafe.Add(p, dataOff)), blob.cbData)
-			return decodeGenTimeFromContentInfo(tsBlob)
+			return decodeGenTimeFromContentInfo(unsafe.Slice(blob.Data, int(blob.Size)))
 		}
 	}
-
 	return time.Time{}
 }
 
