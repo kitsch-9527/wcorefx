@@ -11,8 +11,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ── CertGetNameString ──────────────────────────────────────────────────
-
 const (
 	_CERT_NAME_SIMPLE_DISPLAY_TYPE = 4
 	_CERT_NAME_ATTR_TYPE           = 3
@@ -35,7 +33,8 @@ func oidPtr(b []byte) unsafe.Pointer {
 	return unsafe.Pointer(&b[0])
 }
 
-// getCertName 调用 CertGetNameString 提取证书的特定名称字段。
+// getCertName returns the field of the name of a certificate that nameType
+// selects, in the format that flags selects.
 func getCertName(cert *windows.CertContext, nameType uint32, flags uint32, typePara unsafe.Pointer) string {
 	// Query size
 	size := windows.CertGetNameString(cert, nameType, flags, typePara, nil, 0)
@@ -47,7 +46,7 @@ func getCertName(cert *windows.CertContext, nameType uint32, flags uint32, typeP
 	return windows.UTF16ToString(buf)
 }
 
-// formatSerial 将证书序列号 CryptIntegerBlob 格式化为十六进制字符串。
+// formatSerial returns the serial number of a certificate in hexadecimal.
 func formatSerial(blob *windows.CryptIntegerBlob) string {
 	if blob == nil || blob.Size == 0 || blob.Data == nil {
 		return ""
@@ -55,8 +54,6 @@ func formatSerial(blob *windows.CryptIntegerBlob) string {
 	bytes := unsafe.Slice(blob.Data, int(blob.Size))
 	return fmt.Sprintf("%x", bytes)
 }
-
-// ── WinVerifyTrust ─────────────────────────────────────────────────────
 
 // verifyWithWinTrust reports whether WinVerifyTrust accepts the signature of
 // the file at path.
@@ -90,8 +87,6 @@ func verifyWithWinTrust(path string) (bool, error) {
 	// question and not a failure of the call.
 	return windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT) == nil, nil
 }
-
-// ── ASN.1 DER reader helpers ────────────────────────────────────────────
 
 // readDER reads a single DER element and returns (tag, content, rest).
 func readDER(data []byte) (tag byte, content []byte, rest []byte, err error) {
@@ -135,8 +130,6 @@ func skipDER(data []byte) (rest []byte, err error) {
 	_, _, rest, err = readDER(data)
 	return
 }
-
-// ── Timestamp extraction helpers ────────────────────────────────────────
 
 // decodeTimestampFromAttrs parses the decoded CRYPT_ATTRIBUTES and returns
 // the time of the countersignature, or the zero time when there is none.
@@ -211,9 +204,10 @@ func readAnsiString(ptr unsafe.Pointer, maxLen uintptr) string {
 	return string(b)
 }
 
-// decodeGenTimeFromContentInfo navigates PKCS7 ContentInfo → SignedData →
-// encapContentInfo → eContent → TSTInfo → genTime and returns the time, or
-// the zero time when data does not carry one.
+// decodeGenTimeFromContentInfo follows the PKCS #7 ContentInfo of a
+// timestamp: its SignedData, the encapsulated content that holds the
+// TSTInfo, and the time in it. It returns the zero time when data holds no
+// time.
 func decodeGenTimeFromContentInfo(data []byte) time.Time {
 	// ContentInfo SEQUENCE: { contentType OID, [0] EXPLICIT content }
 	_, ciContent, _, err := readDER(data)
@@ -227,7 +221,7 @@ func decodeGenTimeFromContentInfo(data []byte) time.Time {
 		return time.Time{}
 	}
 
-	// Read [0] EXPLICIT (tag 0xA0) — wraps SignedData
+	// The explicit tag 0 that wraps the SignedData.
 	_, sdWrapped, _, err := readDER(ciContent)
 	if err != nil {
 		return time.Time{}
@@ -262,7 +256,7 @@ func decodeGenTimeFromContentInfo(data []byte) time.Time {
 		return time.Time{}
 	}
 
-	// Read eContent [0] EXPLICIT — wraps OCTET STRING
+	// The explicit tag 0 that wraps the content.
 	_, eContentRaw, _, err := readDER(eciContent)
 	if err != nil {
 		return time.Time{}

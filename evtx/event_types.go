@@ -13,120 +13,116 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Event 表示Windows事件日志中的一条事件记录。
+// Event is a record of the event log of Windows.
 type Event struct {
-	// Provider 生成该事件的提供程序信息。
+	// Provider is the component that reported the event.
 	Provider Provider `xml:"System>Provider"`
-	// EventIdentifier 标识具体的事件类型和ID。
+	// EventIdentifier identifies the kind of event.
 	EventIdentifier EventIdentifier `xml:"System>EventID"`
-	// Version 事件的版本号。
+	// Version is the version of the event.
 	Version Version `xml:"System>Version"`
-	// LevelRaw 事件的原始严重级别数值。
+	// LevelRaw is the level of the event as Windows records it.
 	LevelRaw uint8 `xml:"System>Level"`
-	// TaskRaw 事件的原始任务类别数值。
+	// TaskRaw is the task of the event as Windows records it.
 	TaskRaw uint16 `xml:"System>Task"`
-	// OpcodeRaw 事件的原始操作码数值。
+	// OpcodeRaw is the opcode of the event as Windows records it.
 	OpcodeRaw *uint8 `xml:"System>Opcode,omitempty"`
-	// KeywordsRaw 事件的原始关键字掩码（十六进制）。
+	// KeywordsRaw is the mask of the keywords of the event.
 	KeywordsRaw HexInt64 `xml:"System>Keywords"`
-	// TimeCreated 事件创建的系统时间。
+	// TimeCreated is the time at which Windows created the event.
 	TimeCreated TimeCreated `xml:"System>TimeCreated"`
-	// RecordID 事件的唯一记录编号。
+	// RecordID is the number that the log gives the event.
 	RecordID uint64 `xml:"System>EventRecordID"`
-	// Correlation 关联的活动标识符。
+	// Correlation holds the identifiers of related activities.
 	Correlation Correlation `xml:"System>Correlation"`
-	// Execution 执行事件的进程和线程信息。
+	// Execution identifies the process and the thread that reported the event.
 	Execution Execution `xml:"System>Execution"`
-	// Channel 事件来源的通道名称。
+	// Channel is the log that holds the event.
 	Channel string `xml:"System>Channel"`
-	// Computer 生成事件的计算机名称。
+	// Computer names the computer that reported the event.
 	Computer string `xml:"System>Computer"`
-	// User 与事件关联的安全标识符。
+	// User is the security identifier that the event records.
 	User SID `xml:"System>Security"`
-	// EventData 事件数据中的键值对。
+	// EventData holds the data of the event.
 	EventData EventData `xml:"EventData"`
-	// UserData 用户自定义的事件数据。
+	// UserData holds the data that the provider defines itself.
 	UserData UserData `xml:"UserData"`
-	// Message 事件的格式化消息文本。
+	// Message is the text of the event, as the provider formats it.
 	Message string `xml:"RenderingInfo>Message"`
-	// Level 事件级别的可读名称。
+	// Level is the name of the level of the event.
 	Level string `xml:"RenderingInfo>Level"`
-	// Task 事件任务类别的可读名称。
+	// Task is the name of the task of the event.
 	Task string `xml:"RenderingInfo>Task"`
-	// Opcode 事件操作码的可读名称。
+	// Opcode is the name of the opcode of the event.
 	Opcode string `xml:"RenderingInfo>Opcode"`
-	// Keywords 事件关键字的可读名称列表。
+	// Keywords holds the names of the keywords of the event.
 	Keywords []string `xml:"RenderingInfo>Keywords>Keyword"`
-	// RenderErrorCode 渲染事件时的错误码。
+	// RenderErrorCode is the error that rendering the message reported.
 	RenderErrorCode uint32 `xml:"ProcessingErrorData>ErrorCode"`
-	// RenderErr 渲染事件过程中的错误信息列表。
+	// RenderErr holds the errors of rendering the event.
 	RenderErr []string
 }
 
-// Record 包装Event及其读取元数据。
+// Record is an event together with how the package read it.
 type Record struct {
 	Event
-	// API 读取该事件所使用的API名称。
+	// API names the API that the package read the event with.
 	API string
-	// XML 事件的原始XML数据。
+	// XML is the event as the log reports it.
 	XML string
 }
 
-// Provider 标识生成事件的提供程序。
+// Provider is the component that reported an event.
 type Provider struct {
-	// Name 提供程序的名称。
+	// Name is the name of the provider.
 	Name string `xml:"Name,attr"`
-	// GUID 提供程序的全局唯一标识符。
+	// GUID is the identifier of the provider.
 	GUID string `xml:"Guid,attr"`
-	// EventSourceName 提供程序的事件源名称。
+	// EventSourceName is the name of the source of the provider.
 	EventSourceName string `xml:"EventSourceName,attr"`
 }
 
-// Correlation 包含活动标识符信息。
+// Correlation holds the identifiers of related activities.
 type Correlation struct {
-	// ActivityID 当前活动的唯一标识符。
+	// ActivityID identifies the activity of the event.
 	ActivityID string `xml:"ActivityID,attr"`
-	// RelatedActivityID 相关活动的标识符。
+	// RelatedActivityID identifies the activity that the event belongs to.
 	RelatedActivityID string `xml:"RelatedActivityID,attr"`
 }
 
-// Execution 包含执行事件的进程和线程信息。
+// Execution identifies the process and the thread that reported an event.
 type Execution struct {
-	// ProcessID 生成事件的进程ID。
+	// ProcessID is the ID of the process that reported the event.
 	ProcessID uint32 `xml:"ProcessID,attr"`
-	// ThreadID 生成事件的线程ID。
+	// ThreadID is the ID of the thread that reported the event.
 	ThreadID uint32 `xml:"ThreadID,attr"`
-	// ProcessorID 处理事件的处理器ID。
+	// ProcessorID is the ID of the processor that reported the event.
 	ProcessorID uint32 `xml:"ProcessorID,attr"`
-	// SessionID 生成事件的会话ID。
+	// SessionID is the ID of the session of the process.
 	SessionID uint32 `xml:"SessionID,attr"`
-	// KernelTime 事件在内核模式下消耗的时间。
+	// KernelTime is the time that the event spent in kernel mode, in 100 ns units.
 	KernelTime uint32 `xml:"KernelTime,attr"`
-	// UserTime 事件在用户模式下消耗的时间。
+	// UserTime is the time that the event spent in user mode, in 100 ns units.
 	UserTime uint32 `xml:"UserTime,attr"`
-	// ProcessorTime 事件消耗的总处理器时间。
+	// ProcessorTime is the processor time that the event used, in 100 ns units.
 	ProcessorTime uint32 `xml:"ProcessorTime,attr"`
 }
 
-// EventIdentifier 标识具体的事件类型。
+// EventIdentifier identifies the kind of an event.
 type EventIdentifier struct {
-	// Qualifiers 事件限定符。
+	// Qualifiers are the qualifiers of the identifier.
 	Qualifiers uint16 `xml:"Qualifiers,attr"`
-	// ID 事件标识符编号。
+	// ID is the number of the event.
 	ID uint32 `xml:",chardata"`
 }
 
-// TimeCreated 包含事件的系统创建时间。
+// TimeCreated is the time at which Windows created an event.
 type TimeCreated struct {
-	// SystemTime 事件的系统时间。
+	// SystemTime is the time of the event.
 	SystemTime time.Time
 }
 
-// UnmarshalXML 从XML中解析SystemTime属性。
-//
-//	d - XML解码器
-//	start - XML起始元素
-//	返回 - 解析过程中的错误，成功时为nil
+// UnmarshalXML reads the time of an event from its XML attributes.
 func (t *TimeCreated) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
 	attrs := struct {
 		SystemTime string `xml:"SystemTime,attr"`
@@ -144,17 +140,17 @@ func (t *TimeCreated) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error
 	return err
 }
 
-// EventData 包含事件数据的键值对。
+// EventData holds the data of an event.
 type EventData struct {
-	// Pairs 事件数据的键值对列表。
+	// Pairs holds the data as key and value.
 	Pairs []KeyValue `xml:",any"`
 }
 
-// UserData 包含用户自定义的事件数据。
+// UserData holds the data that a provider defines itself.
 type UserData struct {
-	// Name 用户数据的XML元素名称。
+	// Name is the name of the element of the data.
 	Name xmlName
-	// Pairs 用户数据的键值对列表。
+	// Pairs holds the data as key and value.
 	Pairs []KeyValue
 }
 
@@ -162,65 +158,63 @@ type xmlName struct {
 	Local string
 }
 
-// KeyValue 表示事件数据或用户数据中的键值对。
+// KeyValue is one entry of the data of an event.
 type KeyValue struct {
-	// Key 键值对的键名。
+	// Key is the name of the entry.
 	Key string
-	// Value 键值对的值。
+	// Value is the value of the entry.
 	Value string
 }
 
-// Version 表示事件版本号，支持自定义XML反序列化。
+// Version is the version of an event, which the XML writes as a number.
 type Version uint8
 
-// HexInt64 表示十六进制64位整数，支持自定义XML反序列化。
+// HexInt64 is a 64-bit number that the XML writes in hexadecimal.
 type HexInt64 uint64
 
-// SID 表示Windows安全标识符（Security Identifier）。
+// SID is a security identifier of Windows, together with the account that it names.
 type SID struct {
-	// Identifier SID的字符串标识符。
+	// Identifier is the string form of the identifier, such as "S-1-5-18".
 	Identifier string `xml:"UserID,attr"`
-	// Name SID对应的账户名称。
+	// Name is the name of the account, which is empty until PopulateAccount fills it.
 	Name string
-	// Domain SID所属的域名。
+	// Domain is the domain of the account.
 	Domain string
-	// Type SID的类型。
+	// Type is the kind of account that the identifier names.
 	Type SIDType
 }
 
-// String 返回SID的字符串表示形式。
-//
-//	返回 - SID的格式化字符串，包含标识符、名称、域和类型
+// String returns the identifier, the account, the domain and the type.
 func (a SID) String() string {
 	return fmt.Sprintf("SID Identifier[%s] Name[%s] Domain[%s] Type[%s]",
 		a.Identifier, a.Name, a.Domain, a.Type)
 }
 
-// SIDType 标识SID的类型。
+// SIDType is the kind of account that a security identifier names.
 type SIDType uint32
 
 const (
-	// SidTypeUser 用户类型的SID。
+	// SidTypeUser is the identifier of a user.
 	SidTypeUser SIDType = 1 + iota
-	// SidTypeGroup 组类型的SID。
+	// SidTypeGroup is the identifier of a group.
 	SidTypeGroup
-	// SidTypeDomain 域类型的SID。
+	// SidTypeDomain is the identifier of a domain.
 	SidTypeDomain
-	// SidTypeAlias 别名类型的SID。
+	// SidTypeAlias is the identifier of an alias.
 	SidTypeAlias
-	// SidTypeWellKnownGroup 已知组类型的SID。
+	// SidTypeWellKnownGroup is the identifier of a well-known group.
 	SidTypeWellKnownGroup
-	// SidTypeDeletedAccount 已删除账户类型的SID。
+	// SidTypeDeletedAccount is the identifier of an account that no longer exists.
 	SidTypeDeletedAccount
-	// SidTypeInvalid 无效类型的SID。
+	// SidTypeInvalid is an identifier of no kind.
 	SidTypeInvalid
-	// SidTypeUnknown 未知类型的SID。
+	// SidTypeUnknown is an identifier of a kind that Windows does not name.
 	SidTypeUnknown
-	// SidTypeComputer 计算机类型的SID。
+	// SidTypeComputer is the identifier of a computer.
 	SidTypeComputer
-	// SidTypeLabel 标签类型的SID。
+	// SidTypeLabel is the identifier of a mandatory label.
 	SidTypeLabel
-	// SidTypeLogonSession 登录会话类型的SID。
+	// SidTypeLogonSession is the identifier of a logon session.
 	SidTypeLogonSession
 )
 
@@ -238,9 +232,8 @@ var sidTypeToString = map[SIDType]string{
 	SidTypeLogonSession:   "Logon Session",
 }
 
-// String 返回SID类型的可读名称。
-//
-//	返回 - SID类型的文本描述，未知类型返回数字字符串
+// String returns the name of the kind, or its number for a kind that the
+// package does not know.
 func (st SIDType) String() string {
 	if typ, found := sidTypeToString[st]; found {
 		return typ
@@ -250,15 +243,15 @@ func (st SIDType) String() string {
 	return ""
 }
 
-// WinMeta 存储来自事件发布者的元数据。
+// WinMeta maps the numbers of an event to the names that its publisher gives them.
 type WinMeta struct {
-	// Keywords 关键字掩码到名称的映射。
+	// Keywords maps a mask of keywords to its name.
 	Keywords map[int64]string
-	// Opcodes 操作码数值到名称的映射。
+	// Opcodes maps an opcode to its name.
 	Opcodes map[uint8]string
-	// Levels 级别数值到名称的映射。
+	// Levels maps a level to its name.
 	Levels map[uint8]string
-	// Tasks 任务数值到名称的映射。
+	// Tasks maps a task to its name.
 	Tasks map[uint16]string
 }
 
@@ -299,10 +292,8 @@ var defaultWinMeta = &WinMeta{
 	},
 }
 
-// PopulateAccount 通过SID查找并填充账户名称和类型。
-//
-//	sid - 待填充的SID对象，包含有效的Identifier
-//	返回 - 查找过程中的错误，成功时为nil；若sid为nil或Identifier为空则直接返回nil
+// PopulateAccount fills the name, the domain and the type of the account
+// that the identifier of sid names. It reports no error for an empty SID.
 func PopulateAccount(sid *SID) error {
 	if sid == nil || sid.Identifier == "" {
 		return nil
@@ -321,10 +312,8 @@ func PopulateAccount(sid *SID) error {
 	return nil
 }
 
-// RemoveWindowsLineEndings 将CRLF替换为LF并去除尾部换行符。
-//
-//	s - 输入的原始字符串
-//	返回 - 处理后的字符串，所有CRLF已替换为LF，尾部换行符已去除
+// RemoveWindowsLineEndings replaces the CRLF line ends with LF and removes the
+// line ends at the end of s.
 func RemoveWindowsLineEndings(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	return strings.TrimRight(s, "\n")

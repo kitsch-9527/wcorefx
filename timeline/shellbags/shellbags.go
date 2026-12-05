@@ -72,7 +72,7 @@ func walkKey(key registry.Key, parentPath string, entries *[]Entry, depth int) e
 			currentPath = parentPath + `\` + name
 		}
 
-		// Read the default (unnamed) value — the shellbag binary blob.
+		// Read the default (unnamed) value. the shellbag binary blob.
 		data, _, err := subKey.GetBinaryValue("")
 		if err == nil {
 			entry := parseEntry(data, currentPath, name)
@@ -89,7 +89,7 @@ func walkKey(key registry.Key, parentPath string, entries *[]Entry, depth int) e
 }
 
 // parseEntry parses a raw shellbag binary blob into an Entry.
-// Timestamps are best-effort — zero Filetime values indicate unavailable data.
+// Timestamps are best-effort. zero Filetime values indicate unavailable data.
 // The shellbag format varies significantly across Windows versions, so this
 // attempts known common offsets for Modified, Created, and Accessed times.
 func parseEntry(data []byte, path, slotName string) Entry {

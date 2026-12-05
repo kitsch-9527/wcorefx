@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// ── Types ─────────────────────────────────────────────────────────────────
+// Types.
 
 // SignerInfo describes one of the certificates that sign a file.
 type SignerInfo struct {
@@ -73,7 +73,7 @@ var oidToHashAlgo = map[string]string{
 	"1.2.840.10045.4.3.4":    "sha512",
 }
 
-// ── Public API ────────────────────────────────────────────────────────────
+// Public API.
 
 // VerifySignature verifies the authenticode signature of the file at path
 // and enumerates its signers.
@@ -94,15 +94,15 @@ func VerifySignature(path string) (FileSignature, error) {
 		return FileSignature{}, err
 	}
 	if !trusted {
-		// Not signed or signature invalid — empty result, not an error
+		// Not signed or signature invalid. empty result, not an error
 		return FileSignature{}, nil
 	}
 
-	// Signature is valid — enumerate all signers
+	// Signature is valid. enumerate all signers
 	return enumerateSigners(path)
 }
 
-// ── Internal: signer enumeration ──────────────────────────────────────────
+// Internal: signer enumeration.
 
 // The structures of the signer information that CryptMsgGetParam returns.
 // Their layout follows the width of a pointer, which Go lays out as the C
@@ -287,7 +287,7 @@ func findCertInStoreByIssuerAndSerial(hStore windows.Handle, issuerBytes, serial
 			}
 		}
 
-		// Both serial and issuer match — found the cert
+		// Both serial and issuer match. found the cert
 		return windows.CertDuplicateCertificateContext(cert)
 	}
 

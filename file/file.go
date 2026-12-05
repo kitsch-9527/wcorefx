@@ -1,5 +1,7 @@
 //go:build windows
 
+// Package file reads and writes the files of Windows: their times, their
+// attributes, their version information and their hashes.
 package file
 
 import (
@@ -25,43 +27,39 @@ var versionInfoMu sync.Mutex
 
 const maxPath = 260
 
-// InfoType 表示文件版本信息查询类型的字符串类型。
+// InfoType names a field of the version information of a file.
 type InfoType string
 
 const (
-	// FileDescription 文件描述信息。
+	// FileDescription is the description of the file.
 	FileDescription InfoType = "FileDescription"
-	// CompanyName 公司名称信息。
+	// CompanyName is the company that made the file.
 	CompanyName InfoType = "CompanyName"
-	// OriginalFileName 原始文件名信息。
+	// OriginalFileName is the name that the file had when it was built.
 	OriginalFileName InfoType = "OriginalFileName"
-	// LegalCopyright 法律版权信息。
+	// LegalCopyright is the copyright of the file.
 	LegalCopyright InfoType = "LegalCopyright"
-	// ProductName 产品名称信息。
+	// ProductName is the name of the product that the file belongs to.
 	ProductName InfoType = "ProductName"
-	// ProductVersion 产品版本信息。
+	// ProductVersion is the version of the product.
 	ProductVersion InfoType = "ProductVersion"
 )
 
-// DirEntry 表示目录条目信息
+// DirEntry is an entry of a directory.
 type DirEntry struct {
-	// Name 文件名（不含路径）
+	// Name is the name of the entry, without the path.
 	Name string
-	// Path 完整路径
+	// Path is the path of the entry.
 	Path string
-	// Size 文件大小（字节），目录为0
+	// Size is the size of the file in bytes, and zero for a directory.
 	Size int64
-	// IsDir 是否为目录
+	// IsDir reports whether the entry is a directory.
 	IsDir bool
-	// ModTime 最后修改时间
+	// ModTime is the time at which the entry changed last.
 	ModTime time.Time
 }
 
-// ListDir 列出指定目录下的所有条目
-//
-//	path - 目录路径
-//	返回 - 目录条目列表
-//	返回 - 错误信息
+// ListDir returns the entries of the directory at path.
 func ListDir(path string) ([]DirEntry, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -84,10 +82,7 @@ func ListDir(path string) ([]DirEntry, error) {
 	return result, nil
 }
 
-// CreateTime 返回指定文件的创建时间戳（Unix 时间戳）。
-//
-//	path - 目标文件路径。
-//	返回 - Unix 时间戳（秒），失败时返回错误。
+// CreateTime returns the time at which the file at path was created.
 func CreateTime(path string) (time.Time, error) {
 	var creationTime windows.Filetime
 	err := getFileTime(path, &creationTime, nil, nil)
@@ -97,10 +92,7 @@ func CreateTime(path string) (time.Time, error) {
 	return winapi.FiletimeToTime(creationTime), nil
 }
 
-// AccessTime 返回指定文件的最后访问时间戳（Unix 时间戳）。
-//
-//	path - 目标文件路径。
-//	返回 - Unix 时间戳（秒），失败时返回错误。
+// AccessTime returns the time at which the file at path was read last.
 func AccessTime(path string) (time.Time, error) {
 	var lastAccessTime windows.Filetime
 	err := getFileTime(path, nil, &lastAccessTime, nil)
@@ -110,10 +102,7 @@ func AccessTime(path string) (time.Time, error) {
 	return winapi.FiletimeToTime(lastAccessTime), nil
 }
 
-// ModifyTime 返回指定文件的最后修改时间戳（Unix 时间戳）。
-//
-//	path - 目标文件路径。
-//	返回 - Unix 时间戳（秒），失败时返回错误。
+// ModifyTime returns the time at which the file at path changed last.
 func ModifyTime(path string) (time.Time, error) {
 	var lastWriteTime windows.Filetime
 	err := getFileTime(path, nil, nil, &lastWriteTime)
@@ -171,7 +160,8 @@ func setFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windo
 	return nil
 }
 
-// GetAttrs 返回文件的 Windows 属性标志（FILE_ATTRIBUTE_READONLY 等）。
+// Attrs returns the attributes of the file or directory at path, a mask of
+// the FILE_ATTRIBUTE values such as FILE_ATTRIBUTE_READONLY.
 func Attrs(path string) (uint32, error) {
 	path = normalizePath(path)
 	ptr, err := windows.UTF16PtrFromString(path)
@@ -185,7 +175,8 @@ func Attrs(path string) (uint32, error) {
 	return attrs, nil
 }
 
-// SetAttrs 设置文件的 Windows 属性标志。
+// SetAttrs sets the attributes of the file or directory at path, a mask of
+// the FILE_ATTRIBUTE values.
 func SetAttrs(path string, attrs uint32) error {
 	path = normalizePath(path)
 	ptr, err := windows.UTF16PtrFromString(path)
@@ -198,8 +189,8 @@ func SetAttrs(path string, attrs uint32) error {
 	return nil
 }
 
-// CopyCreationTime 将 src 文件的创建时间复制到 dst 文件。
-// 在 FILETIME 层面操作，避免 Unix 时间转换精度丢失。
+// CopyCreationTime gives the file at dst the creation time of the file at
+// src. It copies the FILETIME itself, which keeps the precision of Windows.
 func CopyCreationTime(src, dst string) error {
 	var creationTime windows.Filetime
 	if err := getFileTime(src, &creationTime, nil, nil); err != nil {
@@ -208,12 +199,9 @@ func CopyCreationTime(src, dst string) error {
 	return setFileTime(dst, &creationTime, nil, nil)
 }
 
-// Info 从文件中检索指定的版本信息字段。
-//
-//	path           - 目标文件路径。
-//	infoType       - 要检索的版本信息类型（如 FileDescription、ProductName 等）。
-//	subTranslation - 可选的语言/代码页翻译字符串指针（nil 表示自动检测）。
-//	返回 - 查询到的版本信息字符串，失败时返回错误。
+// Info returns the field infoType of the version information of the file at
+// path. subTranslation selects the language and the code page of the
+// translation, such as "040904B0", and nil selects the first one.
 func Info(path string, infoType InfoType, subTranslation *string) (string, error) {
 	versionInfoMu.Lock()
 	defer versionInfoMu.Unlock()
@@ -232,7 +220,7 @@ func getFileInfoByBlock(versionInfo []byte, infoType InfoType, subTranslation *s
 	}
 
 	if subTranslation != nil {
-		// Explicit translation specified — single attempt.
+		// The caller named the translation, so one attempt is enough.
 		subBlock := fmt.Sprintf("\\StringFileInfo\\%s\\%s", *subTranslation, infoType)
 		if len(subBlock) > maxPath {
 			return "", fmt.Errorf("query path too long (max %d bytes)", maxPath)
@@ -332,24 +320,21 @@ func getResourceVersionInfo(path string) ([]byte, error) {
 	return buffer, nil
 }
 
-// VolumeInfo 表示逻辑卷信息
+// VolumeInfo describes a logical volume.
 type VolumeInfo struct {
-	// Name 卷名（如 C:\）
+	// Name is the name of the volume, such as `C:\`.
 	Name string
-	// Label 卷标
+	// Label is the label of the volume.
 	Label string
-	// Type 文件系统类型（NTFS, FAT32 等）
+	// Type is the file system, such as NTFS or FAT32.
 	Type string
-	// TotalSize 总大小（字节）
+	// TotalSize is the size of the volume in bytes.
 	TotalSize uint64
-	// FreeSize 可用大小（字节）
+	// FreeSize is the space that is free on the volume in bytes.
 	FreeSize uint64
 }
 
-// Volumes 返回所有逻辑卷信息
-//
-//	返回 - 逻辑卷信息列表
-//	返回 - 错误信息
+// Volumes returns the logical volumes of the system.
 func Volumes() ([]VolumeInfo, error) {
 	drives, err := windows.GetLogicalDrives()
 	if err != nil {
@@ -405,7 +390,7 @@ func queryVolume(root string) (VolumeInfo, error) {
 	}, nil
 }
 
-// FileVersion 表示文件的四段式版本号。
+// FileVersion is the version of a file, in its four parts.
 type FileVersion struct {
 	Major    uint32
 	Minor    uint32
@@ -413,15 +398,12 @@ type FileVersion struct {
 	Revision uint32
 }
 
-// String 返回 "major.minor.build.revision" 格式的版本字符串。
+// String returns the version in the form "major.minor.build.revision".
 func (v FileVersion) String() string {
 	return fmt.Sprintf("%d.%d.%d.%d", v.Major, v.Minor, v.Build, v.Revision)
 }
 
-// VersionInfo 返回文件的四段式版本号。
-//
-//	path - 目标文件路径。
-//	返回 - 版本号结构体，失败时返回错误。
+// VersionInfo returns the version of the file at path.
 func VersionInfo(path string) (FileVersion, error) {
 	versionInfo, err := getResourceVersionInfo(path)
 	if err != nil {
@@ -451,10 +433,7 @@ func VersionInfo(path string) (FileVersion, error) {
 	}, nil
 }
 
-// Sha1 返回指定文件的 SHA1 哈希值（十六进制小写字符串）。
-//
-//	path - 目标文件路径。
-//	返回 - 40 字符的 SHA1 十六进制字符串，失败时返回错误。
+// Sha1 returns the SHA-1 hash of the file at path in lower-case hexadecimal.
 func Sha1(path string) (string, error) {
 	path = normalizePath(path)
 	f, err := os.Open(path)
@@ -471,7 +450,8 @@ func Sha1(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// DirDel 删除路径，若不存在则返回 nil。
+// DirDel removes the path, and reports no error for a path that does not
+// exist.
 func DirDel(path string) error {
 	if err := os.RemoveAll(path); err != nil {
 		return fmt.Errorf("remove %s failed: %w", path, err)
@@ -479,15 +459,15 @@ func DirDel(path string) error {
 	return nil
 }
 
-// Exists 判断路径是否存在。
+// Exists reports whether the path exists.
 func Exists(path string) bool {
 	path = normalizePath(path)
 	_, err := os.Stat(path)
 	return err == nil
 }
 
-// EnsureDir 确保目录存在（类似 mkdir -p）。
-// 若路径存在且是目录则直接返回；路径存在但非目录则报错；不存在则创建。
+// EnsureDir creates the directory at path and the directories above it. A
+// path that exists and is not a directory is an error.
 func EnsureDir(path string) error {
 	info, err := os.Stat(path)
 	if err == nil {
@@ -502,7 +482,7 @@ func EnsureDir(path string) error {
 	return os.MkdirAll(path, 0777)
 }
 
-// ResetDir 删除并重新创建目录。
+// ResetDir removes the directory at path and creates it again, empty.
 func ResetDir(path string) error {
 	if err := os.RemoveAll(path); err != nil {
 		return fmt.Errorf("remove %s failed: %w", path, err)

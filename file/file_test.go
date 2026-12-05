@@ -169,8 +169,8 @@ func TestInfoCustomTranslation(t *testing.T) {
 	t.Logf("Translation=%q FileDescription=%q", translationStr, got)
 }
 
-// TestGetFileInfoByBlock_SmallBuffer 验证当 versionInfo buffer 小于
-// VS_FIXEDFILEINFO 时 getFileInfoByBlock 返回错误。
+// TestGetFileInfoByBlock_SmallBuffer checks that a version block that is
+// smaller than its fixed part reports an error.
 func TestGetFileInfoByBlock_SmallBuffer(t *testing.T) {
 	_, err := getFileInfoByBlock([]byte{0}, FileDescription, nil)
 	if err == nil {
@@ -305,7 +305,8 @@ func TestVolumes(t *testing.T) {
 	}
 }
 
-// TestSha1_KnownFile 测试已知文件的 SHA1 计算，验证返回 40 字符十六进制字符串。
+// TestSha1KnownFile checks the hash of a file of the system, which is 40
+// hexadecimal characters.
 func TestSha1_KnownFile(t *testing.T) {
 	hash, err := Sha1(versionFile)
 	if err != nil {
@@ -317,7 +318,7 @@ func TestSha1_KnownFile(t *testing.T) {
 	t.Logf("Sha1(%q) = %s", versionFile, hash)
 }
 
-// TestSha1_KnownValue 测试已知内容的 SHA1 值。
+// TestSha1KnownValue checks the hash of content that the test writes.
 func TestSha1_KnownValue(t *testing.T) {
 	content := []byte("hello")
 	expected := "aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"
@@ -337,7 +338,7 @@ func TestSha1_KnownValue(t *testing.T) {
 	}
 }
 
-// TestSha1_EmptyFile 测试空文件的 SHA1 值。
+// TestSha1EmptyFile checks the hash of an empty file.
 func TestSha1_EmptyFile(t *testing.T) {
 	expected := "da39a3ee5e6b4b0d3255bfef95601890afd80709"
 
@@ -356,7 +357,8 @@ func TestSha1_EmptyFile(t *testing.T) {
 	}
 }
 
-// TestSha1_InvalidPath 测试无效路径返回错误。
+// TestSha1InvalidPath checks that a path that does not exist reports an
+// error.
 func TestSha1_InvalidPath(t *testing.T) {
 	_, err := Sha1("Z:\\nonexistent_file_012345")
 	if err == nil {

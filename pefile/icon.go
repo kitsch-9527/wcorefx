@@ -12,7 +12,7 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// ── Win32 structure definitions ───────────────────────────────────────────────
+// The structures of the icon API of Windows.
 
 // ICONINFO corresponds to the Win32 ICONINFO structure.
 type ICONINFO struct {
@@ -49,40 +49,35 @@ type BITMAPINFOHEADER struct {
 	biClrImportant  uint32
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
-
-// ExtractIconBytes 从 PE 文件中提取第一个图标并返回 .ico 格式的完整字节。
+// ExtractIconBytes returns the first icon of the file at path as the bytes
+// of an .ico file, which a caller writes to a file of that name.
 //
-// 使用 PrivateExtractIconsW 获取 HICON，然后通过 GetIconInfo + GetDIBits
-// 将图标转换为 .ico 文件格式（含 ICO 文件头 + 目录 + 图像数据）。
-//
-// path - 目标 PE 文件路径（exe/dll/ico 资源所在文件）。
-// 返回 .ico 格式的完整字节切片，可用于直接写入 .ico 文件。
-// 文件无图标资源时返回 nil, nil（非错误）。
-// 操作失败时返回错误。
+// A file without an icon gives nil and no error. The function asks Windows
+// for the icon of the file and converts it to the format that the .ico files
+// of Windows use.
 func ExtractIconBytes(path string) ([]byte, error) {
-	// 1. 检查文件是否存在
+	// The file must exist for Windows to read its icon.
 	if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
 
-	// 2. PrivateExtractIconsW 提取 HICON
+	// Ask Windows for the first icon of the file.
 	hIcon, err := extractHICON(path)
 	if err != nil || hIcon == 0 {
-		// 无图标或可恢复错误 → nil, nil
+		// A file without an icon is not an error.
 		return nil, nil
 	}
 	defer winapi.DestroyIcon(winapi.Handle(hIcon))
 
-	// 3. GetIconInfo 获取位图句柄
+	// The icon holds a bitmap of its colors and a mask.
 	var iconInfo ICONINFO
 	if !getIconInfo(hIcon, &iconInfo) {
 		return nil, nil
 	}
-	// 注意：不调用 DeleteObject 释放 hbmMask/hbmColor
-	// DestroyIcon 会自动清理它们
+	// DestroyIcon releases the bitmaps of the icon as well, so the
+	// function does not delete them itself.
 
-	// 4. GetObject 获取位图尺寸
+	// The size of the color bitmap.
 	var colorBmp BITMAP
 	if !getBitmapObject(iconInfo.hbmColor, &colorBmp) {
 		return nil, nil
@@ -93,35 +88,34 @@ func ExtractIconBytes(path string) ([]byte, error) {
 		return nil, nil
 	}
 
-	// 5. 创建设备上下文（用于 GetDIBits）
+	// GetDIBits needs a device context to read a bitmap.
 	hdc := createCompatibleDC()
 	if hdc == 0 {
 		return nil, nil
 	}
 	defer winapi.DeleteDC(winapi.Handle(hdc))
 
-	// 6. 获取 XOR 位图数据（32bpp BGRA）
+	// The colors of the icon: 32 bits per pixel, blue, green, red, alpha.
 	xorData := getDIBits32(hdc, iconInfo.hbmColor, w, h)
 	if xorData == nil {
 		return nil, nil
 	}
 
-	// 7. 获取 AND 掩码数据（1bpp）
+	// The mask of the icon: one bit per pixel.
 	andData := getDIBits1bpp(hdc, iconInfo.hbmMask, w, h)
 	if andData == nil {
-		// 32bpp 图标可能无 AND 掩码（透明度在 alpha 通道）
+		// A 32-bit icon can leave the mask out, because its alpha channel
+		// carries the transparency.
 		andRowBytes := ((w + 31) / 32) * 4
 		andData = make([]byte, andRowBytes*h)
 	}
 
-	// 8. 组装 .ico 文件
+	// Write the icon as the .ico format.
 	return buildICO(w, h, xorData, andData), nil
 }
 
-// ── Internal helpers ──────────────────────────────────────────────────────────
-
-// extractHICON 调用 PrivateExtractIconsW 获取第一个图标的 HICON。
-// 文件无图标时返回 (0, nil)，不是错误。
+// extractHICON returns the handle of the first icon of the file, or zero
+// when the file has none.
 func extractHICON(path string) (uintptr, error) {
 	pathPtr, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
@@ -151,18 +145,18 @@ func extractHICON(path string) (uintptr, error) {
 	return hIcon, nil
 }
 
-// getIconInfo 调用 GetIconInfo 获取 HICON 的详细信息。
+// getIconInfo fills info with the bitmaps of the icon.
 func getIconInfo(hIcon uintptr, info *ICONINFO) bool {
 	return winapi.GetIconInfo(winapi.Handle(hIcon), unsafe.Pointer(info)) == nil
 }
 
-// getBitmapObject 调用 GetObjectW 获取 HBITMAP 的 BITMAP 结构。
+// getBitmapObject fills bmp with the size of the bitmap.
 func getBitmapObject(hBitmap uintptr, bmp *BITMAP) bool {
 	n, err := winapi.GetObject(winapi.Handle(hBitmap), int32(unsafe.Sizeof(BITMAP{})), unsafe.Pointer(bmp))
 	return err == nil && n > 0
 }
 
-// createCompatibleDC 调用 CreateCompatibleDC(NULL) 创建屏幕兼容 DC。
+// createCompatibleDC returns a device context that fits the screen.
 func createCompatibleDC() uintptr {
 	hdc, err := winapi.CreateCompatibleDC(0)
 	if err != nil {
@@ -171,14 +165,14 @@ func createCompatibleDC() uintptr {
 	return uintptr(hdc)
 }
 
-// getDIBits32 从 HBITMAP 提取 32bpp BGRA 像素数据。
-// 返回 bottom-up 的像素数据，每像素 4 字节（B, G, R, A）。
+// getDIBits32 returns the pixels of the bitmap with 32 bits each, in blue,
+// green, red and alpha, with the last row first.
 func getDIBits32(hdc, hBitmap uintptr, w, h int) []byte {
 	bmi := make([]byte, 40) // BITMAPINFOHEADER only (no palette for 32bpp)
 	header := (*BITMAPINFOHEADER)(unsafe.Pointer(&bmi[0]))
 	header.biSize = 40
 	header.biWidth = int32(w)
-	header.biHeight = int32(h) // 正数 = bottom-up
+	header.biHeight = int32(h) // a positive height puts the last row first
 	header.biPlanes = 1
 	header.biBitCount = 32
 	header.biCompression = 0 // BI_RGB
@@ -200,10 +194,11 @@ func getDIBits32(hdc, hBitmap uintptr, w, h int) []byte {
 	return buf
 }
 
-// getDIBits1bpp 从 HBITMAP 提取 1bpp 掩码数据。
-// 返回 bottom-up 的位图数据，每行对齐到 4 字节边界。
+// getDIBits1bpp returns the mask of the bitmap with one bit per pixel, the
+// last row first, each row padded to four bytes.
 func getDIBits1bpp(hdc, hBitmap uintptr, w, h int) []byte {
-	// BITMAPINFOHEADER (40) + 2×RGBQUAD 调色板 (8) = 48 字节
+	// The header of the bitmap (40 bytes) and the two colors of the mask
+	// (8 bytes).
 	bmi := make([]byte, 48)
 	header := (*BITMAPINFOHEADER)(unsafe.Pointer(&bmi[0]))
 	header.biSize = 40
@@ -213,7 +208,7 @@ func getDIBits1bpp(hdc, hBitmap uintptr, w, h int) []byte {
 	header.biBitCount = 1
 	header.biCompression = 0 // BI_RGB
 
-	// 设置调色板：位 0 = 黑色（不透明），位 1 = 白色（透明）
+	// A zero bit is black and opaque, and a one bit is white and transparent.
 	palette := bmi[40:48]
 	palette[0] = 0   // Blue
 	palette[1] = 0   // Green
@@ -242,28 +237,24 @@ func getDIBits1bpp(hdc, hBitmap uintptr, w, h int) []byte {
 	return buf
 }
 
-// ── .ico 文件格式构建 ───────────────────────────────────────────────────────────
-
-// ICO 文件格式：
-//   [ICONDIR]     6 字节
-//   [ICONDIRENTRY] 16 字节
-//   [图像数据]     BITMAPINFOHEADER + XOR 位图 + AND 掩码
+// An .ico file holds a header of six bytes, one entry of sixteen bytes for
+// each image, and the images: a bitmap header, the colors and the mask.
 
 func buildICO(w, h int, xorData, andData []byte) []byte {
-	// 图像数据偏移 = ICONDIR(6) + ICONDIRENTRY(16) = 22
+	// The image starts behind the header and the entry.
 	const dataOffset = 22
 
-	// 图像数据大小 = BITMAPINFOHEADER(40) + XOR + AND
+	// The image takes a header, the colors and the mask.
 	dataSize := uint32(40 + len(xorData) + len(andData))
 
 	buf := new(bytes.Buffer)
 
-	// ── ICONDIR ──────────────────────────────────────────────────────────
+	// The header of the file.
 	binary.Write(buf, binary.LittleEndian, uint16(0)) // idReserved
 	binary.Write(buf, binary.LittleEndian, uint16(1)) // idType (1 = ICO)
 	binary.Write(buf, binary.LittleEndian, uint16(1)) // idCount
 
-	// ── ICONDIRENTRY ─────────────────────────────────────────────────────
+	// The entry of the image.
 	if w >= 256 {
 		buf.WriteByte(0)
 	} else {
@@ -281,7 +272,7 @@ func buildICO(w, h int, xorData, andData []byte) []byte {
 	binary.Write(buf, binary.LittleEndian, dataSize)           // sizeInBytes
 	binary.Write(buf, binary.LittleEndian, uint32(dataOffset)) // imageOffset
 
-	// ── BITMAPINFOHEADER inside image data ───────────────────────────────
+	// The header of the bitmap that the image holds.
 	binary.Write(buf, binary.LittleEndian, uint32(40))                        // biSize
 	binary.Write(buf, binary.LittleEndian, int32(w))                          // biWidth
 	binary.Write(buf, binary.LittleEndian, int32(h*2))                        // biHeight (ICO: height*2)
@@ -294,9 +285,9 @@ func buildICO(w, h int, xorData, andData []byte) []byte {
 	binary.Write(buf, binary.LittleEndian, uint32(0))                         // biClrUsed
 	binary.Write(buf, binary.LittleEndian, uint32(0))                         // biClrImportant
 
-	// ── 像素数据 ──────────────────────────────────────────────────────────
-	buf.Write(xorData) // XOR 位图
-	buf.Write(andData) // AND 掩码
+	// The colors and the mask.
+	buf.Write(xorData) // the colors
+	buf.Write(andData) // the mask
 
 	return buf.Bytes()
 }

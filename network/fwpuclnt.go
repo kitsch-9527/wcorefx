@@ -11,13 +11,13 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// FwpmDisplayData0 对应 FWPM_DISPLAY_DATA0 结构。
+// FwpmDisplayData0 mirrors the Win32 FWPM_DISPLAY_DATA0 structure.
 type FwpmDisplayData0 struct {
 	Name        *uint16
 	Description *uint16
 }
 
-// FwpmSession0 对应 FWPM_SESSION0 结构。
+// FwpmSession0 mirrors the Win32 FWPM_SESSION0 structure.
 type FwpmSession0 struct {
 	SessionKey           windows.GUID
 	DisplayData          FwpmDisplayData0
@@ -29,28 +29,28 @@ type FwpmSession0 struct {
 	KernelMode           uint8
 }
 
-// FwpByteBlob 对应 FWP_BYTE_BLOB 结构。
+// FwpByteBlob mirrors the Win32 FWP_BYTE_BLOB structure.
 type FwpByteBlob struct {
 	Size uint32
 	Data *uint8
 }
 
-// LayerID 标识 WFP 层。
+// LayerID identifies a layer of the filter platform.
 type LayerID windows.GUID
 
-// SublayerID 标识 WFP 子层。
+// SublayerID identifies a sublayer of the filter platform.
 type SublayerID windows.GUID
 
-// FieldID 标识 WFP 层字段。
+// FieldID identifies a field of a layer of the filter platform.
 type FieldID windows.GUID
 
-// RuleID 标识 WFP 规则。
+// RuleID identifies a rule of the filter platform.
 type RuleID windows.GUID
 
-// ProviderID 标识 WFP 提供商。
+// ProviderID identifies a provider of the filter platform.
 type ProviderID windows.GUID
 
-// FwpmFilterFlags 定义 WFP 过滤器标志位。
+// FwpmFilterFlags holds the flags of a filter.
 type FwpmFilterFlags uint32
 
 const (
@@ -63,7 +63,7 @@ const (
 	FwpmFilterFlagsIndexed
 )
 
-// Action 是过滤引擎可执行的动作类型。
+// Action is what the filter engine does with a packet that a filter matches.
 type Action uint32
 
 const (
@@ -74,13 +74,13 @@ const (
 	ActionCalloutUnknown     Action = 0x4005
 )
 
-// FwpmAction0 对应 FWPM_ACTION0 结构。
+// FwpmAction0 mirrors the Win32 FWPM_ACTION0 structure.
 type FwpmAction0 struct {
 	Type Action
 	GUID windows.GUID
 }
 
-// DataType 描述 FwpValue0 中的数据类型。
+// DataType is the type of the value of a FwpValue0.
 type DataType uint32
 
 const (
@@ -100,13 +100,13 @@ const (
 	DataTypeRange                  DataType = 258
 )
 
-// FwpValue0 对应 FWP_VALUE0 结构。
+// FwpValue0 mirrors the Win32 FWP_VALUE0 structure.
 type FwpValue0 struct {
 	Type  DataType
 	Value uintptr
 }
 
-// MatchType 是用于字段测试的匹配运算符。
+// MatchType is the operator with which a condition compares a field.
 type MatchType uint32
 
 const (
@@ -125,7 +125,7 @@ const (
 	MatchTypeNotPrefix
 )
 
-// String 将 MatchType 运算符转换为字符串表示。
+// String returns the name of the operator.
 func (m MatchType) String() string {
 	switch m {
 	case MatchTypeEqual:
@@ -159,19 +159,19 @@ func (m MatchType) String() string {
 	}
 }
 
-// Match 是针对 WFP 层字段的匹配测试。
+// Match is a condition of a filter: a field, an operator and a value.
 type Match struct {
 	Field FieldID
 	Op    MatchType
 	Value any
 }
 
-// String 将 Match 格式化为可读的字符串描述。
+// String returns the field, the operator and the value of the condition.
 func (m Match) String() string {
 	return fmt.Sprintf("%v %s %v (%T)", m.Field, m.Op, m.Value, m.Value)
 }
 
-// FwpmFilterCondition0 对应 FWPM_FILTER_CONDITION0 结构。
+// FwpmFilterCondition0 mirrors the Win32 FWPM_FILTER_CONDITION0 structure.
 type FwpmFilterCondition0 struct {
 	FieldKey  FieldID
 	MatchType MatchType
@@ -181,7 +181,7 @@ type FwpmFilterCondition0 struct {
 	}
 }
 
-// FwpmCallout0 对应 FWPM_CALLOUT0 结构。
+// FwpmCallout0 mirrors the Win32 FWPM_CALLOUT0 structure.
 type FwpmCallout0 struct {
 	CalloutKey   windows.GUID
 	DisplayData  FwpmDisplayData0
@@ -192,7 +192,7 @@ type FwpmCallout0 struct {
 	CalloutId    uint32
 }
 
-// FwpmFilter0 对应 FWPM_FILTER0 结构。
+// FwpmFilter0 mirrors the Win32 FWPM_FILTER0 structure.
 type FwpmFilter0 struct {
 	FilterKey           windows.GUID
 	DisplayData         FwpmDisplayData0
@@ -212,7 +212,7 @@ type FwpmFilter0 struct {
 	EffectiveWeight     FwpValue0
 }
 
-// ToGo 将 C 结构体转换为 Go 友好的 FwpmCallout。
+// ToGo returns the callout as a value of the package.
 func (c *FwpmCallout0) ToGo() FwpmCallout {
 	return FwpmCallout{
 		CalloutKey:   c.CalloutKey,
@@ -226,7 +226,7 @@ func (c *FwpmCallout0) ToGo() FwpmCallout {
 	}
 }
 
-// ToGo 将 C 结构体转换为 Go 友好的 FwpmFilter。
+// ToGo returns the filter as a value of the package.
 func (f *FwpmFilter0) ToGo() FwpmFilter {
 	return FwpmFilter{
 		FilterKey:           f.FilterKey,
@@ -249,63 +249,63 @@ func (f *FwpmFilter0) ToGo() FwpmFilter {
 	}
 }
 
-// FwpmEngineOpen 打开与 WFP 引擎的连接。
+// FwpmEngineOpen opens a session with the filter engine.
 func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte, session *FwpmSession0) (windows.Handle, error) {
 	var engineHandle windows.Handle
 	err := winapi.FwpmEngineOpen(serverName, authnService, authIdentity, unsafe.Pointer(session), &engineHandle)
 	return engineHandle, err
 }
 
-// FwpmEngineClose 关闭与 WFP 引擎的连接。
+// FwpmEngineClose closes a session with the filter engine.
 func FwpmEngineClose(engineHandle windows.Handle) error {
 	return winapi.FwpmEngineClose(engineHandle)
 }
 
-// FwpmFreeMemory 释放 WFP 分配的内存。
+// FwpmFreeMemory releases memory that the filter platform allocated.
 func FwpmFreeMemory(p unsafe.Pointer) {
 	winapi.FwpmFreeMemory(p)
 }
 
-// FwpmCalloutCreateEnumHandle 创建 WFP 标注枚举句柄。
+// FwpmCalloutCreateEnumHandle returns an enumeration of the callouts.
 func FwpmCalloutCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
 	err := winapi.FwpmCalloutCreateEnumHandle(engineHandle, unsafe.Pointer(enumTemplate), &enumHandle)
 	return enumHandle, err
 }
 
-// FwpmCalloutDestroyEnumHandle 销毁 WFP 标注枚举句柄。
+// FwpmCalloutDestroyEnumHandle closes an enumeration of callouts.
 func FwpmCalloutDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
 	return winapi.FwpmCalloutDestroyEnumHandle(engineHandle, enumHandle)
 }
 
-// FwpmCalloutEnum 枚举 WFP 标注。
+// FwpmCalloutEnum reads the callouts of an enumeration.
 func FwpmCalloutEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmCallout0, numReturned *uint32) error {
 	return winapi.FwpmCalloutEnum(engineHandle, enumHandle, numEntries, unsafe.Pointer(entries), numReturned)
 }
 
-// FwpmCalloutGetByKey 通过 GUID 键获取 WFP 标注。
+// FwpmCalloutGetByKey returns the callout that key identifies.
 func FwpmCalloutGetByKey(engineHandle windows.Handle, key *windows.GUID, callout ***FwpmCallout0) error {
 	return winapi.FwpmCalloutGetByKey(engineHandle, unsafe.Pointer(key), unsafe.Pointer(callout))
 }
 
-// FwpmFilterCreateEnumHandle 创建 WFP 过滤器枚举句柄。
+// FwpmFilterCreateEnumHandle returns an enumeration of the filters.
 func FwpmFilterCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
 	err := winapi.FwpmFilterCreateEnumHandle(engineHandle, unsafe.Pointer(enumTemplate), &enumHandle)
 	return enumHandle, err
 }
 
-// FwpmFilterDestroyEnumHandle 销毁 WFP 过滤器枚举句柄。
+// FwpmFilterDestroyEnumHandle closes an enumeration of filters.
 func FwpmFilterDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
 	return winapi.FwpmFilterDestroyEnumHandle(engineHandle, enumHandle)
 }
 
-// FwpmFilterEnum 枚举 WFP 过滤器。
+// FwpmFilterEnum reads the filters of an enumeration.
 func FwpmFilterEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmFilter0, numReturned *uint32) error {
 	return winapi.FwpmFilterEnum(engineHandle, enumHandle, numEntries, unsafe.Pointer(entries), numReturned)
 }
 
-// FwpmFilterGetByKey 通过 GUID 键获取 WFP 过滤器。
+// FwpmFilterGetByKey returns the filter that key identifies.
 func FwpmFilterGetByKey(engineHandle windows.Handle, key *windows.GUID, filter ***FwpmFilter0) error {
 	return winapi.FwpmFilterGetByKey(engineHandle, unsafe.Pointer(key), unsafe.Pointer(filter))
 }

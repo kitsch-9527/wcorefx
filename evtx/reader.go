@@ -20,7 +20,7 @@ const (
 	renderBufferSize = 1 << 14 // 16KB
 )
 
-// Reader 读取Windows事件日志事件。
+// Reader reads the events of a channel or of a log file.
 type Reader struct {
 	query        string
 	target       string
@@ -33,12 +33,9 @@ type Reader struct {
 	outputBuf    *ByteBuffer
 }
 
-// NewReader 创建一个新的事件日志读取器。
-//
-//	target - 通道名称或.evtx文件路径
-//	eventID - 要过滤的事件ID字符串，为空时不过滤
-//	返回1 - 新创建的Reader指针
-//	返回2 - 创建过程中的错误，成功时为nil
+// NewReader returns a reader for the channel or the log file that target
+// names. An eventID that is not empty selects the events with that
+// identifier, in the form that the XPath query of the log uses.
 func NewReader(target, eventID string) (*Reader, error) {
 	isFile := isFileLog(target)
 	var ignoreOlder time.Duration
@@ -64,10 +61,7 @@ func NewReader(target, eventID string) (*Reader, error) {
 	}, nil
 }
 
-// Open 从指定记录编号开始打开日志。
-//
-//	recordNumber - 要开始读取的记录编号，用于创建书签
-//	返回 - 打开过程中的错误，成功时为nil
+// Open opens the log at the record with the number recordNumber.
 func (r *Reader) Open(recordNumber uint64) error {
 	if r.isFile {
 		handle, err := EvtQuery(0, r.target, r.query, EvtQueryFilePath)
@@ -101,10 +95,7 @@ func (r *Reader) Open(recordNumber uint64) error {
 	return nil
 }
 
-// Read 从日志中读取事件。
-//
-//	返回1 - 事件记录切片
-//	返回2 - 读取过程中的错误，成功时为nil
+// Read returns the events that follow the ones that it returned before.
 func (r *Reader) Read() ([]Record, error) {
 	handles, err := r.getEventHandles()
 	if err != nil {
@@ -164,9 +155,7 @@ func (r *Reader) Read() ([]Record, error) {
 	return records, errors.Join(errs...)
 }
 
-// Close 关闭读取器。
-//
-//	返回 - 关闭过程中的错误，成功时为nil
+// Close releases the subscription of the reader.
 func (r *Reader) Close() error {
 	if r.subscription != 0 {
 		return r.subscription.Close()
@@ -203,12 +192,8 @@ func (r *Reader) getEventHandles() ([]EvtHandle, error) {
 	}
 }
 
-// Events 读取匹配指定eventID的事件列表。
-//
-//	target - 通道名称或.evtx文件路径
-//	eventID - 要过滤的事件ID字符串
-//	返回1 - 事件记录切片
-//	返回2 - 读取过程中的错误，成功时为nil
+// Events returns the events of the channel or the log file that target
+// names, with the identifier eventID when it is not empty.
 func Events(target, eventID string) ([]Record, error) {
 	reader, err := NewReader(target, eventID)
 	if err != nil {
@@ -272,23 +257,18 @@ func joinStrings(elems []string, sep string) string {
 	return string(b)
 }
 
-// Bookmark 表示事件日志书签句柄。
+// Bookmark is the position in a log that the reader continues from.
 type Bookmark EvtHandle
 
-// Close 关闭书签句柄。
-//
-//	返回 - 关闭过程中的错误，成功时为nil
+// Close releases the bookmark.
 func (b Bookmark) Close() error {
 	return evtClose(EvtHandle(b))
 }
 
 var _ io.Closer = Bookmark(0)
 
-// NewBookmarkFromXML 从XML创建书签。
-//
-//	xml - 书签的XML字符串
-//	返回1 - 书签对象
-//	返回2 - 创建过程中的错误，成功时为nil
+// NewBookmarkFromXML returns the bookmark that the XML of a bookmark
+// records.
 func NewBookmarkFromXML(xml string) (Bookmark, error) {
 	utf16, err := windows.UTF16PtrFromString(xml)
 	if err != nil {
@@ -298,13 +278,9 @@ func NewBookmarkFromXML(xml string) (Bookmark, error) {
 	return Bookmark(h), err
 }
 
-// RenderEvent 将事件渲染为XML并包含消息字符串。
-//
-//	eventHandle - 待渲染的事件句柄
-//	lang - 区域设置标识符(LCID)
-//	renderBuf - 渲染用的字节缓冲区
-//	out - 输出缓冲区，为nil时自动创建
-//	返回 - 渲染过程中的错误，成功时为nil
+// RenderEvent writes the event as XML with the text of its message into out.
+// lang selects the language of the text, and a lang of zero the language of
+// Windows. A nil out makes the function use a buffer of its own.
 func RenderEvent(eventHandle EvtHandle, lang uint32, renderBuf []byte, out *ByteBuffer) error {
 	if out == nil {
 		out = NewByteBuffer(renderBufferSize)
@@ -312,16 +288,10 @@ func RenderEvent(eventHandle EvtHandle, lang uint32, renderBuf []byte, out *Byte
 	return RenderEventXML(eventHandle, renderBuf, out)
 }
 
-// FormatEventString 格式化事件消息字符串（兼容旧接口）。
-//
-//	messageFlag - 消息格式标志，指定要格式化的消息类型
-//	eventHandle - 事件句柄
-//	publisher - 发布者名称，当publisherHandle为0时用于打开元数据
-//	publisherHandle - 发布者元数据句柄，为0时自动打开
-//	lang - 区域设置标识符(LCID)
-//	buffer - 消息缓冲区，为nil时自动计算所需大小
-//	out - 输出缓冲区
-//	返回 - 格式化过程中的错误，成功时为nil
+// FormatEventString writes the text of an event into out. The messageFlag
+// selects the part of the event that it formats. A publisherHandle of zero
+// makes the function open the metadata of the publisher that publisher
+// names, and a nil buffer makes it ask for the size that the text needs.
 func FormatEventString(messageFlag EvtFormatMessageFlag, eventHandle EvtHandle,
 	publisher string, publisherHandle EvtHandle, lang uint32, buffer []byte, out *ByteBuffer) error {
 	ph := publisherHandle
@@ -349,13 +319,9 @@ func FormatEventString(messageFlag EvtFormatMessageFlag, eventHandle EvtHandle,
 		uint32(len(buffer)/2), &buffer[0], &bufferUsed)
 }
 
-// EvtOpenLog 获取通道或日志文件的句柄。
-//
-//	session - 会话句柄，0表示本地会话
-//	path - 通道名称或.evtx文件路径
-//	flags - 打开日志标志，指定path类型
-//	返回1 - 日志句柄
-//	返回2 - 打开过程中的错误，成功时为nil
+// EvtOpenLog returns a handle to the channel or the log file that path
+// names. A session of zero selects the local computer, and the flags say
+// whether the path names a channel or a file.
 func EvtOpenLog(session EvtHandle, path string, flags EvtOpenLogFlag) (EvtHandle, error) {
 	var pathPtr *uint16
 	var err error

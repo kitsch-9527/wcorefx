@@ -1,5 +1,7 @@
 //go:build windows
 
+// Package kernel lists the drivers and the objects of the kernel of
+// Windows.
 package kernel
 
 import (

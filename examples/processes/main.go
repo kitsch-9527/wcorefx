@@ -2,6 +2,8 @@
 // and start time.
 //
 //	go run github.com/kitsch-9527/wcorefx/examples/processes
+//
+// Command processes lists the running processes of Windows.
 package main
 
 import (

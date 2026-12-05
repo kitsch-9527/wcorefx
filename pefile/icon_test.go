@@ -26,7 +26,7 @@ func TestExtractIconBytes_ICOMagic(t *testing.T) {
 	if err != nil || data == nil {
 		t.Skip("No icon extracted from shell32.dll")
 	}
-	// ICO header (little-endian): Reserved=0 (uint16), Type=1 (uint16) → 00 00 01 00
+	// ICO header (little-endian): Reserved=0 (uint16), Type=1 (uint16) to 00 00 01 00
 	want := []byte{0, 0, 1, 0}
 	if !bytes.Equal(data[:4], want) {
 		t.Fatalf("ICO magic bytes = %x, want %x", data[:4], want)
@@ -68,11 +68,11 @@ func TestExtractIconBytes_32x32Dimensions(t *testing.T) {
 	w := data[6] // ICONDIRENTRY.Width
 	h := data[7] // ICONDIRENTRY.Height
 	if w == 0 && h == 0 {
-		// 0 means 256x256 — valid but not what we requested (32x32)
+		// 0 means 256x256. valid but not what we requested (32x32)
 		// Just log it
 		t.Logf("Icon is 256x256 (width=0, height=0), expected 32x32")
 	} else if w != 32 || h != 32 {
 		t.Logf("Icon dimensions: %dx%d (expected 32x32)", w, h)
-		// Don't fail — PrivateExtractIconsW may return closest match
+		// Don't fail. PrivateExtractIconsW may return closest match
 	}
 }

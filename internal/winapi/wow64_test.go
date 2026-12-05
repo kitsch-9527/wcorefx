@@ -12,7 +12,7 @@ func TestIsWow64_Runs(t *testing.T) {
 	// IsWow64 should never panic or return an error; it should always return a bool.
 	got := IsWow64()
 	t.Logf("IsWow64() = %v (GOARCH=%s)", got, runtime.GOARCH)
-	// No assertion on true/false — on 64-bit Win11 running 32-bit it should be true;
+	// No assertion on true/false. on 64-bit Win11 running 32-bit it should be true;
 	// on 32-bit XP it should be false. Both are valid.
 }
 
@@ -24,7 +24,7 @@ func TestNormalizeSystemPath_NoSystem32(t *testing.T) {
 		`\\server\share\path`,
 		``,
 		`C:\Windows\Sysnative\drivers\etc`,
-		`C:\Windows\system32`, // no trailing backslash — no \System32\ pattern
+		`C:\Windows\system32`, // no trailing backslash. no \System32\ pattern
 	}
 	for _, p := range cases {
 		got := NormalizeSystemPath(p)
@@ -85,7 +85,7 @@ func TestNormalizeSystemPath_NoPartialMatch(t *testing.T) {
 	for _, p := range cases {
 		got := NormalizeSystemPath(p)
 		if got != p {
-			t.Errorf("NormalizeSystemPath(%q) altered path to %q — should not match partial", p, got)
+			t.Errorf("NormalizeSystemPath(%q) altered path to %q. should not match partial", p, got)
 		}
 	}
 }

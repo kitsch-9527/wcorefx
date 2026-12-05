@@ -20,10 +20,11 @@ var rootKeyFullName = map[registry.Key]string{
 	registry.CURRENT_CONFIG: "HKEY_CURRENT_CONFIG",
 }
 
-// ExportToReg 导出指定注册表路径下的所有键和值为 .reg 文件格式。
-// 输出 UTF-16 LE BOM + 标准 .reg 格式内容，与 reg.exe export 兼容。
+// ExportToReg writes the key at path and its subkeys to w in the format of
+// a .reg file, with the UTF-16 little-endian byte order mark that reg.exe
+// export writes.
 func ExportToReg(p string, w io.Writer) error {
-	// 解析路径，支持根键本身或含子键的路径
+	// The path can name a root key or a key below one.
 	parts := strings.SplitN(p, "\\", 2)
 	rootKeyStr := strings.ToUpper(parts[0])
 	rootKey, ok := rootKeyMap[rootKeyStr]
@@ -35,24 +36,24 @@ func ExportToReg(p string, w io.Writer) error {
 		subPath = parts[1]
 	}
 
-	// 构建 .reg 格式的完整路径
+	// The format names the key by its full path.
 	fullPath := rootKeyFullName[rootKey]
 	if subPath != "" {
 		fullPath += "\\" + subPath
 	}
 
-	// 验证根键可访问
+	// The root key must exist.
 	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return fmt.Errorf("open key failed: %w", err)
 	}
 	k.Close()
 
-	// 写入 UTF-16 LE BOM
+	// The byte order mark of UTF-16 little-endian.
 	if _, err := w.Write([]byte{0xFF, 0xFE}); err != nil {
 		return err
 	}
-	// 写入文件头
+	// The version line of the format.
 	if err := writeUTF16(w, "Windows Registry Editor Version 5.00\r\n"); err != nil {
 		return err
 	}
@@ -60,20 +61,20 @@ func ExportToReg(p string, w io.Writer) error {
 	return exportKey(w, rootKey, subPath, fullPath)
 }
 
-// exportKey 递归导出单个键及其所有子键
+// exportKey writes a key and its subkeys.
 func exportKey(w io.Writer, rootKey registry.Key, subPath, fullPath string) error {
 	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
-		return nil // 跳过无权访问的键
+		return nil // a key that the caller may not read
 	}
 	defer k.Close()
 
-	// 写入键头
+	// The line that names the key.
 	if err := writeUTF16(w, "\r\n["+fullPath+"]\r\n"); err != nil {
 		return err
 	}
 
-	// 枚举并写入所有值
+	// The values of the key.
 	names, err := k.ReadValueNames(0)
 	if err == nil {
 		for _, name := range names {
@@ -83,7 +84,7 @@ func exportKey(w io.Writer, rootKey registry.Key, subPath, fullPath string) erro
 		}
 	}
 
-	// 枚举并递归子键
+	// The subkeys, each with its own values.
 	subKeys, err := k.ReadSubKeyNames(0)
 	if err == nil {
 		for _, sk := range subKeys {
@@ -102,7 +103,7 @@ func exportKey(w io.Writer, rootKey registry.Key, subPath, fullPath string) erro
 	return nil
 }
 
-// writeValue 写入单个注册表值条目到 .reg 格式
+// writeValue writes one value of a key.
 func writeValue(w io.Writer, k registry.Key, name string) error {
 	bufSize, valType, err := k.GetValue(name, nil)
 	if err != nil {
@@ -116,7 +117,7 @@ func writeValue(w io.Writer, k registry.Key, name string) error {
 	}
 	buf = buf[:read]
 
-	// 值名称: "" 表示默认值用 @, 否则用 "Name"
+	// The default value is written as @, and any other by its name.
 	var valueName string
 	if name == "" {
 		valueName = "@"
@@ -127,12 +128,12 @@ func writeValue(w io.Writer, k registry.Key, name string) error {
 	var line string
 	switch valType {
 	case registry.SZ:
-		// 注册表原始数据是 UTF-16 LE，解码为 Go string 再写
+		// The data is UTF-16 little-endian, and the format wants text.
 		s := decodeUTF16(buf)
 		line = fmt.Sprintf(`%s="%s"`+"\r\n", valueName, escapeRegString(s))
 
 	case registry.EXPAND_SZ:
-		// hex(2) 输出原始字节（UTF-16 LE 编码），不转换
+		// hex(2) writes the bytes themselves, in UTF-16 little-endian.
 		line = fmt.Sprintf("%s=hex(2):%s\r\n", valueName, hexEncode(buf))
 
 	case registry.DWORD:
@@ -161,15 +162,15 @@ func writeValue(w io.Writer, k registry.Key, name string) error {
 		line = fmt.Sprintf("%s=hex(6):%s\r\n", valueName, hexEncode(buf))
 
 	default:
-		// 未知类型用 hex 直接输出原始数据
+		// A type that the format does not name is written as hex.
 		line = fmt.Sprintf("%s=hex:%s\r\n", valueName, hexEncode(buf))
 	}
 
 	return writeUTF16(w, line)
 }
 
-// hexEncode 将字节切片编码为 .reg 格式的十六进制字符串
-// 输出格式: 01,00,02,ab,ff
+// hexEncode writes data as the hexadecimal list of the format, such as
+// 01,00,02,ab,ff.
 func hexEncode(data []byte) string {
 	if len(data) == 0 {
 		return ""
@@ -185,7 +186,8 @@ func hexEncode(data []byte) string {
 	return b.String()
 }
 
-// escapeRegString 转义 .reg 格式字符串中的特殊字符
+// escapeRegString escapes the characters that a string of the format
+// reserves.
 func escapeRegString(s string) string {
 	s = strings.ReplaceAll(s, `\`, `\\`)
 	s = strings.ReplaceAll(s, `"`, `\"`)
@@ -194,7 +196,7 @@ func escapeRegString(s string) string {
 	return s
 }
 
-// writeUTF16 将字符串以 UTF-16 LE 编码写入 writer
+// writeUTF16 writes text in UTF-16 little-endian.
 func writeUTF16(w io.Writer, s string) error {
 	runes := []rune(s)
 	encoded := utf16.Encode(runes)
@@ -207,17 +209,17 @@ func writeUTF16(w io.Writer, s string) error {
 	return err
 }
 
-// decodeUTF16 将 UTF-16 LE 编码的字节解码为 Go 字符串
+// decodeUTF16 reads text in UTF-16 little-endian.
 func decodeUTF16(data []byte) string {
 	if len(data) < 2 {
 		return ""
 	}
-	// 跳过 BOM (0xFFFE)
+	// The byte order mark comes first where the data has one.
 	offset := 0
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xFE {
 		offset = 2
 	}
-	// 去除尾部 null 字节对齐
+	// The data ends with the null character of the string.
 	trimmed := data[offset:]
 	for len(trimmed) >= 2 && trimmed[len(trimmed)-1] == 0 && trimmed[len(trimmed)-2] == 0 {
 		trimmed = trimmed[:len(trimmed)-2]

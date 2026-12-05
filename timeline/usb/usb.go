@@ -1,5 +1,7 @@
 //go:build windows
 
+// Package usb reads the history of the USB devices and the USB storage
+// devices that a machine has seen.
 package usb
 
 import (

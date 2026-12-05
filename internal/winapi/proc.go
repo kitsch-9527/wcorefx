@@ -1,5 +1,10 @@
 //go:build windows
 
+// Package winapi declares the procedures of the Windows API that the
+// packages of this module call, and the structures that those procedures
+// take. The declarations of syscall_windows.go become the typed wrappers of
+// zsyscall_windows.go, and the procedures of the libraries that a version of
+// Windows may lack go through Proc, which reports the absence as an error.
 package winapi
 
 import (
@@ -27,13 +32,14 @@ type Proc struct {
 	addr uintptr
 	conv Convention
 
-	// 懒加载字段 — 仅在首次 Call/CallRet 时触发 LoadLibrary+GetProcAddress
+	// The procedure loads on the first call, which finds the library and
+	// the procedure in it.
 	dll     string
 	name    string
 	once    sync.Once
 	loadErr error
-	// 注意：不保存 DLL 模块句柄。LoadLibrary 递增引用计数后，
-	// 由进程退出时 OS 自动卸载。需要时可加 handle + Close()。
+	// The library stays loaded until the process ends, which is what the
+	// process does with every library that it uses.
 }
 
 // NewProc creates a lazy-loading Proc. The underlying DLL is not loaded until
@@ -93,7 +99,7 @@ func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
 }
 
-//go:noinline // 保守保留：CET shadow stack 在 inline 边界可能偏移
+//go:noinline
 func (p *Proc) call(args []uintptr) (uintptr, error) {
 	if err := p.load(); err != nil {
 		return 0, err

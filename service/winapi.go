@@ -8,7 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// enumServiceStatusProcess 对应 Windows ENUM_SERVICE_STATUS_PROCESSW 结构体。
+// enumServiceStatusProcess mirrors the Win32 ENUM_SERVICE_STATUS_PROCESSW
+// structure.
 type enumServiceStatusProcess struct {
 	ServiceName      *uint16
 	DisplayName      *uint16
@@ -23,7 +24,7 @@ type enumServiceStatusProcess struct {
 	ServiceFlags     uint32
 }
 
-// serviceStatusProcess 对应 Windows SERVICE_STATUS_PROCESS 结构体。
+// serviceStatusProcess mirrors the Win32 SERVICE_STATUS_PROCESS structure.
 type serviceStatusProcess struct {
 	ServiceType      uint32
 	CurrentState     uint32
@@ -36,7 +37,7 @@ type serviceStatusProcess struct {
 	ServiceFlags     uint32
 }
 
-// queryServiceConfigW 对应 Windows QUERY_SERVICE_CONFIGW 结构体。
+// queryServiceConfigW mirrors the Win32 QUERY_SERVICE_CONFIGW structure.
 type queryServiceConfigW struct {
 	ServiceType      uint32
 	StartType        uint32
@@ -49,22 +50,22 @@ type queryServiceConfigW struct {
 	DisplayName      *uint16
 }
 
-// openSCManager 打开服务控制管理器。
+// openSCManager opens the service control manager.
 func openSCManager(machineName, databaseName *uint16, desiredAccess uint32) (windows.Handle, error) {
 	return windows.OpenSCManager(machineName, databaseName, desiredAccess)
 }
 
-// closeServiceHandle 关闭服务句柄。
+// closeServiceHandle releases a handle of the service control manager.
 func closeServiceHandle(h windows.Handle) error {
 	return windows.CloseServiceHandle(h)
 }
 
-// openService 打开指定服务。
+// openService opens a service of the service control manager.
 func openService(scm windows.Handle, serviceName *uint16, desiredAccess uint32) (windows.Handle, error) {
 	return windows.OpenService(scm, serviceName, desiredAccess)
 }
 
-// enumServicesStatusEx 枚举服务状态。
+// enumServicesStatusEx asks for the states of the services of a manager.
 func enumServicesStatusEx(scm windows.Handle, infoLevel, serviceType, serviceState uint32,
 	services *byte, bufSize uint32, bytesNeeded, servicesReturned, resumeHandle *uint32,
 	groupName string) error {
@@ -88,7 +89,7 @@ func enumServicesStatusEx(scm windows.Handle, infoLevel, serviceType, serviceSta
 	)
 }
 
-// queryServiceStatusEx 查询服务状态。
+// queryServiceStatusEx asks for the state of one service.
 func queryServiceStatusEx(h windows.Handle, status *serviceStatusProcess) error {
 	var bytesNeeded uint32
 	return windows.QueryServiceStatusEx(

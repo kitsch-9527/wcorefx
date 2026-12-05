@@ -42,6 +42,6 @@ func TestNormalizePath_Idempotent(t *testing.T) {
 	first := NormalizePath(input)
 	second := NormalizePath(first)
 	if first != second {
-		t.Errorf("NormalizePath not idempotent: %q → %q", first, second)
+		t.Errorf("NormalizePath not idempotent: %q to %q", first, second)
 	}
 }

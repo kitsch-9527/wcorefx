@@ -1,5 +1,7 @@
 //go:build windows
 
+// Package evtx reads the event logs of Windows: the channels of the running
+// system, the .evtx files that a copy holds, and the records in them.
 package evtx
 
 import (
@@ -23,13 +25,13 @@ var ErrNoMoreItems = error(ERROR_NO_MORE_ITEMS)
 // event log API.
 var ErrUnsupported = errors.New("not supported on this version of Windows")
 
-// EvtHandle 是事件日志API的句柄。
+// EvtHandle is a handle of the event log API.
 type EvtHandle uintptr
 
-// NilHandle 表示一个空的EvtHandle值。
+// NilHandle is the empty handle of the event log API.
 const NilHandle EvtHandle = 0
 
-// Close 关闭EvtHandle句柄。
+// Close releases the handle.
 func (h EvtHandle) Close() error {
 	return evtClose(h)
 }
@@ -47,7 +49,7 @@ const (
 	ERROR_EVT_CHANNEL_NOT_FOUND syscall.Errno = 15007
 )
 
-// EvtSubscribeFlag 定义订阅开始的时间点。
+// EvtSubscribeFlag selects where a subscription starts.
 type EvtSubscribeFlag uint32
 
 const (
@@ -59,7 +61,7 @@ const (
 	EvtSubscribeStrict              EvtSubscribeFlag = 0x10000
 )
 
-// EvtRenderFlag 定义渲染内容类型。
+// EvtRenderFlag selects what EvtRender renders.
 type EvtRenderFlag uint32
 
 const (
@@ -68,7 +70,7 @@ const (
 	EvtRenderBookmark
 )
 
-// EvtRenderContextFlag 定义渲染上下文访问类型。
+// EvtRenderContextFlag selects what a render context allows.
 type EvtRenderContextFlag uint32
 
 const (
@@ -77,7 +79,7 @@ const (
 	EvtRenderContextUser
 )
 
-// EvtFormatMessageFlag 定义消息格式类型。
+// EvtFormatMessageFlag selects the part of an event that EvtFormatMessage formats.
 type EvtFormatMessageFlag uint32
 
 const (
@@ -92,7 +94,7 @@ const (
 	EvtFormatMessageXml
 )
 
-// EvtQueryFlag 定义查询行为选项。
+// EvtQueryFlag selects how EvtQuery reads the log.
 type EvtQueryFlag uint32
 
 const (
@@ -103,7 +105,7 @@ const (
 	EvtQueryTolerateQueryErrors EvtQueryFlag = 0x1000
 )
 
-// EvtOpenLogFlag 定义打开日志的类型。
+// EvtOpenLogFlag says whether the path of EvtOpenLog names a channel or a file.
 type EvtOpenLogFlag uint32
 
 const (
@@ -111,7 +113,7 @@ const (
 	EvtOpenFilePath    EvtOpenLogFlag = 0x2
 )
 
-// EvtSeekFlag 定义搜索方向。
+// EvtSeekFlag selects the direction in which EvtSeek searches.
 type EvtSeekFlag uint32
 
 const (
@@ -123,7 +125,7 @@ const (
 	EvtSeekStrict             EvtSeekFlag = 0x10000
 )
 
-// EvtSystemPropertyID 标识系统属性的类型。
+// EvtSystemPropertyID identifies a property of the system of an event.
 type EvtSystemPropertyID uint32
 
 const (
@@ -148,7 +150,7 @@ const (
 	EvtSystemPropertyIdEND
 )
 
-// EvtVariantType 定义EVT_VARIANT类型。
+// EvtVariantType is the type of the value of an EVT_VARIANT.
 type EvtVariantType uint32
 
 const (
@@ -179,7 +181,7 @@ const (
 	EvtVariantTypeArray EvtVariantType = 128
 )
 
-// EvtVariant 对应Windows的EVT_VARIANT结构。
+// EvtVariant mirrors the Win32 EVT_VARIANT structure.
 type EvtVariant struct {
 	Value [8]byte
 	Count uint32
@@ -194,7 +196,7 @@ func (v EvtVariant) ValueAsUintPtr() uintptr { return *(*uintptr)(unsafe.Pointer
 func (v EvtVariant) ValueAsFloat32() float32 { return *(*float32)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsFloat64() float64 { return *(*float64)(unsafe.Pointer(&v.Value)) }
 
-// EvtPublisherMetadataPropertyID 定义发布者元数据属性。
+// EvtPublisherMetadataPropertyID identifies a property of the metadata of a publisher.
 type EvtPublisherMetadataPropertyID uint32
 
 const (
@@ -229,7 +231,7 @@ const (
 	EvtPublisherMetadataKeywordMessageID
 )
 
-// EvtEventMetadataPropertyID 定义事件元数据属性。
+// EvtEventMetadataPropertyID identifies a property of the metadata of an event.
 type EvtEventMetadataPropertyID uint32
 
 const (
@@ -244,7 +246,7 @@ const (
 	EventMetadataEventTemplate
 )
 
-// EvtObjectArrayPropertyHandle 数组属性句柄。
+// EvtObjectArrayPropertyHandle is the handle of an array property of the event log API.
 type EvtObjectArrayPropertyHandle uint32
 
 func (h EvtObjectArrayPropertyHandle) Close() error {
@@ -253,7 +255,7 @@ func (h EvtObjectArrayPropertyHandle) Close() error {
 
 var _ io.Closer = EvtObjectArrayPropertyHandle(0)
 
-// EventLevel 标识事件的六个级别。
+// EventLevel is the level of an event, from critical to verbose.
 type EventLevel uint16
 
 const (
@@ -282,7 +284,7 @@ func (et EventLevel) String() string {
 	return fmt.Sprintf("Level(%d)", et)
 }
 
-// EVT_EXPORTLOG_FLAGS 用于EvtExportLog的标志。
+// EVT_EXPORTLOG_FLAGS holds the flags of EvtExportLog.
 type EVT_EXPORTLOG_FLAGS uint32
 
 const (
@@ -306,13 +308,11 @@ func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags E
 	return EvtHandle(h), err
 }
 
-// ExportLog 将事件日志导出到指定的 .evtx 文件。
+// ExportLog writes events of a log to the file targetFilePath.
 //
-//	session        - 会话句柄，0 表示本地会话。
-//	path           - 通道名称（如 "System"、"Security"）或 .evtx 文件的完整路径。
-//	targetFilePath - 导出的目标 .evtx 文件路径。
-//	query          - 查询条件 XML，为空时导出所有事件。
-//	flags          - 导出标志，指定 path 参数的类型和其他选项。
+// The session selects the computer, and zero the local one. The path names a
+// channel, such as "System", or a file, and flags says which. The query
+// selects the events, and an empty query exports every event.
 func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_EXPORTLOG_FLAGS) error {
 	pathPtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -387,7 +387,8 @@ func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *ui
 	return EvtHandle(h), err
 }
 
-// IsAvailable 检查 wevtapi DLL 是否可加载。
+// IsAvailable reports whether Windows has the event log API, which Windows
+// Vista and later have.
 func IsAvailable() (bool, error) {
 	h, err := syscall.LoadLibrary("wevtapi.dll")
 	if err != nil {
@@ -401,7 +402,7 @@ func IsAvailable() (bool, error) {
 	return true, nil
 }
 
-// EvtQuery 对通道或日志文件执行查询。
+// EvtQuery runs a query on a channel or a log file and returns a result set.
 func EvtQuery(session EvtHandle, path, query string, flags EvtQueryFlag) (EvtHandle, error) {
 	var pathPtr, queryPtr *uint16
 	var err error
@@ -420,7 +421,7 @@ func EvtQuery(session EvtHandle, path, query string, flags EvtQueryFlag) (EvtHan
 	return evtQuery(session, pathPtr, queryPtr, uint32(flags))
 }
 
-// Subscribe 创建事件订阅。
+// Subscribe subscribes to the events that a query selects.
 func Subscribe(session EvtHandle, signalEvent windows.Handle, channelPath, query string, bookmark EvtHandle, flags EvtSubscribeFlag) (EvtHandle, error) {
 	var cp, q *uint16
 	var err error
@@ -439,7 +440,7 @@ func Subscribe(session EvtHandle, signalEvent windows.Handle, channelPath, query
 	return evtSubscribe(session, uintptr(signalEvent), cp, q, bookmark, 0, 0, flags)
 }
 
-// EventHandles 从订阅中读取事件句柄。
+// EventHandles reads the next events of a subscription.
 func EventHandles(subscription EvtHandle, maxHandles int) ([]EvtHandle, error) {
 	if maxHandles < 1 {
 		return nil, fmt.Errorf("maxHandles must be > 0")
@@ -456,7 +457,7 @@ func EventHandles(subscription EvtHandle, maxHandles int) ([]EvtHandle, error) {
 	return handles[:numRead], nil
 }
 
-// RenderEventXML 将事件句柄渲染为XML。
+// RenderEventXML writes the event as XML into out.
 func RenderEventXML(eventHandle EvtHandle, renderBuf []byte, out *ByteBuffer) error {
 	var bufferUsed, propertyCount uint32
 	err := evtRender(0, eventHandle, EvtRenderEventXml,
@@ -476,7 +477,7 @@ func RenderEventXML(eventHandle EvtHandle, renderBuf []byte, out *ByteBuffer) er
 	return err
 }
 
-// CreateBookmarkFromXML 从XML创建书签。
+// CreateBookmarkFromXML returns the bookmark that the XML of a bookmark records.
 func CreateBookmarkFromXML(bookmarkXML string) (EvtHandle, error) {
 	utf16, err := syscall.UTF16PtrFromString(bookmarkXML)
 	if err != nil {
@@ -485,7 +486,8 @@ func CreateBookmarkFromXML(bookmarkXML string) (EvtHandle, error) {
 	return evtCreateBookmark(utf16)
 }
 
-// CreateRenderContext 创建渲染上下文。
+// CreateRenderContext returns the context that selects the properties that
+// EvtRender renders.
 func CreateRenderContext(valuePaths []string, flag EvtRenderContextFlag) (EvtHandle, error) {
 	paths := make([]*uint16, len(valuePaths))
 	for i, p := range valuePaths {
@@ -502,7 +504,7 @@ func CreateRenderContext(valuePaths []string, flag EvtRenderContextFlag) (EvtHan
 	return evtCreateRenderContext(uint32(len(paths)), pathsAddr, flag)
 }
 
-// OpenPublisherMetadata 打开发布者的元数据。
+// OpenPublisherMetadata opens the metadata of a publisher.
 func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32) (EvtHandle, error) {
 	p, err := syscall.UTF16PtrFromString(publisherName)
 	if err != nil {
@@ -511,19 +513,11 @@ func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32)
 	return evtOpenPublisherMetadata(session, p, nil, lang, 0)
 }
 
-// FormatMessageById 获取指定 EventID 的消息模板。
-//
-// 不需要事件句柄，直接通过 Provider 名称和 EventID 获取消息模板。
-// 使用 EvtFormatMessageId 标志获取带 %1 %2 占位符的原始模板。
-//
-// 参数：
-//   - publisherName: Provider 名称（如 "ESENT"、"Microsoft-Windows-Security-Auditing"）
-//   - eventID: 事件 ID（如 102、4624）
-//   - lang: 语言 LCID（如 1033=en-US、2052=zh-CN）
-//
-// 返回：
-//   - 消息模板字符串（带 %1 %2 占位符）
-//   - 错误（如果 API 调用失败）
+// FormatMessageById returns the template of the message of an event, with
+// its placeholders such as %1 and %2. It needs no event handle: the name of
+// the publisher and the identifier of the event lead to the message in the
+// metadata of the publisher. lang is the LCID of the language, such as 1033
+// for en-US.
 func FormatMessageById(publisherName string, eventID uint32, lang uint32) (string, error) {
 	ph, err := OpenPublisherMetadata(0, publisherName, lang)
 	if err != nil {
@@ -538,7 +532,7 @@ func FormatMessageById(publisherName string, eventID uint32, lang uint32) (strin
 		return "", fmt.Errorf("EvtFormatMessage(%s, %d) size: %w", publisherName, eventID, err)
 	}
 
-	// 如果 bufferUsed 为 0，说明没有消息
+	// A length of zero means that the event has no message.
 	if bufferUsed == 0 {
 		return "", nil
 	}
@@ -587,7 +581,8 @@ func Channels() ([]string, error) {
 	return channels, nil
 }
 
-// EvtVariantData 从EvtVariant中读取类型化数据。
+// EvtVariantData returns the value of an EVT_VARIANT as a value of Go. The
+// buffer holds the data that a pointer variant refers to.
 func EvtVariantData(v EvtVariant, buf []byte) (any, error) {
 	typ := v.Type & EvtVariantTypeMask
 	switch typ {
@@ -661,7 +656,7 @@ func readVariantSID(v EvtVariant, buf []byte) (*windows.SID, error) {
 	return sidPtr.Copy()
 }
 
-// Publishers 返回排序后的事件发布者列表。
+// Publishers returns the names of the publishers of the event log, sorted.
 func Publishers() ([]string, error) {
 	enumerator, err := evtOpenPublisherEnum(0, 0)
 	if err != nil {

@@ -15,13 +15,14 @@ import (
 // call needs.
 var ErrUnsupported = errors.New("not supported on this version of Windows")
 
-// WfpSession 封装 WFP 引擎会话生命周期，避免重复打开/关闭引擎。
+// WfpSession keeps a session with the filter engine open for the calls that
+// need one.
 type WfpSession struct {
 	engine windows.Handle
 	closed bool
 }
 
-// NewWfpSession 创建并打开一个 WFP 引擎会话。
+// NewWfpSession opens a session with the filter engine.
 func NewWfpSession() (*WfpSession, error) {
 	session := FwpmSession0{
 		DisplayData: FwpmDisplayData0{
@@ -39,7 +40,7 @@ func NewWfpSession() (*WfpSession, error) {
 	return &WfpSession{engine: h}, nil
 }
 
-// Close 关闭 WFP 引擎会话。
+// Close releases the session.
 func (s *WfpSession) Close() error {
 	if s.closed {
 		return nil
@@ -50,7 +51,7 @@ func (s *WfpSession) Close() error {
 
 var _ io.Closer = (*WfpSession)(nil)
 
-// Callouts 枚举所有 WFP 标注。
+// Callouts returns the callouts of the filter engine.
 func (s *WfpSession) Callouts() ([]FwpmCallout, error) {
 	enumH, err := FwpmCalloutCreateEnumHandle(s.engine, nil)
 	if err != nil {
@@ -78,7 +79,7 @@ func (s *WfpSession) Callouts() ([]FwpmCallout, error) {
 	return result, nil
 }
 
-// Filters 枚举所有 WFP 过滤器。
+// Filters returns the filters of the filter engine.
 func (s *WfpSession) Filters() ([]FwpmFilter, error) {
 	enumH, err := FwpmFilterCreateEnumHandle(s.engine, nil)
 	if err != nil {

@@ -1,5 +1,7 @@
 //go:build windows
 
+// Package network reads the endpoints, the interfaces and the neighbour
+// tables of the network of Windows, and the filters of its filter platform.
 package network
 
 import (
@@ -13,7 +15,7 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// MIB_TCPROW_OWNER_PID 表示 MIB_TCPROW_OWNER_PID 结构，包含 TCP 连接信息及所属进程 PID。
+// MIB_TCPROW_OWNER_PID is a TCP connection of IPv4 and the process that holds it.
 type MIB_TCPROW_OWNER_PID struct {
 	DwState      uint32
 	DwLocalAddr  uint32
@@ -23,7 +25,7 @@ type MIB_TCPROW_OWNER_PID struct {
 	DwOwningPid  uint32
 }
 
-// MIB_TCP6ROW_OWNER_PID 表示 MIB_TCP6ROW_OWNER_PID 结构，包含 IPv6 TCP 连接信息及所属进程 PID。
+// MIB_TCP6ROW_OWNER_PID is a TCP connection of IPv6 and the process that holds it.
 type MIB_TCP6ROW_OWNER_PID struct {
 	LocalAddr     [16]byte
 	LocalScopeId  uint32
@@ -35,14 +37,14 @@ type MIB_TCP6ROW_OWNER_PID struct {
 	DwOwningPid   uint32
 }
 
-// MIB_UDPROW_OWNER_PID 表示 MIB_UDPROW_OWNER_PID 结构，包含 UDP 端点信息及所属进程 PID。
+// MIB_UDPROW_OWNER_PID is a UDP endpoint of IPv4 and the process that holds it.
 type MIB_UDPROW_OWNER_PID struct {
 	DwLocalAddr uint32
 	DwLocalPort uint32
 	DwOwningPid uint32
 }
 
-// MIB_UDP6ROW_OWNER_PID 表示 MIB_UDP6ROW_OWNER_PID 结构，包含 IPv6 UDP 端点信息及所属进程 PID。
+// MIB_UDP6ROW_OWNER_PID is a UDP endpoint of IPv6 and the process that holds it.
 type MIB_UDP6ROW_OWNER_PID struct {
 	LocalAddr    [16]byte
 	LocalScopeId uint32
@@ -50,7 +52,7 @@ type MIB_UDP6ROW_OWNER_PID struct {
 	DwOwningPid  uint32
 }
 
-// InterfaceInfo 表示网络接口信息。
+// InterfaceInfo describes an interface of the network.
 type InterfaceInfo struct {
 	Name        string
 	Description string
@@ -60,14 +62,14 @@ type InterfaceInfo struct {
 	Speed       uint64
 }
 
-// ARPEntry 表示 ARP 表条目。
+// ARPEntry is an entry of the table that maps addresses of IPv6 and IPv4.
 type ARPEntry struct {
 	IP      string
 	MAC     []byte
 	IfIndex uint32
 }
 
-// RouteEntry 表示路由表条目。
+// RouteEntry is an entry of the routing table.
 type RouteEntry struct {
 	Destination net.IPNet
 	NextHop     net.IP
@@ -82,7 +84,7 @@ const (
 	UDP_TABLE_OWNER_PID     = 1
 )
 
-// MibTCPState 常量定义 TCP 连接状态枚举值。
+// MibTCPState is the state of a TCP connection.
 const (
 	MibTCPStateClosed = iota + 1
 	MibTCPStateListen
@@ -98,7 +100,7 @@ const (
 	MibTCPStateDeleteTCB
 )
 
-// TCPState 将 TCP 状态数值转换为可读的字符串描述。
+// TCPState returns the name of the state of a TCP connection.
 func TCPState(state uint32) string {
 	switch state {
 	case MibTCPStateClosed:
@@ -130,7 +132,7 @@ func TCPState(state uint32) string {
 	}
 }
 
-// InetNtoa 将 32 位网络字节序的 IPv4 地址转换为字符串。
+// InetNtoa returns the dotted form of an IPv4 address in network byte order.
 func InetNtoa(addr uint32) string {
 	return net.IPv4(
 		byte(addr>>24),
@@ -140,17 +142,17 @@ func InetNtoa(addr uint32) string {
 	).String()
 }
 
-// InetNtoa6 将 128 位网络字节序的 IPv6 地址转换为字符串。
+// InetNtoa6 returns the text form of an IPv6 address in network byte order.
 func InetNtoa6(addr [16]byte) string {
 	return net.IP(addr[:]).String()
 }
 
-// Ntohs 将网络字节序（大端）的 16 位端口值转换为主机字节序。
+// Ntohs returns a port in host byte order from network byte order.
 func Ntohs(port uint32) uint16 {
 	return uint16((port>>8)|(port<<8)) & 0xffff
 }
 
-// CalloutInfo 存储 WFP 标注信息。
+// CalloutInfo describes a callout of the filter platform.
 type CalloutInfo struct {
 	CalloutId   uint32
 	CalloutKey  windows.GUID
@@ -158,7 +160,7 @@ type CalloutInfo struct {
 	Description string
 }
 
-// FwpmCallout 存储完整的 WFP 标注数据。
+// FwpmCallout holds a callout with its display data and its provider.
 type FwpmCallout struct {
 	CalloutKey   windows.GUID
 	Name         string
@@ -170,7 +172,7 @@ type FwpmCallout struct {
 	CalloutId    uint32
 }
 
-// FwpmFilter 存储完整的 WFP 过滤器数据。
+// FwpmFilter holds a filter with its conditions and its action.
 type FwpmFilter struct {
 	FilterKey           windows.GUID
 	Name                string
@@ -210,12 +212,12 @@ func readRows[T any](buffer []byte, numEntries uint32) ([]T, error) {
 	return rows, nil
 }
 
-// Tcp4Endpoints 返回所有 IPv4 TCP 端点条目。
+// Tcp4Endpoints returns the TCP connections of IPv4.
 func Tcp4Endpoints() ([]MIB_TCPROW_OWNER_PID, error) {
 	return tcpEndpoints(MIB_TCPROW_OWNER_PID{}, AF_INET, TCP_TABLE_OWNER_PID_ALL)
 }
 
-// Tcp6Endpoints 返回所有 IPv6 TCP 端点条目。
+// Tcp6Endpoints returns the TCP connections of IPv6.
 func Tcp6Endpoints() ([]MIB_TCP6ROW_OWNER_PID, error) {
 	return tcpEndpoints(MIB_TCP6ROW_OWNER_PID{}, AF_INET6, TCP_TABLE_OWNER_PID_ALL)
 }
@@ -245,12 +247,12 @@ func tcpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 	return readRows[T](buf, binary.LittleEndian.Uint32(buf[:4]))
 }
 
-// Udp4Endpoints 返回所有 IPv4 UDP 端点条目。
+// Udp4Endpoints returns the UDP endpoints of IPv4.
 func Udp4Endpoints() ([]MIB_UDPROW_OWNER_PID, error) {
 	return udpEndpoints(MIB_UDPROW_OWNER_PID{}, AF_INET, UDP_TABLE_OWNER_PID)
 }
 
-// Udp6Endpoints 返回所有 IPv6 UDP 端点条目。
+// Udp6Endpoints returns the UDP endpoints of IPv6.
 func Udp6Endpoints() ([]MIB_UDP6ROW_OWNER_PID, error) {
 	return udpEndpoints(MIB_UDP6ROW_OWNER_PID{}, AF_INET6, UDP_TABLE_OWNER_PID)
 }
@@ -280,9 +282,8 @@ func udpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 	return readRows[T](buf, binary.LittleEndian.Uint32(buf[:4]))
 }
 
-// WfpCallouts 枚举所有 WFP 标注。
-//
-//	session - 可选的 WFP 会话；省略时自动创建并关闭。
+// WfpCallouts returns the callouts of the filter engine. It uses the session
+// that the caller passes, or a session of its own.
 func WfpCallouts(session ...*WfpSession) ([]FwpmCallout, error) {
 	if len(session) > 0 {
 		return session[0].Callouts()
@@ -295,9 +296,8 @@ func WfpCallouts(session ...*WfpSession) ([]FwpmCallout, error) {
 	return s.Callouts()
 }
 
-// WfpFilters 枚举所有 WFP 过滤器。
-//
-//	session - 可选的 WFP 会话；省略时自动创建并关闭。
+// WfpFilters returns the filters of the filter engine. It uses the session
+// that the caller passes, or a session of its own.
 func WfpFilters(session ...*WfpSession) ([]FwpmFilter, error) {
 	if len(session) > 0 {
 		return session[0].Filters()
@@ -310,7 +310,7 @@ func WfpFilters(session ...*WfpSession) ([]FwpmFilter, error) {
 	return s.Filters()
 }
 
-// Interfaces 返回所有网络接口信息。
+// Interfaces returns the interfaces of the network.
 func Interfaces() ([]InterfaceInfo, error) {
 	buf, err := winapi.BufferQuery(winapi.FuncStrategy(func(buf []byte) (int, error) {
 		var bufSize uint32 = uint32(len(buf))
@@ -374,7 +374,7 @@ func Interfaces() ([]InterfaceInfo, error) {
 	return ifaces, nil
 }
 
-// ARP 返回 ARP 表条目。
+// ARP returns the entries of the table that maps addresses to hardware.
 func ARP() ([]ARPEntry, error) {
 	var table unsafe.Pointer
 	err := winapi.GetIpNetTable2(windows.AF_UNSPEC, &table)
@@ -425,7 +425,7 @@ func ARP() ([]ARPEntry, error) {
 	return entries, nil
 }
 
-// Route 返回路由表条目。
+// Route returns the entries of the routing table.
 func Route() ([]RouteEntry, error) {
 	var table unsafe.Pointer
 	err := winapi.GetIpForwardTable2(windows.AF_UNSPEC, &table)

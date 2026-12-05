@@ -1,6 +1,6 @@
 //go:build windows
 
-// Package dns 提供 Windows DNS 缓存信息查询功能。
+// Package dns reads the cache of the resolver of Windows.
 package dns
 
 import (
@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// DNSEntry 表示 DNS 缓存条目。
+// DNSEntry is an entry of the cache of the resolver.
 type DNSEntry struct {
 	Name string
 	Data net.IP
@@ -20,7 +20,7 @@ type DNSEntry struct {
 	TTL  uint32
 }
 
-// Cache 返回当前 DNS 缓存内容。
+// Cache returns the entries of the cache of the resolver.
 func Cache() ([]DNSEntry, error) {
 	var table unsafe.Pointer
 	if err := winapi.DnsGetCacheDataTable(&table); err != nil {

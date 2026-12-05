@@ -39,7 +39,7 @@ func TestExpandSystemRoot_Replaced(t *testing.T) {
 }
 
 func TestExpandSystemRoot_MultiplePrefixes(t *testing.T) {
-	// Multiple \SystemRoot occurrences — only the first should be replaced.
+	// Multiple \SystemRoot occurrences. only the first should be replaced.
 	got := ExpandSystemRoot(`\SystemRoot\foo\SystemRoot\bar`)
 	count := strings.Count(got, `\SystemRoot`)
 	if count != 1 {

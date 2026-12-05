@@ -263,19 +263,19 @@ func TestQueryMultiWQL(t *testing.T) {
 		name string
 		wql  string
 	}{
-		// 少列+少行
+		// few columns, few rows
 		{name: "BIOS", wql: "SELECT * FROM Win32_BIOS"},
-		// 多列+多行（discoverColumns + 行遍历都压力大）
+		// many columns and rows
 		{name: "QFE", wql: "SELECT * FROM Win32_QuickFixEngineering"},
-		// 中等列+多行
+		// some columns, many rows
 		{name: "Service", wql: "SELECT Name, State, StartMode FROM Win32_Service"},
-		// 单列
+		// one column
 		{name: "CompName", wql: "SELECT Name FROM Win32_ComputerSystem"},
-		// 指定列而非 SELECT *
+		// selected columns instead of SELECT *
 		{name: "OS_Partial", wql: "SELECT Caption, Version, BuildNumber FROM Win32_OperatingSystem"},
 	}
 
-	// 每个查询跑 3 轮积累 ref 压力
+	// Repeat each query, so that a leaked reference shows.
 	for _, q := range queries {
 		for i := 0; i < 3; i++ {
 			t.Run(fmt.Sprintf("%s/run%d", q.name, i+1), func(t *testing.T) {
@@ -308,7 +308,7 @@ func TestQueryStructMultiWQL(t *testing.T) {
 	}
 	defer s.Close()
 
-	// 每个 struct 查询跑 3 轮
+	// Repeat each structured query, so that a leaked reference shows.
 	for i := 0; i < 3; i++ {
 		t.Run(fmt.Sprintf("BIOS/%d", i+1), func(t *testing.T) {
 			var bios []BIOS

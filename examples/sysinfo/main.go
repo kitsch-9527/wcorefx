@@ -1,6 +1,9 @@
 // Command sysinfo prints a summary of the Windows system it runs on.
 //
 //	go run github.com/kitsch-9527/wcorefx/examples/sysinfo
+//
+// Command sysinfo prints the version, the processor, the memory and the
+// host of Windows.
 package main
 
 import (

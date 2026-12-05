@@ -1,5 +1,6 @@
 //go:build windows
 
+// Package registry reads and writes the registry of Windows.
 package registry
 
 import (
@@ -17,17 +18,21 @@ import (
 // HKLM\SOFTWARE\Wow6432Node (the 32-bit view). To access the native
 // 64-bit view, OR KEY_WOW64_64KEY into the desired access mask.
 //
-//	// 32-bit process → open the 64-bit SOFTWARE hive
+//	// A 32-bit process opens the 64-bit SOFTWARE key
 //	k, err := registry.OpenKeyWithFlags(path, registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
 //
 // On native 32-bit Windows these flags are ignored.
 const KEY_WOW64_64KEY = windows.KEY_WOW64_64KEY
 
-// ValueInfo 表示注册表值的信息
+// ValueInfo is a value of the registry.
 type ValueInfo struct {
-	Name  string // 值名称
-	Type  string // 值类型（如 REG_SZ, REG_DWORD, REG_EXPAND_SZ 等）
-	Value any    // 值的原始数据（string, uint64, []byte, []string）
+	// Name is the name of the value.
+	Name string
+	// Type is the type of the value, such as REG_SZ, REG_DWORD or REG_EXPAND_SZ.
+	Type string
+	// Value holds the data of the value: a string, a uint64, a []byte or a
+	// []string, as the type of the value requires.
+	Value any
 }
 
 var rootKeyMap = map[string]registry.Key{
@@ -43,13 +48,13 @@ var rootKeyMap = map[string]registry.Key{
 	"HKCC":                registry.CURRENT_CONFIG,
 }
 
-// ParsePath 解析注册表路径，返回根键和子键。
-// 例如 "HKLM\Software\Foo" -> (LOCAL_MACHINE, "Software\Foo", nil)
+// ParsePath splits a registry path into the root key and the subkey, such
+// as "HKLM\Software\Foo" into LOCAL_MACHINE and "Software\Foo".
 func ParsePath(path string) (registry.Key, string, error) {
 	return parsePath(path)
 }
 
-// parsePath 解析注册表路径，返回根键和子键
+// parsePath splits the path into the root key and the subkey.
 func parsePath(path string) (registry.Key, string, error) {
 	parts := strings.SplitN(path, "\\", 2)
 	if len(parts) < 2 {
@@ -63,20 +68,13 @@ func parsePath(path string) (registry.Key, string, error) {
 	return rootKey, parts[1], nil
 }
 
-// OpenKeyWithFlags 以自定义访问标志打开注册表键。
+// OpenKeyWithFlags opens the key at path with the access rights of the
+// caller, which the other functions of the package do not allow: it passes
+// the mask through, so that the caller can select the 64-bit or the 32-bit
+// view of the registry. The caller closes the key.
 //
-// 相比 OpenKey 固定 samDesired 的便利函数（EnumValues / EnumSubKeys 等），
-// OpenKeyWithFlags 将完整访问掩码交由调用方控制，适用于需要指定
-// KEY_WOW64_64KEY / KEY_WOW64_32KEY 等 WoW64 标志的场景。
-//
-// 调用方必须对返回的 Key 调用 Close()。
-//
-//	// 32-bit 进程打开 64-bit 注册表视图
 //	k, err := registry.OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`,
-//	    registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
-//	if err != nil { ... }
-//	defer k.Close()
-//	// 用 k.ReadValueNames / k.GetStringValue 等操作
+//		registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
 func OpenKeyWithFlags(p string, desiredAccess uint32) (registry.Key, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -89,10 +87,7 @@ func OpenKeyWithFlags(p string, desiredAccess uint32) (registry.Key, error) {
 	return k, nil
 }
 
-// CheckPath 检查注册表路径是否存在
-//
-//	p - 完整的注册表路径（如HKLM\Software\Microsoft）
-//	返回 - 路径存在返回true，否则返回false
+// CheckPath reports whether the registry path exists.
 func CheckPath(p string) bool {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -106,12 +101,7 @@ func CheckPath(p string) bool {
 	return true
 }
 
-// GetValue 获取注册表字符串值
-//
-//	p - 完整的注册表路径
-//	key - 注册表项名称
-//	返回 - 字符串值
-//	返回 - 错误信息
+// Value returns the string value name of the key at path.
 func Value(p string, key string) (string, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -129,11 +119,7 @@ func Value(p string, key string) (string, error) {
 	return s, nil
 }
 
-// EnumValues 枚举指定注册表路径下的所有值
-//
-//	p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
-//	返回 - 值信息列表
-//	返回 - 错误信息
+// EnumValues returns the values of the key at path.
 func EnumValues(p string) ([]ValueInfo, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -194,11 +180,7 @@ func EnumValues(p string) ([]ValueInfo, error) {
 	return values, nil
 }
 
-// EnumSubKeys 枚举指定注册表路径下的所有子键
-//
-//	p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
-//	返回 - 子键名称列表
-//	返回 - 错误信息
+// EnumSubKeys returns the names of the subkeys of the key at path.
 func EnumSubKeys(p string) ([]string, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -217,12 +199,7 @@ func EnumSubKeys(p string) ([]string, error) {
 	return names, nil
 }
 
-// SetString 设置注册表字符串值 (REG_SZ)。
-//
-//	path  - 完整的注册表路径（如 HKLM\Software\MyKey）
-//	key   - 值名称
-//	value - 要设置的字符串值
-//	返回 - 错误信息
+// SetString sets the string value name of the key at path, as REG_SZ.
 func SetString(path, key, value string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -236,12 +213,7 @@ func SetString(path, key, value string) error {
 	return k.SetStringValue(key, value)
 }
 
-// SetDWORD 设置注册表 DWORD 值 (REG_DWORD)。
-//
-//	path  - 完整的注册表路径
-//	key   - 值名称
-//	value - 要设置的 DWORD 值
-//	返回 - 错误信息
+// SetDWORD sets the 32-bit value name of the key at path, as REG_DWORD.
 func SetDWORD(path, key string, value uint32) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -255,10 +227,7 @@ func SetDWORD(path, key string, value uint32) error {
 	return k.SetDWordValue(key, value)
 }
 
-// CreateKey 创建注册表键。
-//
-//	path - 完整的注册表路径
-//	返回 - 错误信息
+// CreateKey creates the key at path, and the keys above it.
 func CreateKey(path string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -272,10 +241,7 @@ func CreateKey(path string) error {
 	return nil
 }
 
-// DeleteKey 删除注册表键及其所有子键。
-//
-//	path - 完整的注册表路径
-//	返回 - 错误信息
+// DeleteKey removes the key at path with its subkeys.
 func DeleteKey(path string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -288,11 +254,7 @@ func DeleteKey(path string) error {
 	return nil
 }
 
-// DeleteValue 删除注册表值。
-//
-//	path - 完整的注册表路径
-//	key  - 要删除的值名称
-//	返回 - 错误信息
+// DeleteValue removes the value name of the key at path.
 func DeleteValue(path, key string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -306,7 +268,7 @@ func DeleteValue(path, key string) error {
 	return k.DeleteValue(key)
 }
 
-// typeName 将注册表值类型转换为字符串表示
+// typeName returns the name of a type of registry value.
 func typeName(t uint32) string {
 	switch t {
 	case registry.NONE:

@@ -15,7 +15,7 @@ func TestFormatMessageById_InvalidPublisher_ReturnsError(t *testing.T) {
 
 func TestFormatMessageById_NonExistentEventID_NoPanic(t *testing.T) {
 	// Valid publisher but non-existent event ID should not panic.
-	// It may return empty string with nil error or an error — both are acceptable
+	// It may return empty string with nil error or an error. both are acceptable
 	// as long as it does not panic and handles handle lifecycle correctly.
 	defer func() {
 		if r := recover(); r != nil {
@@ -35,6 +35,6 @@ func TestFormatMessageById_RepeatedCalls_NoHandleLeak(t *testing.T) {
 		_, _ = FormatMessageById("NONEXISTENT_PUBLISHER_XYZ_FOR_TEST_98765", uint32(i), 1033)
 	}
 	// If handles leaked, subsequent valid call might fail due to handle exhaustion.
-	// This is a best-effort check — the real assertion is that the function
+	// This is a best-effort check. the real assertion is that the function
 	// properly defers ph.Close() in all paths.
 }

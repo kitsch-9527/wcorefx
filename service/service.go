@@ -1,6 +1,7 @@
 //go:build windows
 
-// Package service 提供 Windows 服务枚举和信息查询功能。
+// Package service lists the services and the drivers of Windows and reports
+// their state and their configuration.
 package service
 
 import (
@@ -41,7 +42,7 @@ const (
 	serviceQueryStatus = 0x00004
 )
 
-// ServiceInfo 表示 Windows 服务信息。
+// ServiceInfo describes a service of Windows.
 type ServiceInfo struct {
 	Name        string
 	DisplayName string
@@ -53,7 +54,7 @@ type ServiceInfo struct {
 	ServiceType string
 }
 
-// statusString 将服务状态常量转换为可读字符串。
+// statusString returns the name of a state of a service.
 func statusString(s uint32) string {
 	switch s {
 	case serviceStopped:
@@ -75,7 +76,7 @@ func statusString(s uint32) string {
 	}
 }
 
-// serviceTypeString 将服务类型常量转换为可读字符串。
+// serviceTypeString returns the name of the kind of a service.
 func serviceTypeString(s uint32) string {
 	switch {
 	case s&serviceTypeInteractive != 0:
@@ -93,7 +94,7 @@ func serviceTypeString(s uint32) string {
 	}
 }
 
-// startTypeString 将启动类型常量转换为可读字符串。
+// startTypeString returns the name of the way in which a service starts.
 func startTypeString(s uint32) string {
 	switch s {
 	case startBoot:
@@ -111,7 +112,7 @@ func startTypeString(s uint32) string {
 	}
 }
 
-// openSCM 打开服务控制管理器。
+// openSCM opens the service control manager of the local computer.
 func openSCM() (windows.Handle, error) {
 	h, err := openSCManager(nil, nil, scManagerAllAccess)
 	if err != nil {
@@ -120,7 +121,8 @@ func openSCM() (windows.Handle, error) {
 	return h, nil
 }
 
-// ListDrivers 返回所有内核驱动和文件系统驱动列表，包含启动类型。
+// ListDrivers returns the kernel drivers and the file system drivers of the
+// system, with the way in which each starts.
 func ListDrivers() ([]ServiceInfo, error) {
 	scm, err := openSCM()
 	if err != nil {
@@ -172,7 +174,7 @@ func ListDrivers() ([]ServiceInfo, error) {
 	return drivers, nil
 }
 
-// List 返回所有正在运行的服务列表。
+// List returns the services of the system.
 func List() ([]ServiceInfo, error) {
 	scm, err := openSCM()
 	if err != nil {
@@ -228,7 +230,7 @@ func List() ([]ServiceInfo, error) {
 	return services, nil
 }
 
-// Status 返回指定服务的当前状态。
+// Status returns the state of the service that name selects.
 func Status(name string) (ServiceInfo, error) {
 	scm, err := openSCM()
 	if err != nil {
@@ -257,7 +259,7 @@ func Status(name string) (ServiceInfo, error) {
 	return si, nil
 }
 
-// Config 返回指定服务的配置信息。
+// Config returns the configuration of the service that name selects.
 func Config(name string) (ServiceInfo, error) {
 	scm, err := openSCM()
 	if err != nil {
