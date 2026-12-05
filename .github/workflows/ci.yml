@@ -159,9 +159,22 @@ jobs:
             # The annotations of the check show what failed, so that a reader
             # finds the failing tests without opening the log. The shell runs
             # with pipefail, so no command may write into a closed pipe.
+            cat > failing.awk <<'AWK'
+              # Prints the names of the failing tests, and under each the
+              # lines that it wrote before it failed, in the verbose output
+              # of go test.
+              /^=== RUN +/ { current = $3; output[current] = ""; next }
+              /^=== CONT +/ { current = $3; next }
+              /^=== PAUSE +/ { current = ""; next }
+              /^--- FAIL: / { print; print output[$3]; next }
+              /^ +(WARNING: DATA RACE|testing.go: race detected)/ { print; next }
+              /^panic: / { trace = 30 }
+              trace > 0 { print; trace--; next }
+              /^ +/ { if (current != "") output[current] = output[current] "\n" $0 }
+AWK
             if grep -q '^=== RUN' test.log; then
-              grep -E '^(--- FAIL|FAIL|panic:|WARNING: DATA RACE)' test.log > summary.txt || true
-              grep -E '^ +[A-Za-z0-9_./-]+_test\.go:[0-9]+:|^panic:|^\s+/|^goroutine ' test.log > details.txt || true
+              grep -E '^(--- FAIL|FAIL|ok +.*\[build failed\]|panic:)' test.log > summary.txt || true
+              awk -f failing.awk test.log > details.txt || true
             else
               # No test ran: the cause lies at the start of the log.
               awk 'NR <= 40' test.log > summary.txt
