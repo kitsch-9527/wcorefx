@@ -252,94 +252,60 @@ func (f *FwpmFilter0) ToGo() FwpmFilter {
 // FwpmEngineOpen 打开与 WFP 引擎的连接。
 func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte, session *FwpmSession0) (windows.Handle, error) {
 	var engineHandle windows.Handle
-	_, err := winapi.ProcFwpmEngineOpen.CallRet(
-		uintptr(unsafe.Pointer(serverName)),
-		uintptr(authnService),
-		uintptr(unsafe.Pointer(authIdentity)),
-		uintptr(unsafe.Pointer(session)),
-		uintptr(unsafe.Pointer(&engineHandle)),
-	)
+	err := winapi.FwpmEngineOpen(serverName, authnService, authIdentity, unsafe.Pointer(session), &engineHandle)
 	return engineHandle, err
 }
 
 // FwpmEngineClose 关闭与 WFP 引擎的连接。
 func FwpmEngineClose(engineHandle windows.Handle) error {
-	return winapi.ProcFwpmEngineClose.Call(uintptr(engineHandle))
+	return winapi.FwpmEngineClose(engineHandle)
 }
 
 // FwpmFreeMemory 释放 WFP 分配的内存。
 func FwpmFreeMemory(p unsafe.Pointer) {
-	winapi.ProcFwpmFreeMemory.Call(uintptr(p))
+	winapi.FwpmFreeMemory(p)
 }
 
 // FwpmCalloutCreateEnumHandle 创建 WFP 标注枚举句柄。
 func FwpmCalloutCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
-	_, err := winapi.ProcFwpmCalloutCreateEnumHandle.CallRet(
-		uintptr(engineHandle),
-		uintptr(unsafe.Pointer(enumTemplate)),
-		uintptr(unsafe.Pointer(&enumHandle)),
-	)
+	err := winapi.FwpmCalloutCreateEnumHandle(engineHandle, unsafe.Pointer(enumTemplate), &enumHandle)
 	return enumHandle, err
 }
 
 // FwpmCalloutDestroyEnumHandle 销毁 WFP 标注枚举句柄。
 func FwpmCalloutDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
-	return winapi.ProcFwpmCalloutDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
+	return winapi.FwpmCalloutDestroyEnumHandle(engineHandle, enumHandle)
 }
 
 // FwpmCalloutEnum 枚举 WFP 标注。
 func FwpmCalloutEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmCallout0, numReturned *uint32) error {
-	return winapi.ProcFwpmCalloutEnum.Call(
-		uintptr(engineHandle),
-		uintptr(enumHandle),
-		uintptr(numEntries),
-		uintptr(unsafe.Pointer(entries)),
-		uintptr(unsafe.Pointer(numReturned)),
-	)
+	return winapi.FwpmCalloutEnum(engineHandle, enumHandle, numEntries, unsafe.Pointer(entries), numReturned)
 }
 
 // FwpmCalloutGetByKey 通过 GUID 键获取 WFP 标注。
 func FwpmCalloutGetByKey(engineHandle windows.Handle, key *windows.GUID, callout ***FwpmCallout0) error {
-	return winapi.ProcFwpmCalloutGetByKey.Call(
-		uintptr(engineHandle),
-		uintptr(unsafe.Pointer(key)),
-		uintptr(unsafe.Pointer(callout)),
-	)
+	return winapi.FwpmCalloutGetByKey(engineHandle, unsafe.Pointer(key), unsafe.Pointer(callout))
 }
 
 // FwpmFilterCreateEnumHandle 创建 WFP 过滤器枚举句柄。
 func FwpmFilterCreateEnumHandle(engineHandle windows.Handle, enumTemplate *byte) (windows.Handle, error) {
 	var enumHandle windows.Handle
-	_, err := winapi.ProcFwpmFilterCreateEnumHandle.CallRet(
-		uintptr(engineHandle),
-		uintptr(unsafe.Pointer(enumTemplate)),
-		uintptr(unsafe.Pointer(&enumHandle)),
-	)
+	err := winapi.FwpmFilterCreateEnumHandle(engineHandle, unsafe.Pointer(enumTemplate), &enumHandle)
 	return enumHandle, err
 }
 
 // FwpmFilterDestroyEnumHandle 销毁 WFP 过滤器枚举句柄。
 func FwpmFilterDestroyEnumHandle(engineHandle, enumHandle windows.Handle) error {
-	return winapi.ProcFwpmFilterDestroyEnumHandle.Call(uintptr(engineHandle), uintptr(enumHandle))
+	return winapi.FwpmFilterDestroyEnumHandle(engineHandle, enumHandle)
 }
 
 // FwpmFilterEnum 枚举 WFP 过滤器。
 func FwpmFilterEnum(engineHandle, enumHandle windows.Handle, numEntries uint32, entries ***FwpmFilter0, numReturned *uint32) error {
-	return winapi.ProcFwpmFilterEnum.Call(
-		uintptr(engineHandle),
-		uintptr(enumHandle),
-		uintptr(numEntries),
-		uintptr(unsafe.Pointer(entries)),
-		uintptr(unsafe.Pointer(numReturned)),
-	)
+	return winapi.FwpmFilterEnum(engineHandle, enumHandle, numEntries, unsafe.Pointer(entries), numReturned)
 }
 
 // FwpmFilterGetByKey 通过 GUID 键获取 WFP 过滤器。
 func FwpmFilterGetByKey(engineHandle windows.Handle, key *windows.GUID, filter ***FwpmFilter0) error {
-	return winapi.ProcFwpmFilterGetByKey.Call(
-		uintptr(engineHandle),
-		uintptr(unsafe.Pointer(key)),
-		uintptr(unsafe.Pointer(filter)),
-	)
+	return winapi.FwpmFilterGetByKey(engineHandle, unsafe.Pointer(key), unsafe.Pointer(filter))
 }

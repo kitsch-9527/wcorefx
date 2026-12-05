@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -292,23 +291,19 @@ func Config(name string) (ServiceInfo, error) {
 }
 
 func queryConfig(h windows.Handle) (*queryServiceConfigW, error) {
+	// The first call asks for the size that the configuration needs.
 	var bytesNeeded uint32
-	winapi.ProcQueryServiceConfigW.Call(
-		uintptr(h),
-		0,
-		0,
-		uintptr(unsafe.Pointer(&bytesNeeded)),
-	)
+	_ = windows.QueryServiceConfig(h, nil, 0, &bytesNeeded)
 
 	buf := make([]byte, bytesNeeded)
-	err := winapi.ProcQueryServiceConfigW.Call(
-		uintptr(h),
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(bytesNeeded),
-		uintptr(unsafe.Pointer(&bytesNeeded)),
+	err := windows.QueryServiceConfig(
+		h,
+		(*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0])),
+		bytesNeeded,
+		&bytesNeeded,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("QueryServiceConfigW failed: %w", err)
+		return nil, fmt.Errorf("QueryServiceConfig failed: %w", err)
 	}
 	return (*queryServiceConfigW)(unsafe.Pointer(&buf[0])), nil
 }

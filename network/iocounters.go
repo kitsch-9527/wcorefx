@@ -108,7 +108,7 @@ func getIfEntry2(ifIndex uint32) (*mibIfRow2, error) {
 	var row mibIfRow2
 	row.InterfaceIndex = ifIndex
 
-	err := winapi.ProcGetIfEntry2.Call(uintptr(unsafe.Pointer(&row)))
+	err := winapi.GetIfEntry2(unsafe.Pointer(&row))
 	if err != nil {
 		return nil, fmt.Errorf("GetIfEntry2(%d) failed: %w", ifIndex, err)
 	}

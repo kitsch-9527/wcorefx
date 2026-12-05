@@ -8,18 +8,6 @@ import (
 	"testing"
 )
 
-func TestProcIsWow64Process_Loads(t *testing.T) {
-	// Verify the Proc loads without error.
-	// IsWow64Process is available on all 64-bit Windows (XP SP2+).
-	// On 32-bit Windows the DLL entry point doesn't exist — load() will error,
-	// which is also acceptable behavior.
-	p := ProcIsWow64Process
-	_, err := p.CallRet()
-	if err != nil {
-		t.Logf("IsWow64Process not available on this system (expected on 32-bit): %v", err)
-	}
-}
-
 func TestIsWow64_Runs(t *testing.T) {
 	// IsWow64 should never panic or return an error; it should always return a bool.
 	got := IsWow64()

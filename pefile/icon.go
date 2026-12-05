@@ -73,7 +73,7 @@ func ExtractIconBytes(path string) ([]byte, error) {
 		// 无图标或可恢复错误 → nil, nil
 		return nil, nil
 	}
-	defer winapi.ProcDestroyIcon.Call(hIcon)
+	defer winapi.DestroyIcon(winapi.Handle(hIcon))
 
 	// 3. GetIconInfo 获取位图句柄
 	var iconInfo ICONINFO
@@ -99,7 +99,7 @@ func ExtractIconBytes(path string) ([]byte, error) {
 	if hdc == 0 {
 		return nil, nil
 	}
-	defer winapi.ProcDeleteDC.Call(hdc)
+	defer winapi.DeleteDC(winapi.Handle(hdc))
 
 	// 6. 获取 XOR 位图数据（32bpp BGRA）
 	xorData := getDIBits32(hdc, iconInfo.hbmColor, w, h)
@@ -132,14 +132,14 @@ func extractHICON(path string) (uintptr, error) {
 	var hIcon uintptr
 	var iconID uint32
 
-	nIcons, err := winapi.ProcPrivateExtractIconsW.CallRet(
-		uintptr(unsafe.Pointer(pathPtr)), // szFileName
-		0,                                // nIconIndex（第一个）
-		32, 32,                           // cxIcon, cyIcon（请求 32x32）
-		uintptr(unsafe.Pointer(&hIcon)),  // phicon 输出
-		uintptr(unsafe.Pointer(&iconID)), // piconid 输出
-		1,                                // nIcons（请求 1 个）
-		0,                                // flags
+	nIcons, err := winapi.PrivateExtractIcons(
+		pathPtr, // the file
+		0,       // the first icon
+		32, 32,  // the size of the icon
+		(*winapi.Handle)(unsafe.Pointer(&hIcon)),
+		&iconID,
+		1, // one icon
+		0,
 	)
 	if err != nil {
 		// ConvWin32: r1==0 且 GetLastError==0 时返回 EINVAL → 无图标
@@ -156,28 +156,22 @@ func extractHICON(path string) (uintptr, error) {
 
 // getIconInfo 调用 GetIconInfo 获取 HICON 的详细信息。
 func getIconInfo(hIcon uintptr, info *ICONINFO) bool {
-	return winapi.ProcGetIconInfo.Call(
-		hIcon,
-		uintptr(unsafe.Pointer(info)),
-	) == nil
+	return winapi.GetIconInfo(winapi.Handle(hIcon), unsafe.Pointer(info)) == nil
 }
 
 // getBitmapObject 调用 GetObjectW 获取 HBITMAP 的 BITMAP 结构。
 func getBitmapObject(hBitmap uintptr, bmp *BITMAP) bool {
-	return winapi.ProcGetObjectW.Call(
-		hBitmap,
-		uintptr(unsafe.Sizeof(BITMAP{})),
-		uintptr(unsafe.Pointer(bmp)),
-	) == nil
+	n, err := winapi.GetObject(winapi.Handle(hBitmap), int32(unsafe.Sizeof(BITMAP{})), unsafe.Pointer(bmp))
+	return err == nil && n > 0
 }
 
 // createCompatibleDC 调用 CreateCompatibleDC(NULL) 创建屏幕兼容 DC。
 func createCompatibleDC() uintptr {
-	hdc, err := winapi.ProcCreateCompatibleDC.CallRet(0)
+	hdc, err := winapi.CreateCompatibleDC(0)
 	if err != nil {
 		return 0
 	}
-	return hdc
+	return uintptr(hdc)
 }
 
 // getDIBits32 从 HBITMAP 提取 32bpp BGRA 像素数据。
@@ -195,16 +189,15 @@ func getDIBits32(hdc, hBitmap uintptr, w, h int) []byte {
 	bufSize := w * h * 4
 	buf := make([]byte, bufSize)
 
-	err := winapi.ProcGetDIBits.Call(
-		hdc,
-		hBitmap,
-		0, // uStartScan
-		uintptr(h),
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(unsafe.Pointer(&bmi[0])),
+	if _, err := winapi.GetDIBits(
+		winapi.Handle(hdc),
+		winapi.Handle(hBitmap),
+		0, // the first line
+		uint32(h),
+		unsafe.Pointer(&buf[0]),
+		unsafe.Pointer(&bmi[0]),
 		0, // DIB_RGB_COLORS
-	)
-	if err != nil {
+	); err != nil {
 		return nil
 	}
 	return buf
@@ -238,16 +231,15 @@ func getDIBits1bpp(hdc, hBitmap uintptr, w, h int) []byte {
 	bufSize := rowBytes * h
 	buf := make([]byte, bufSize)
 
-	err := winapi.ProcGetDIBits.Call(
-		hdc,
-		hBitmap,
+	if _, err := winapi.GetDIBits(
+		winapi.Handle(hdc),
+		winapi.Handle(hBitmap),
 		0,
-		uintptr(h),
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(unsafe.Pointer(&bmi[0])),
+		uint32(h),
+		unsafe.Pointer(&buf[0]),
+		unsafe.Pointer(&bmi[0]),
 		0, // DIB_RGB_COLORS
-	)
-	if err != nil {
+	); err != nil {
 		return nil
 	}
 	return buf

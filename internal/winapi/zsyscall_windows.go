@@ -40,6 +40,9 @@ func errnoErr(e syscall.Errno) error {
 var (
 	modadvapi32 = windows.NewLazySystemDLL("advapi32.dll")
 	moddbghelp  = windows.NewLazySystemDLL("dbghelp.dll")
+	moddnsapi   = windows.NewLazySystemDLL("dnsapi.dll")
+	modgdi32    = windows.NewLazySystemDLL("gdi32.dll")
+	modiphlpapi = windows.NewLazySystemDLL("iphlpapi.dll")
 	modkernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	modntdll    = windows.NewLazySystemDLL("ntdll.dll")
 	modpsapi    = windows.NewLazySystemDLL("psapi.dll")
@@ -48,8 +51,16 @@ var (
 
 	procBackupEventLogW             = modadvapi32.NewProc("BackupEventLogW")
 	procCloseEventLog               = modadvapi32.NewProc("CloseEventLog")
+	procLookupPrivilegeNameW        = modadvapi32.NewProc("LookupPrivilegeNameW")
 	procOpenEventLogW               = modadvapi32.NewProc("OpenEventLogW")
 	procMiniDumpWriteDump           = moddbghelp.NewProc("MiniDumpWriteDump")
+	procDnsGetCacheDataTable        = moddnsapi.NewProc("DnsGetCacheDataTable")
+	procCreateCompatibleDC          = modgdi32.NewProc("CreateCompatibleDC")
+	procDeleteDC                    = modgdi32.NewProc("DeleteDC")
+	procGetDIBits                   = modgdi32.NewProc("GetDIBits")
+	procGetObjectW                  = modgdi32.NewProc("GetObjectW")
+	procGetExtendedTcpTable         = modiphlpapi.NewProc("GetExtendedTcpTable")
+	procGetExtendedUdpTable         = modiphlpapi.NewProc("GetExtendedUdpTable")
 	procGetConsoleProcessList       = modkernel32.NewProc("GetConsoleProcessList")
 	procGetNativeSystemInfo         = modkernel32.NewProc("GetNativeSystemInfo")
 	procGetProcessHandleCount       = modkernel32.NewProc("GetProcessHandleCount")
@@ -58,15 +69,23 @@ var (
 	procGetSystemWow64DirectoryW    = modkernel32.NewProc("GetSystemWow64DirectoryW")
 	procGetTickCount                = modkernel32.NewProc("GetTickCount")
 	procGlobalMemoryStatusEx        = modkernel32.NewProc("GlobalMemoryStatusEx")
+	procNtOpenDirectoryObject       = modntdll.NewProc("NtOpenDirectoryObject")
+	procNtQueryDirectoryObject      = modntdll.NewProc("NtQueryDirectoryObject")
 	procNtQueryObject               = modntdll.NewProc("NtQueryObject")
 	procNtQueryVirtualMemory        = modntdll.NewProc("NtQueryVirtualMemory")
 	procNtReadVirtualMemory         = modntdll.NewProc("NtReadVirtualMemory")
 	procNtResumeProcess             = modntdll.NewProc("NtResumeProcess")
 	procNtSuspendProcess            = modntdll.NewProc("NtSuspendProcess")
+	procEnumDeviceDrivers           = modpsapi.NewProc("EnumDeviceDrivers")
+	procGetDeviceDriverBaseNameW    = modpsapi.NewProc("GetDeviceDriverBaseNameW")
+	procGetDeviceDriverFileNameW    = modpsapi.NewProc("GetDeviceDriverFileNameW")
 	procGetPerformanceInfo          = modpsapi.NewProc("GetPerformanceInfo")
 	procGetProcessMemoryInfo        = modpsapi.NewProc("GetProcessMemoryInfo")
+	procDestroyIcon                 = moduser32.NewProc("DestroyIcon")
+	procGetIconInfo                 = moduser32.NewProc("GetIconInfo")
 	procGetWindowTextLengthW        = moduser32.NewProc("GetWindowTextLengthW")
 	procGetWindowTextW              = moduser32.NewProc("GetWindowTextW")
+	procPrivateExtractIconsW        = moduser32.NewProc("PrivateExtractIconsW")
 	procWTSQuerySessionInformationW = modwtsapi32.NewProc("WTSQuerySessionInformationW")
 )
 
@@ -86,6 +105,15 @@ func CloseEventLog(handle Handle) (err error) {
 	return
 }
 
+func LookupPrivilegeName(systemName *uint16, luid *LUID, name *uint16, size *uint32) (n uint32, err error) {
+	r0, _, e1 := syscall.SyscallN(procLookupPrivilegeNameW.Addr(), uintptr(unsafe.Pointer(systemName)), uintptr(unsafe.Pointer(luid)), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(size)))
+	n = uint32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
 func OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err error) {
 	r0, _, e1 := syscall.SyscallN(procOpenEventLogW.Addr(), uintptr(unsafe.Pointer(serverName)), uintptr(unsafe.Pointer(sourceName)))
 	handle = Handle(r0)
@@ -97,6 +125,65 @@ func OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err er
 
 func MiniDumpWriteDump(process Handle, processID uint32, file Handle, dumpType uint32, exceptionParam uintptr, userStreamParam uintptr, callbackParam uintptr) (err error) {
 	r1, _, e1 := syscall.SyscallN(procMiniDumpWriteDump.Addr(), uintptr(process), uintptr(processID), uintptr(file), uintptr(dumpType), uintptr(exceptionParam), uintptr(userStreamParam), uintptr(callbackParam))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func DnsGetCacheDataTable(table *unsafe.Pointer) (err error) {
+	r1, _, e1 := syscall.SyscallN(procDnsGetCacheDataTable.Addr(), uintptr(unsafe.Pointer(table)))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func CreateCompatibleDC(dc Handle) (compatible Handle, err error) {
+	r0, _, e1 := syscall.SyscallN(procCreateCompatibleDC.Addr(), uintptr(dc))
+	compatible = Handle(r0)
+	if compatible == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func DeleteDC(dc Handle) (err error) {
+	r1, _, e1 := syscall.SyscallN(procDeleteDC.Addr(), uintptr(dc))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetDIBits(dc Handle, bitmap Handle, start uint32, lines uint32, bits unsafe.Pointer, info unsafe.Pointer, usage uint32) (n int32, err error) {
+	r0, _, e1 := syscall.SyscallN(procGetDIBits.Addr(), uintptr(dc), uintptr(bitmap), uintptr(start), uintptr(lines), uintptr(bits), uintptr(info), uintptr(usage))
+	n = int32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetObject(handle Handle, size int32, object unsafe.Pointer) (n int32, err error) {
+	r0, _, e1 := syscall.SyscallN(procGetObjectW.Addr(), uintptr(handle), uintptr(size), uintptr(object))
+	n = int32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGetExtendedTcpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGetExtendedUdpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
 	if r1 == 0 {
 		err = errnoErr(e1)
 	}
@@ -164,6 +251,30 @@ func GlobalMemoryStatusEx(buffer *MemoryStatusEx) (err error) {
 	return
 }
 
+func NtOpenDirectoryObject(handle *Handle, access uint32, attributes *ObjectAttributes) (ntstatus error) {
+	r0, _, _ := syscall.SyscallN(procNtOpenDirectoryObject.Addr(), uintptr(unsafe.Pointer(handle)), uintptr(access), uintptr(unsafe.Pointer(attributes)))
+	if r0 != 0 {
+		ntstatus = windows.NTStatus(r0)
+	}
+	return
+}
+
+func NtQueryDirectoryObject(handle Handle, buffer unsafe.Pointer, length uint32, singleEntry bool, restart bool, context *uint32, returned *uint32) (ntstatus error) {
+	var _p0 uint32
+	if singleEntry {
+		_p0 = 1
+	}
+	var _p1 uint32
+	if restart {
+		_p1 = 1
+	}
+	r0, _, _ := syscall.SyscallN(procNtQueryDirectoryObject.Addr(), uintptr(handle), uintptr(buffer), uintptr(length), uintptr(_p0), uintptr(_p1), uintptr(unsafe.Pointer(context)), uintptr(unsafe.Pointer(returned)))
+	if r0 != 0 {
+		ntstatus = windows.NTStatus(r0)
+	}
+	return
+}
+
 func NtQueryObject(handle Handle, class uint32, info unsafe.Pointer, size uint32, returned *uint32) (ntstatus error) {
 	r0, _, _ := syscall.SyscallN(procNtQueryObject.Addr(), uintptr(handle), uintptr(class), uintptr(info), uintptr(size), uintptr(unsafe.Pointer(returned)))
 	if r0 != 0 {
@@ -204,6 +315,32 @@ func NtSuspendProcess(handle Handle) (ntstatus error) {
 	return
 }
 
+func EnumDeviceDrivers(drivers *uintptr, size uint32, needed *uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procEnumDeviceDrivers.Addr(), uintptr(unsafe.Pointer(drivers)), uintptr(size), uintptr(unsafe.Pointer(needed)))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetDeviceDriverBaseNameW(deviceDriver uintptr, baseName *uint16, size uint32) (n uint32, err error) {
+	r0, _, e1 := syscall.SyscallN(procGetDeviceDriverBaseNameW.Addr(), uintptr(deviceDriver), uintptr(unsafe.Pointer(baseName)), uintptr(size))
+	n = uint32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetDeviceDriverFileNameW(deviceDriver uintptr, filename *uint16, size uint32) (n uint32, err error) {
+	r0, _, e1 := syscall.SyscallN(procGetDeviceDriverFileNameW.Addr(), uintptr(deviceDriver), uintptr(unsafe.Pointer(filename)), uintptr(size))
+	n = uint32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
 func GetPerformanceInfo(info *PerformanceInformation, size uint32) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetPerformanceInfo.Addr(), uintptr(unsafe.Pointer(info)), uintptr(size))
 	if r1 == 0 {
@@ -214,6 +351,22 @@ func GetPerformanceInfo(info *PerformanceInformation, size uint32) (err error) {
 
 func GetProcessMemoryInfo(process Handle, counters *ProcessMemoryCounters, size uint32) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetProcessMemoryInfo.Addr(), uintptr(process), uintptr(unsafe.Pointer(counters)), uintptr(size))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func DestroyIcon(icon Handle) (err error) {
+	r1, _, e1 := syscall.SyscallN(procDestroyIcon.Addr(), uintptr(icon))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetIconInfo(icon Handle, info unsafe.Pointer) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGetIconInfo.Addr(), uintptr(icon), uintptr(info))
 	if r1 == 0 {
 		err = errnoErr(e1)
 	}
@@ -232,6 +385,15 @@ func GetWindowTextLength(window HWND) (n int32, err error) {
 func GetWindowText(window HWND, text *uint16, maxCount int32) (n int32, err error) {
 	r0, _, e1 := syscall.SyscallN(procGetWindowTextW.Addr(), uintptr(window), uintptr(unsafe.Pointer(text)), uintptr(maxCount))
 	n = int32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func PrivateExtractIcons(file *uint16, index int32, width int32, height int32, icons *Handle, ids *uint32, count uint32, flags uint32) (n uint32, err error) {
+	r0, _, e1 := syscall.SyscallN(procPrivateExtractIconsW.Addr(), uintptr(unsafe.Pointer(file)), uintptr(index), uintptr(width), uintptr(height), uintptr(unsafe.Pointer(icons)), uintptr(unsafe.Pointer(ids)), uintptr(count), uintptr(flags))
+	n = uint32(r0)
 	if n == 0 {
 		err = errnoErr(e1)
 	}

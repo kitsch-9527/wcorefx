@@ -55,6 +55,43 @@ package winapi
 
 //sys WTSQuerySessionInformation(server Handle, sessionID uint32, infoClass uint32, buffer **uint16, bytesReturned *uint32) (err error) = wtsapi32.WTSQuerySessionInformationW
 
+// advapi32.dll
+
+//sys LookupPrivilegeName(systemName *uint16, luid *LUID, name *uint16, size *uint32) (n uint32, err error) = advapi32.LookupPrivilegeNameW
+
+// psapi.dll, the drivers of the kernel
+
+//sys GetDeviceDriverFileNameW(deviceDriver uintptr, filename *uint16, size uint32) (n uint32, err error) = psapi.GetDeviceDriverFileNameW
+//sys GetDeviceDriverBaseNameW(deviceDriver uintptr, baseName *uint16, size uint32) (n uint32, err error) = psapi.GetDeviceDriverBaseNameW
+//sys EnumDeviceDrivers(drivers *uintptr, size uint32, needed *uint32) (err error) = psapi.EnumDeviceDrivers
+
+// ntdll.dll, the directory objects of the kernel
+
+//sys NtOpenDirectoryObject(handle *Handle, access uint32, attributes *ObjectAttributes) (ntstatus error) = ntdll.NtOpenDirectoryObject
+//sys NtQueryDirectoryObject(handle Handle, buffer unsafe.Pointer, length uint32, singleEntry bool, restart bool, context *uint32, returned *uint32) (ntstatus error) = ntdll.NtQueryDirectoryObject
+
+// user32.dll, the icons of a file
+
+//sys PrivateExtractIcons(file *uint16, index int32, width int32, height int32, icons *Handle, ids *uint32, count uint32, flags uint32) (n uint32, err error) = user32.PrivateExtractIconsW
+//sys DestroyIcon(icon Handle) (err error) = user32.DestroyIcon
+
+// gdi32.dll
+
+//sys GetIconInfo(icon Handle, info unsafe.Pointer) (err error) = user32.GetIconInfo
+//sys CreateCompatibleDC(dc Handle) (compatible Handle, err error) = gdi32.CreateCompatibleDC
+//sys DeleteDC(dc Handle) (err error) = gdi32.DeleteDC
+//sys GetObject(handle Handle, size int32, object unsafe.Pointer) (n int32, err error) = gdi32.GetObjectW
+//sys GetDIBits(dc Handle, bitmap Handle, start uint32, lines uint32, bits unsafe.Pointer, info unsafe.Pointer, usage uint32) (n int32, err error) = gdi32.GetDIBits
+
+// iphlpapi.dll, the tables of the endpoints
+
+//sys GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) = iphlpapi.GetExtendedTcpTable
+//sys GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) = iphlpapi.GetExtendedUdpTable
+
+// dnsapi.dll, the cache of the resolver
+
+//sys DnsGetCacheDataTable(table *unsafe.Pointer) (err error) = dnsapi.DnsGetCacheDataTable
+
 // advapi32.dll, the event log of Windows 2000 and later
 
 //sys OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err error) = advapi32.OpenEventLogW

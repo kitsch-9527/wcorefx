@@ -4,21 +4,18 @@ package winapi
 
 import (
 	"strings"
-	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // IsWow64 checks whether the current process is running under WoW64
 // (32-bit process on 64-bit Windows).
 func IsWow64() bool {
-	var isWow64 uint32
-	err := ProcIsWow64Process.Call(
-		uintptr(^uint32(0)), // GetCurrentProcess() pseudo-handle (-1)
-		uintptr(unsafe.Pointer(&isWow64)),
-	)
-	if err != nil {
-		return false // assume not WoW64 on error
+	var isWow64 bool
+	if err := windows.IsWow64Process(windows.CurrentProcess(), &isWow64); err != nil {
+		return false
 	}
-	return isWow64 != 0
+	return isWow64
 }
 
 // NormalizeSystemPath replaces \System32\ with \Sysnative\ when the

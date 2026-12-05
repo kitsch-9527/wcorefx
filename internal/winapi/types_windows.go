@@ -47,6 +47,9 @@ type IOCounters struct {
 	OtherTransferCount  uint64
 }
 
+// LUID is the locally unique identifier of a privilege.
+type LUID = windows.LUID
+
 // Filetime is the time that Windows records in a structure.
 type Filetime = windows.Filetime
 

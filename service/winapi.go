@@ -6,8 +6,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 // enumServiceStatusProcess 对应 Windows ENUM_SERVICE_STATUS_PROCESSW 结构体。
@@ -53,33 +51,17 @@ type queryServiceConfigW struct {
 
 // openSCManager 打开服务控制管理器。
 func openSCManager(machineName, databaseName *uint16, desiredAccess uint32) (windows.Handle, error) {
-	h, err := winapi.ProcOpenSCManagerW.CallRet(
-		uintptr(unsafe.Pointer(machineName)),
-		uintptr(unsafe.Pointer(databaseName)),
-		uintptr(desiredAccess),
-	)
-	if h == 0 {
-		return 0, err
-	}
-	return windows.Handle(h), nil
+	return windows.OpenSCManager(machineName, databaseName, desiredAccess)
 }
 
 // closeServiceHandle 关闭服务句柄。
 func closeServiceHandle(h windows.Handle) error {
-	return winapi.ProcCloseServiceHandle.Call(uintptr(h))
+	return windows.CloseServiceHandle(h)
 }
 
 // openService 打开指定服务。
 func openService(scm windows.Handle, serviceName *uint16, desiredAccess uint32) (windows.Handle, error) {
-	h, err := winapi.ProcOpenServiceW.CallRet(
-		uintptr(scm),
-		uintptr(unsafe.Pointer(serviceName)),
-		uintptr(desiredAccess),
-	)
-	if h == 0 {
-		return 0, err
-	}
-	return windows.Handle(h), nil
+	return windows.OpenService(scm, serviceName, desiredAccess)
 }
 
 // enumServicesStatusEx 枚举服务状态。
@@ -92,28 +74,28 @@ func enumServicesStatusEx(scm windows.Handle, infoLevel, serviceType, serviceSta
 		groupNamePtr, _ = windows.UTF16PtrFromString(groupName)
 	}
 
-	return winapi.ProcEnumServicesStatusExW.Call(
-		uintptr(scm),
-		uintptr(infoLevel),
-		uintptr(serviceType),
-		uintptr(serviceState),
-		uintptr(unsafe.Pointer(services)),
-		uintptr(bufSize),
-		uintptr(unsafe.Pointer(bytesNeeded)),
-		uintptr(unsafe.Pointer(servicesReturned)),
-		uintptr(unsafe.Pointer(resumeHandle)),
-		uintptr(unsafe.Pointer(groupNamePtr)),
+	return windows.EnumServicesStatusEx(
+		scm,
+		infoLevel,
+		serviceType,
+		serviceState,
+		services,
+		bufSize,
+		bytesNeeded,
+		servicesReturned,
+		resumeHandle,
+		groupNamePtr,
 	)
 }
 
 // queryServiceStatusEx 查询服务状态。
 func queryServiceStatusEx(h windows.Handle, status *serviceStatusProcess) error {
 	var bytesNeeded uint32
-	return winapi.ProcQueryServiceStatusEx.Call(
-		uintptr(h),
-		uintptr(0), // SC_STATUS_PROCESS_INFO
-		uintptr(unsafe.Pointer(status)),
-		uintptr(unsafe.Sizeof(*status)),
-		uintptr(unsafe.Pointer(&bytesNeeded)),
+	return windows.QueryServiceStatusEx(
+		h,
+		0, // SC_STATUS_PROCESS_INFO
+		(*byte)(unsafe.Pointer(status)),
+		uint32(unsafe.Sizeof(*status)),
+		&bytesNeeded,
 	)
 }

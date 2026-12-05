@@ -5,7 +5,6 @@ package security
 import (
 	"errors"
 	"fmt"
-	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
@@ -127,10 +126,6 @@ func verifyPrivilegeState(token windows.Token, name string, enabled bool) error 
 // of the system systemName into name. size is the capacity of name in UTF-16
 // units on input and the required size on output.
 func lookupPrivilegeName(systemName *uint16, luid *windows.LUID, name *uint16, size *uint32) error {
-	return winapi.ProcLookupPrivilegeNameW.Call(
-		uintptr(unsafe.Pointer(systemName)),
-		uintptr(unsafe.Pointer(luid)),
-		uintptr(unsafe.Pointer(name)),
-		uintptr(unsafe.Pointer(size)),
-	)
+	_, err := winapi.LookupPrivilegeName(systemName, luid, name, size)
+	return err
 }

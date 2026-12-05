@@ -3,13 +3,12 @@
 package kernel
 
 import (
+	"errors"
 	"fmt"
-	"runtime"
 	"strings"
 	"syscall"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
@@ -19,58 +18,24 @@ const ptrSize = uint32(unsafe.Sizeof(uintptr(0)))
 
 // DriverList returns all loaded device driver base addresses.
 func DriverList() ([]uintptr, error) {
-	// Load the proc address for direct syscall (avoids uintptr pinning
-	// issue on 386 with go 1.20 where []uintptr slices lose GC reachability
-	// for pointer-derived uintptr values).
-	addr, err := winapi.ProcEnumDeviceDrivers.Addr()
-	if err != nil {
-		return nil, fmt.Errorf("load EnumDeviceDrivers: %w", err)
-	}
-
-	var lpcNeeded uint32
-	r1, _, e1 := syscall.SyscallN(addr, 0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
-	// Keep lpcNeeded alive across the syscall to satisfy go vet.
-	runtime.KeepAlive(&lpcNeeded)
-	if r1 == 0 && e1 != 0 && !winapi.IsErrInsufficientBuffer(e1) {
-		return nil, fmt.Errorf("EnumDeviceDrivers first call failed: %w", e1)
-	}
-	// Some 386 systems report no size on the first call. Ask once more and
-	// surface the error code when the retry fails as well.
-	if lpcNeeded == 0 {
-		r1, _, e1 = syscall.SyscallN(addr, 0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
-		runtime.KeepAlive(&lpcNeeded)
-		if r1 == 0 && e1 != 0 && !winapi.IsErrInsufficientBuffer(e1) {
-			return nil, fmt.Errorf("EnumDeviceDrivers retry failed: %w", e1)
-		}
-	}
-	if lpcNeeded == 0 {
-		return nil, fmt.Errorf("no drivers found")
-	}
 	if ptrSize == 0 {
 		return nil, fmt.Errorf("invalid pointer size: %d", ptrSize)
 	}
-
-	driverCount := int(lpcNeeded / ptrSize)
-	drivers := make([]uintptr, driverCount)
-
-	bufferSize := uint32(len(drivers)) * ptrSize
-	r1, _, e1 = syscall.SyscallN(
-		addr,
-		uintptr(unsafe.Pointer(&drivers[0])),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(&lpcNeeded)),
-	)
-	runtime.KeepAlive(&drivers[0])
-	runtime.KeepAlive(&lpcNeeded)
-	if r1 == 0 {
-		return nil, fmt.Errorf("EnumDeviceDrivers second call failed: %w", e1)
+	// The first call asks for the size of the list.
+	var needed uint32
+	err := winapi.EnumDeviceDrivers(nil, 0, &needed)
+	if err != nil && !winapi.IsErrInsufficientBuffer(err) && !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		return nil, fmt.Errorf("query the drivers: %w", err)
+	}
+	if needed == 0 {
+		return nil, errors.New("the kernel reports no driver")
 	}
 
-	actualCount := int(lpcNeeded / ptrSize)
-	if actualCount < len(drivers) {
-		drivers = drivers[:actualCount]
+	drivers := make([]uintptr, needed/ptrSize)
+	if err := winapi.EnumDeviceDrivers(&drivers[0], needed, &needed); err != nil {
+		return nil, fmt.Errorf("query the drivers: %w", err)
 	}
-	return drivers, nil
+	return drivers[:needed/ptrSize], nil
 }
 
 // DriverPath returns the file path for the given driver base address.
@@ -148,13 +113,13 @@ type ObjectEntry struct {
 
 // ObjectDirectory enumerates entries in the specified NT object directory.
 func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
-	oa := objectAttributes{}
+	oa := winapi.ObjectAttributes{}
 	nameUTF16, err := syscall.UTF16PtrFromString(objectName)
 	if err != nil {
 		return nil, fmt.Errorf("invalid object directory name: %w", err)
 	}
 	oa.Length = uint32(unsafe.Sizeof(oa))
-	oa.ObjectName = &nttypes.UnicodeString{
+	oa.ObjectName = &winapi.UnicodeString{
 		Buffer:        nameUTF16,
 		Length:        uint16(len(objectName) * 2),
 		MaximumLength: uint16((len(objectName) + 1) * 2),
@@ -162,13 +127,12 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 	oa.Attributes = 0x40 // OBJ_CASE_INSENSITIVE
 
 	var handle windows.Handle
-	err = winapi.ProcNtOpenDirectoryObject.Call(
-		uintptr(unsafe.Pointer(&handle)),
-		uintptr(0x0003), // DIRECTORY_QUERY | DIRECTORY_TRAVERSE
-		uintptr(unsafe.Pointer(&oa)),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("NtOpenDirectoryObject failed: %w", err)
+	if err := winapi.NtOpenDirectoryObject(
+		&handle,
+		0x0003, // DIRECTORY_QUERY | DIRECTORY_TRAVERSE
+		&oa,
+	); err != nil {
+		return nil, fmt.Errorf("open the object directory %s: %w", objectName, err)
 	}
 	defer windows.CloseHandle(handle)
 

@@ -23,9 +23,8 @@ type DNSEntry struct {
 // Cache 返回当前 DNS 缓存内容。
 func Cache() ([]DNSEntry, error) {
 	var table unsafe.Pointer
-	_, err := winapi.ProcDnsGetCacheDataTable.CallRet(uintptr(unsafe.Pointer(&table)))
-	if err != nil {
-		return nil, fmt.Errorf("DnsGetCacheDataTable failed: %w", err)
+	if err := winapi.DnsGetCacheDataTable(&table); err != nil {
+		return nil, fmt.Errorf("query the DNS cache: %w", err)
 	}
 	if table == nil {
 		return nil, nil
@@ -41,7 +40,7 @@ func Cache() ([]DNSEntry, error) {
 		rec := entry.Entries
 		for rec != nil {
 			data := net.IP(nil)
-			dataPtr := unsafe.Pointer(uintptr(unsafe.Pointer(rec)) + unsafe.Sizeof(dnsRecord{}))
+			dataPtr := unsafe.Add(unsafe.Pointer(rec), unsafe.Sizeof(dnsRecord{}))
 
 			switch {
 			case rec.DataType == 1 && rec.DataLength >= 4:

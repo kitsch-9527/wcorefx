@@ -18,8 +18,11 @@ const (
 	ConvHandleRet                     // r1 == INVALID_HANDLE_VALUE (^uintptr(0)) signals error, use GetLastError()
 )
 
-// Proc wraps a Windows DLL procedure, deferring DLL loading until the first
-// call, and normalising call conventions into Go error semantics.
+// Proc wraps a procedure of a DLL that a version of Windows may not have.
+// It defers loading the DLL until the first call, and it reports a missing
+// DLL or export as an error, where the generated wrappers of
+// zsyscall_windows.go panic: they call the address of the procedure, and a
+// procedure that is absent has none.
 type Proc struct {
 	addr uintptr
 	conv Convention
@@ -88,16 +91,6 @@ func (p *Proc) Call(args ...uintptr) error {
 //go:uintptrescapes
 func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
-}
-
-// Addr returns the address of the procedure, loading the DLL if necessary.
-// It is for callers that must issue the syscall themselves with
-// syscall.SyscallN, for example to pass more arguments than Call supports.
-func (p *Proc) Addr() (uintptr, error) {
-	if err := p.load(); err != nil {
-		return 0, err
-	}
-	return p.addr, nil
 }
 
 //go:noinline // 保守保留：CET shadow stack 在 inline 边界可能偏移

@@ -3,10 +3,11 @@
 package kernel
 
 import (
+	"errors"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -31,41 +32,28 @@ type systemModuleInfo struct {
 	Modules      [1]systemModuleInfoEntry
 }
 
-type objectAttributes struct {
-	Length                   uint32
-	RootDirectory            uintptr
-	ObjectName               *nttypes.UnicodeString
-	Attributes               uint32
-	SecurityDescriptor       unsafe.Pointer
-	SecurityQualityOfService unsafe.Pointer
-}
-
 type objectDirectoryInformation struct {
-	Name     nttypes.UnicodeString
-	TypeName nttypes.UnicodeString
+	Name     winapi.UnicodeString
+	TypeName winapi.UnicodeString
 }
 
 func ntQuerySystemInformation(infoClass uint32, buf unsafe.Pointer, bufSize uint32, returnLen *uint32) error {
-	return winapi.ProcNtQuerySystemInformation.Call(
-		uintptr(infoClass),
-		uintptr(buf),
-		uintptr(bufSize),
-		uintptr(unsafe.Pointer(returnLen)),
-	)
+	return windows.NtQuerySystemInformation(int32(infoClass), buf, bufSize, returnLen)
 }
 
 func ntQueryDirectoryObject(handle uintptr, buf unsafe.Pointer, bufSize uint32, retLength *uint32, context *uint32, returnSingleEntry, restartScan uint32) error {
-	r1, err := winapi.ProcNtQueryDirectoryObject.CallRet(
-		handle,
-		uintptr(buf),
-		uintptr(bufSize),
-		uintptr(returnSingleEntry),
-		uintptr(restartScan),
-		uintptr(unsafe.Pointer(context)),
-		uintptr(unsafe.Pointer(retLength)),
+	err := winapi.NtQueryDirectoryObject(
+		windows.Handle(handle),
+		buf,
+		bufSize,
+		returnSingleEntry != 0,
+		restartScan != 0,
+		context,
+		retLength,
 	)
-	// STATUS_MORE_ENTRIES (0x105) means buffer filled and more exist — not an error.
-	if err != nil && r1 != 0x105 {
+	// STATUS_MORE_ENTRIES means that the buffer filled and that more
+	// entries exist, which is not an error.
+	if err != nil && !errors.Is(err, windows.STATUS_MORE_ENTRIES) {
 		return err
 	}
 	return nil
