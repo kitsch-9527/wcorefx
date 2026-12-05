@@ -54,3 +54,9 @@ package winapi
 // wtsapi32.dll
 
 //sys WTSQuerySessionInformation(server Handle, sessionID uint32, infoClass uint32, buffer **uint16, bytesReturned *uint32) (err error) = wtsapi32.WTSQuerySessionInformationW
+
+// advapi32.dll, the event log of Windows 2000 and later
+
+//sys OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err error) = advapi32.OpenEventLogW
+//sys BackupEventLog(handle Handle, backupFileName *uint16) (err error) = advapi32.BackupEventLogW
+//sys CloseEventLog(handle Handle) (err error) = advapi32.CloseEventLog

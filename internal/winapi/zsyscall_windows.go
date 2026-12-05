@@ -38,6 +38,7 @@ func errnoErr(e syscall.Errno) error {
 }
 
 var (
+	modadvapi32 = windows.NewLazySystemDLL("advapi32.dll")
 	moddbghelp  = windows.NewLazySystemDLL("dbghelp.dll")
 	modkernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	modntdll    = windows.NewLazySystemDLL("ntdll.dll")
@@ -45,6 +46,9 @@ var (
 	moduser32   = windows.NewLazySystemDLL("user32.dll")
 	modwtsapi32 = windows.NewLazySystemDLL("wtsapi32.dll")
 
+	procBackupEventLogW             = modadvapi32.NewProc("BackupEventLogW")
+	procCloseEventLog               = modadvapi32.NewProc("CloseEventLog")
+	procOpenEventLogW               = modadvapi32.NewProc("OpenEventLogW")
 	procMiniDumpWriteDump           = moddbghelp.NewProc("MiniDumpWriteDump")
 	procGetConsoleProcessList       = modkernel32.NewProc("GetConsoleProcessList")
 	procGetNativeSystemInfo         = modkernel32.NewProc("GetNativeSystemInfo")
@@ -65,6 +69,31 @@ var (
 	procGetWindowTextW              = moduser32.NewProc("GetWindowTextW")
 	procWTSQuerySessionInformationW = modwtsapi32.NewProc("WTSQuerySessionInformationW")
 )
+
+func BackupEventLog(handle Handle, backupFileName *uint16) (err error) {
+	r1, _, e1 := syscall.SyscallN(procBackupEventLogW.Addr(), uintptr(handle), uintptr(unsafe.Pointer(backupFileName)))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func CloseEventLog(handle Handle) (err error) {
+	r1, _, e1 := syscall.SyscallN(procCloseEventLog.Addr(), uintptr(handle))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err error) {
+	r0, _, e1 := syscall.SyscallN(procOpenEventLogW.Addr(), uintptr(unsafe.Pointer(serverName)), uintptr(unsafe.Pointer(sourceName)))
+	handle = Handle(r0)
+	if handle == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
 
 func MiniDumpWriteDump(process Handle, processID uint32, file Handle, dumpType uint32, exceptionParam uintptr, userStreamParam uintptr, callbackParam uintptr) (err error) {
 	r1, _, e1 := syscall.SyscallN(procMiniDumpWriteDump.Addr(), uintptr(process), uintptr(processID), uintptr(file), uintptr(dumpType), uintptr(exceptionParam), uintptr(userStreamParam), uintptr(callbackParam))

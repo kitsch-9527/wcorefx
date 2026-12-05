@@ -5,9 +5,6 @@ package winapi
 // advapi32.dll procedures.
 var (
 	ProcLookupPrivilegeNameW  = NewProc("advapi32.dll", "LookupPrivilegeNameW")
-	ProcOpenEventLogW         = NewProc("advapi32.dll", "OpenEventLogW")
-	ProcBackupEventLogW       = NewProc("advapi32.dll", "BackupEventLogW")
-	ProcCloseEventLog         = NewProc("advapi32.dll", "CloseEventLog")
 	ProcOpenSCManagerW        = NewProc("advapi32.dll", "OpenSCManagerW")
 	ProcCloseServiceHandle    = NewProc("advapi32.dll", "CloseServiceHandle")
 	ProcEnumServicesStatusExW = NewProc("advapi32.dll", "EnumServicesStatusExW")

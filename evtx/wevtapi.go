@@ -293,27 +293,17 @@ const (
 )
 
 func evtClose(object EvtHandle) error {
-	return winapi.ProcEvtClose.Call(uintptr(object))
+	return winapi.EvtClose(winapi.Handle(object))
 }
 
 func evtCreateBookmark(bookmarkXML *uint16) (EvtHandle, error) {
-	h, err := winapi.ProcEvtCreateBookmark.CallRet(uintptr(unsafe.Pointer(bookmarkXML)))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtCreateBookmark(bookmarkXML)
+	return EvtHandle(h), err
 }
 
 func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags EvtRenderContextFlag) (EvtHandle, error) {
-	h, err := winapi.ProcEvtCreateRenderContext.CallRet(
-		uintptr(valuePathsCount),
-		uintptr(unsafe.Pointer(valuePaths)),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtCreateRenderContext(valuePathsCount, valuePaths, uint32(flags))
+	return EvtHandle(h), err
 }
 
 // ExportLog 将事件日志导出到指定的 .evtx 文件。
@@ -340,140 +330,61 @@ func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_
 }
 
 func evtExportLog(session EvtHandle, path, targetFilePath, query *uint16, flags EVT_EXPORTLOG_FLAGS) error {
-	return winapi.ProcEvtExportLog.Call(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(unsafe.Pointer(targetFilePath)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(flags),
-	)
+	return winapi.EvtExportLog(winapi.Handle(session), path, targetFilePath, query, uint32(flags))
 }
 
 func evtFormatMessage(publisherMetadata, event EvtHandle, messageID uint32, valueCount uint32, values *EvtVariant, flags EvtFormatMessageFlag, bufferSize uint32, buffer *byte, bufferUsed *uint32) error {
-	return winapi.ProcEvtFormatMessage.Call(
-		uintptr(publisherMetadata),
-		uintptr(event),
-		uintptr(messageID),
-		uintptr(valueCount),
-		uintptr(unsafe.Pointer(values)),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+	var valuePtr unsafe.Pointer
+	if values != nil {
+		valuePtr = unsafe.Pointer(values)
+	}
+	return winapi.EvtFormatMessage(winapi.Handle(publisherMetadata), winapi.Handle(event), messageID, valueCount, valuePtr, uint32(flags), bufferSize, buffer, bufferUsed)
 }
 
 func evtNext(resultSet EvtHandle, eventArraySize uint32, eventArray *EvtHandle, timeout uint32, flags uint32, numReturned *uint32) error {
-	return winapi.ProcEvtNext.Call(
-		uintptr(resultSet),
-		uintptr(eventArraySize),
-		uintptr(unsafe.Pointer(eventArray)),
-		uintptr(timeout),
-		uintptr(flags),
-		uintptr(unsafe.Pointer(numReturned)),
-	)
+	return winapi.EvtNext(winapi.Handle(resultSet), eventArraySize, (*winapi.Handle)(unsafe.Pointer(eventArray)), timeout, flags, numReturned)
 }
 
 func evtNextChannelPath(channelEnum EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return winapi.ProcEvtNextChannelPath.Call(
-		uintptr(channelEnum),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+	return winapi.EvtNextChannelPath(winapi.Handle(channelEnum), bufferSize, buffer, bufferUsed)
 }
 
 func evtNextPublisherId(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return winapi.ProcEvtNextPublisherId.Call(
-		uintptr(enumerator),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+	return winapi.EvtNextPublisherId(winapi.Handle(enumerator), bufferSize, buffer, bufferUsed)
 }
 
 func evtOpenChannelEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := winapi.ProcEvtOpenChannelEnum.CallRet(uintptr(session), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenChannelEnum(winapi.Handle(session), flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenLog(session EvtHandle, path *uint16, flags uint32) (EvtHandle, error) {
-	h, err := winapi.ProcEvtOpenLog.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenLog(winapi.Handle(session), path, flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenPublisherEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := winapi.ProcEvtOpenPublisherEnum.CallRet(uintptr(session), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenPublisherEnum(winapi.Handle(session), flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenPublisherMetadata(session EvtHandle, publisherIdentity, logFilePath *uint16, locale uint32, flags uint32) (EvtHandle, error) {
-	h, err := winapi.ProcEvtOpenPublisherMetadata.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(publisherIdentity)),
-		uintptr(unsafe.Pointer(logFilePath)),
-		uintptr(locale),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenPublisherMetadata(winapi.Handle(session), publisherIdentity, logFilePath, locale, flags)
+	return EvtHandle(h), err
 }
 
 func evtQuery(session EvtHandle, path, query *uint16, flags uint32) (EvtHandle, error) {
-	h, err := winapi.ProcEvtQuery.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtQuery(winapi.Handle(session), path, query, flags)
+	return EvtHandle(h), err
 }
 
 func evtRender(context, fragment EvtHandle, flags EvtRenderFlag, bufferSize uint32, buffer *byte, bufferUsed, propertyCount *uint32) error {
-	return winapi.ProcEvtRender.Call(
-		uintptr(context),
-		uintptr(fragment),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-		uintptr(unsafe.Pointer(propertyCount)),
-	)
+	return winapi.EvtRender(winapi.Handle(context), winapi.Handle(fragment), uint32(flags), bufferSize, buffer, bufferUsed, propertyCount)
 }
 
 func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *uint16, bookmark EvtHandle, context uintptr, callback syscall.Handle, flags EvtSubscribeFlag) (EvtHandle, error) {
-	h, err := winapi.ProcEvtSubscribe.CallRet(
-		uintptr(session),
-		uintptr(signalEvent),
-		uintptr(unsafe.Pointer(channelPath)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(bookmark),
-		uintptr(context),
-		uintptr(callback),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtSubscribe(winapi.Handle(session), signalEvent, channelPath, query, winapi.Handle(bookmark), context, winapi.Handle(callback), uint32(flags))
+	return EvtHandle(h), err
 }
 
 // IsAvailable 检查 wevtapi DLL 是否可加载。

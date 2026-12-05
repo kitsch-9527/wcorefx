@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
@@ -44,17 +43,17 @@ func ClassicExportLog(channel, targetPath string) error {
 		return fmt.Errorf("UTF16PtrFromString(%q): %w", targetPath, err)
 	}
 
-	handle, err := winapi.ProcOpenEventLogW.CallRet(0, uintptr(unsafe.Pointer(chPtr)))
+	handle, err := winapi.OpenEventLog(nil, chPtr)
 	if err != nil {
 		return fmt.Errorf("OpenEventLogW(%q): %w", channel, err)
 	}
 	defer func() {
 		if handle != 0 {
-			_ = winapi.ProcCloseEventLog.Call(handle)
+			_ = winapi.CloseEventLog(handle)
 		}
 	}()
 
-	if err := winapi.ProcBackupEventLogW.Call(handle, uintptr(unsafe.Pointer(targetPtr))); err != nil {
+	if err := winapi.BackupEventLog(handle, targetPtr); err != nil {
 		return fmt.Errorf("BackupEventLogW(%q -> %q): %w", channel, targetPath, err)
 	}
 
