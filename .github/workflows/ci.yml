@@ -136,6 +136,7 @@ jobs:
         run: |
           status=0
           go test ${{ matrix.race }} -count=1 -timeout 15m -v -coverprofile=coverage.out ./... > test.log 2>&1 || status=$?
+          # The step summary counts the tests of the log, without their subtests.
           passed=$(grep -cE '^--- PASS:' test.log || true)
           failed=$(grep -cE '^--- FAIL:' test.log || true)
           skipped=$(grep -cE '^--- SKIP:' test.log || true)
@@ -166,14 +167,16 @@ jobs:
               /^=== RUN +/ { current = $3; output[current] = ""; next }
               /^=== CONT +/ { current = $3; next }
               /^=== PAUSE +/ { current = ""; next }
-              /^--- FAIL: / { print; print output[$3]; next }
+              # The result line of a subtest has the indentation of its output.
+              /^ *--- FAIL: / { print; print output[$3]; next }
               /^ +(WARNING: DATA RACE|testing.go: race detected)/ { print; next }
-              /^panic: / { trace = 30 }
+              # The trace of a panic, and the report of a fatal error or of an exception.
+              /^panic: |^fatal error: |^exception [0-9a-fx]+ |^runtime: fatal |^signal 0x/ { trace = 40 }
               trace > 0 { print; trace--; next }
               /^ +/ { if (current != "") output[current] = output[current] "\n" $0 }
           AWK
             if grep -q '^=== RUN' test.log; then
-              grep -E '^(--- FAIL|FAIL|ok +.*\[build failed\]|panic:)' test.log > summary.txt || true
+              grep -E '^( *--- FAIL|FAIL|ok +.*\[build failed\]|panic:|fatal error:|exception [0-9a-fx]+ )' test.log > summary.txt || true
               awk -f failing.awk test.log > details.txt || true
             else
               # No test ran: the cause lies at the start of the log.
