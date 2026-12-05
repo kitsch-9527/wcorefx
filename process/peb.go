@@ -139,30 +139,39 @@ func (m *processMemory) environmentBlock() ([]byte, error) {
 	block := make([]byte, 0, pageSize)
 	for len(block) < maxSize {
 		address := m.environment + uint64(len(block))
-		size := uint(pageSize - address%pageSize)
-		if rest := uint(maxSize - len(block)); size > rest {
-			size = rest
+		request := uint(pageSize - address%pageSize)
+		if rest := uint(maxSize - len(block)); request > rest {
+			request = rest
 		}
-		// A read can stop at the end of the memory that the process has,
-		// and it still returns the bytes before it. A smaller read then
-		// reaches the end of the block where the larger one failed.
-		progressed := false
-		for size > 0 {
-			chunk, err := m.read(address, size)
-			if len(chunk) > 0 {
-				block = append(block, chunk...)
-				progressed = true
-				if end := environmentEnd(block); end >= 0 {
-					return block[:end], nil
-				}
+		for request > 0 {
+			chunk, err := m.read(address, request)
+			block = append(block, chunk...)
+			address += uint64(len(chunk))
+			// The end can lie in two reads, so the block is searched whole.
+			if end := environmentEnd(block); end >= 0 {
+				return block[:end], nil
 			}
 			if err == nil {
 				break
 			}
-			size /= 2
+			if len(chunk) > 0 {
+				// The memory ends behind the bytes that came. The next
+				// read asks for what the page still holds.
+				request = uint(pageSize - address%pageSize)
+				if rest := uint(maxSize - len(block)); request > rest {
+					request = rest
+				}
+				continue
+			}
+			// The read stopped at the address itself, so a smaller one can
+			// still reach the memory.
+			if request == 1 {
+				return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", address)
+			}
+			request /= 2
 		}
-		if !progressed {
-			return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", address)
+		if request == 0 && len(block) == 0 {
+			return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", m.environment)
 		}
 	}
 	return nil, fmt.Errorf("the environment has no end within %d bytes", maxSize)
