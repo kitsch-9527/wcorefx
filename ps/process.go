@@ -75,15 +75,6 @@ func openWithMinimalAccess(pid uint32) (windows.Handle, error) {
 	return h, nil
 }
 
-// openWithFullAccess opens a process handle with PROCESS_ALL_ACCESS.
-func openWithFullAccess(pid uint32) (windows.Handle, error) {
-	h, err := windows.OpenProcess(windows.PROCESS_ALL_ACCESS, true, pid)
-	if err != nil {
-		return 0, fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	return h, nil
-}
-
 // getBasicInfo returns PROCESS_BASIC_INFORMATION for the given handle.
 func getBasicInfo(h windows.Handle) (windows.PROCESS_BASIC_INFORMATION, error) {
 	var retlen uint32
