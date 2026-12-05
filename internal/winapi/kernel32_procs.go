@@ -10,6 +10,7 @@ var (
 	ProcGetTickCount                     = NewProc("kernel32.dll", "GetTickCount")
 	ProcGlobalMemoryStatusEx             = NewProc("kernel32.dll", "GlobalMemoryStatusEx")
 	ProcGetSystemDefaultLocaleName       = NewProc("kernel32.dll", "GetSystemDefaultLocaleName")
+	ProcGetSystemWow64DirectoryW         = NewProc("kernel32.dll", "GetSystemWow64DirectoryW")
 	ProcGetLogicalProcessorInformationEx = NewProc("kernel32.dll", "GetLogicalProcessorInformationEx")
 	ProcGetProcessHandleCount            = NewProc("kernel32.dll", "GetProcessHandleCount")
 	ProcGetProcessIoCounters             = NewProc("kernel32.dll", "GetProcessIoCounters")

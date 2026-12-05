@@ -13,7 +13,6 @@ var (
 	ProcNtQuerySystemInformation  = NewProc("ntdll.dll", "NtQuerySystemInformation", ConvNTSTATUS)
 	ProcNtQueryDirectoryObject    = NewProc("ntdll.dll", "NtQueryDirectoryObject", ConvNTSTATUS)
 	ProcNtOpenDirectoryObject     = NewProc("ntdll.dll", "NtOpenDirectoryObject", ConvNTSTATUS)
-	ProcRtlGetVersion             = NewProc("ntdll.dll", "RtlGetVersion", ConvNTSTATUS)
 	ProcRtlGetNtVersionNumbers    = NewProc("ntdll.dll", "RtlGetNtVersionNumbers")
 	ProcNtClose                   = NewProc("ntdll.dll", "NtClose", ConvNTSTATUS)
 )

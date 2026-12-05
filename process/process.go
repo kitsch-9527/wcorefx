@@ -9,11 +9,10 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
-	"github.com/kitsch-9527/wcorefx/sysinfo"
-	"golang.org/x/sys/windows"
-
+	"github.com/kitsch-9527/wcorefx/file"
 	"github.com/kitsch-9527/wcorefx/internal/nttypes"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"golang.org/x/sys/windows"
 )
 
 // List 返回所有正在运行的进程列表
@@ -220,7 +219,7 @@ func Path(pid uint32) (string, error) {
 		return "", fmt.Errorf("QueryFullProcessImageName failed: %w", err)
 	}
 	nativePath := windows.UTF16ToString(nativeBuf[:size])
-	return sysinfo.NativePathToDosPath(nativePath)
+	return file.NativePathToDOSPath(nativePath)
 }
 
 // User 返回指定PID进程所属的域\用户名

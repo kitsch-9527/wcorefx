@@ -99,8 +99,8 @@ pointers.
 - Initialisms are all caps or all lowercase: `ID`, `URL`, `API`, `CPU`,
   `DNS`, `GUID`, `SID`, `TCP`, `UDP`, `XML`, `JSON`, `WMI`. `CalloutID`, not
   `CalloutId`; `RenderEventXML`, not `RenderEventXml`.
-- A function that returns a value does not start with `Get`: `Memory()`,
-  `CPUInfo()`.
+- A function that returns a value does not start with `Get`: `Memory()` and
+  `CPU()`, not `GetMemory()` and `GetCPUInfo()`.
 - A boolean parameter that selects between two behaviours is replaced by two
   functions or by an option. Parameters that are mutually exclusive are not
   combined into one signature.

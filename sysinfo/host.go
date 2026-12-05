@@ -3,149 +3,83 @@
 package sysinfo
 
 import (
-	"fmt"
 	"strings"
 	"time"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
-
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// osVersionInfoExW matches the Windows OSVERSIONINFOEXW structure.
-type osVersionInfoExW struct {
-	dwOSVersionInfoSize uint32
-	dwMajorVersion      uint32
-	dwMinorVersion      uint32
-	dwBuildNumber       uint32
-	dwPlatformId        uint32
-	szCSDVersion        [128]uint16
-	wServicePackMajor   uint16
-	wServicePackMinor   uint16
-	wSuiteMask          uint16
-	wProductType        uint8
-	wReserved           uint8
-}
-
-// HostInfo holds system host information.
+// HostInfo describes the computer and its Windows installation.
 type HostInfo struct {
-	Platform       string
-	PlatformFamily string
-	PlatformVer    string
+	// Product is the edition of Windows as Windows names it, such as
+	// "Windows 10 Pro" or "Windows Server 2022 Standard".
+	Product string
+	// Version is the version of Windows.
+	Version Version
+	// DisplayVersion is the name of the Windows feature update, such as
+	// "22H2". It is empty on versions that do not have feature updates.
 	DisplayVersion string
-	KernelArch     string
-	HostID         string
-	Uptime         uint64
-	BootTime       uint64
+	// Architecture is the architecture of the processor.
+	Architecture Architecture
+	// MachineID is the GUID that Windows assigned to the computer when it
+	// was installed. It is empty when the registry does not have it.
+	MachineID string
+	// BootTime is the time at which the system was started.
+	BootTime time.Time
 }
 
-// GetHostInfo returns system host information.
-func GetHostInfo() (*HostInfo, error) {
-	arch, _ := KernelArch()
-	uptime := getTickCount64() / 1000
-	bootTime := uint64(time.Now().Unix()) - uptime
-
-	platform := regReadString(
-		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
-		"ProductName",
-	)
-	displayVer := regReadString(
-		`SOFTWARE\Microsoft\Windows NT\CurrentVersion`,
-		"DisplayVersion",
-	)
-
-	// Windows 11 detection: build >= 22000, replace "Windows 10" with "Windows 11"
-	build := BuildNumber()
-	if build >= 22000 {
-		platform = strings.ReplaceAll(platform, "Windows 10", "Windows 11")
+// Host returns information about the computer and its Windows installation.
+func Host() (HostInfo, error) {
+	version, err := OSVersion()
+	if err != nil {
+		return HostInfo{}, err
+	}
+	bootTime, err := BootTime()
+	if err != nil {
+		return HostInfo{}, err
 	}
 
-	family := getPlatformFamily()
-	ver := getPlatformVersion()
+	currentVersion, err := openRegistryKey(currentVersionKey)
+	if err != nil {
+		return HostInfo{}, err
+	}
+	defer currentVersion.Close()
 
-	hostID := regReadString(
-		`SOFTWARE\Microsoft\Cryptography`,
-		"MachineGuid",
-	)
+	product, err := registryString(currentVersion, "ProductName")
+	if err != nil {
+		return HostInfo{}, err
+	}
+	// The registry still names Windows 10 on Windows 11.
+	if version.Major == 10 && version.Build >= windows11Build {
+		product = strings.Replace(product, "Windows 10", "Windows 11", 1)
+	}
+	// The name of the feature update is in DisplayVersion since 20H2 and
+	// in ReleaseId before.
+	displayVersion := optionalRegistryString(currentVersion, "DisplayVersion")
+	if displayVersion == "" {
+		displayVersion = optionalRegistryString(currentVersion, "ReleaseId")
+	}
 
-	return &HostInfo{
-		Platform:       platform,
-		PlatformFamily: family,
-		PlatformVer:    ver,
-		DisplayVersion: displayVer,
-		KernelArch:     arch,
-		HostID:         hostID,
-		Uptime:         uptime,
+	cryptography, err := openRegistryKey(cryptographyKey)
+	if err != nil {
+		return HostInfo{}, err
+	}
+	defer cryptography.Close()
+
+	return HostInfo{
+		Product:        product,
+		Version:        version,
+		DisplayVersion: displayVersion,
+		Architecture:   CPUArchitecture(),
+		MachineID:      optionalRegistryString(cryptography, "MachineGuid"),
 		BootTime:       bootTime,
 	}, nil
 }
 
-func getPlatformFamily() string {
-	var info osVersionInfoExW
-	info.dwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
-	err := winapi.ProcRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
-	if err != nil {
-		return ""
-	}
-	switch info.wProductType {
-	case 1:
-		return "Standalone Workstation"
-	case 2:
-		return "Server (Domain Controller)"
-	case 3:
-		return "Server"
-	default:
-		return fmt.Sprintf("Unknown (%d)", info.wProductType)
-	}
-}
-
-func getPlatformVersion() string {
-	var info osVersionInfoExW
-	info.dwOSVersionInfoSize = uint32(unsafe.Sizeof(info))
-	err := winapi.ProcRtlGetVersion.Call(uintptr(unsafe.Pointer(&info)))
-	if err != nil {
-		return ""
-	}
-	return fmt.Sprintf("%d.%d.%d", info.dwMajorVersion, info.dwMinorVersion, info.dwBuildNumber)
-}
-
-// regReadString reads a REG_SZ value from HKLM using raw registry API.
-func regReadString(subKey, valueName string) string {
-	subKeyPtr, err := windows.UTF16PtrFromString(subKey)
-	if err != nil {
-		return ""
-	}
-
-	var hKey windows.Handle
-	err = windows.RegOpenKeyEx(
-		windows.HKEY_LOCAL_MACHINE,
-		subKeyPtr,
-		0,
-		windows.KEY_READ|0x0100, // KEY_WOW64_64KEY
-		&hKey,
-	)
-	if err != nil {
-		return ""
-	}
-	defer windows.RegCloseKey(hKey)
-
-	var bufSize uint32 = 1024
-	buf := make([]uint16, bufSize)
-	var valueType uint32
-	err = windows.RegQueryValueEx(
-		hKey,
-		windows.StringToUTF16Ptr(valueName),
-		nil,
-		&valueType,
-		(*byte)(unsafe.Pointer(&buf[0])),
-		&bufSize,
-	)
-	if err != nil {
-		return ""
-	}
-	if valueType != windows.REG_SZ && valueType != windows.REG_EXPAND_SZ {
-		return ""
-	}
-	return windows.UTF16ToString(buf[:bufSize/2])
-}
+const (
+	// windows11Build is the first build number of Windows 11.
+	windows11Build = 22000
+	// currentVersionKey holds the description of the Windows installation.
+	currentVersionKey = `SOFTWARE\Microsoft\Windows NT\CurrentVersion`
+	// cryptographyKey holds the identifier that Windows assigned to the
+	// computer.
+	cryptographyKey = `SOFTWARE\Microsoft\Cryptography`
+)
