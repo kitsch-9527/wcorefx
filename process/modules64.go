@@ -74,14 +74,15 @@ func loaderList(read reader, peb uint64) ([]Module, error) {
 		// The list points back at its head, so it holds no module.
 		return nil, nil
 	}
-	return walkLoaderList(read, first)
+	return walkLoaderList(read, head, first)
 }
 
-// walkLoaderList follows the list of loader entries that starts at head and
-// that ends where it started. Every entry starts with its links.
-func walkLoaderList(read reader, head uint64) ([]Module, error) {
+// walkLoaderList follows the list of loader entries that starts at first and
+// that ends with a link to the head of the list. Every entry starts with its
+// links.
+func walkLoaderList(read reader, head, first uint64) ([]Module, error) {
 	modules := make([]Module, 0, 16)
-	for entry, count := head, 0; count < maxLoaderEntries; count++ {
+	for entry, count := first, 0; count < maxLoaderEntries; count++ {
 		module, err := loaderEntry(read, entry)
 		if err != nil {
 			return nil, err

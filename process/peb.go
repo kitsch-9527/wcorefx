@@ -143,16 +143,26 @@ func (m *processMemory) environmentBlock() ([]byte, error) {
 		if rest := uint(maxSize - len(block)); size > rest {
 			size = rest
 		}
-		// A read that stops at the end of the memory of the process still
-		// returns the bytes before it, and the end of the block can be
-		// among them.
-		chunk, err := m.read(address, size)
-		block = append(block, chunk...)
-		if end := environmentEnd(block); end >= 0 {
-			return block[:end], nil
+		// A read can stop at the end of the memory that the process has,
+		// and it still returns the bytes before it. A smaller read then
+		// reaches the end of the block where the larger one failed.
+		progressed := false
+		for size > 0 {
+			chunk, err := m.read(address, size)
+			if len(chunk) > 0 {
+				block = append(block, chunk...)
+				progressed = true
+				if end := environmentEnd(block); end >= 0 {
+					return block[:end], nil
+				}
+			}
+			if err == nil {
+				break
+			}
+			size /= 2
 		}
-		if err != nil {
-			return nil, fmt.Errorf("read the environment at %#x: %w", address, err)
+		if !progressed {
+			return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", address)
 		}
 	}
 	return nil, fmt.Errorf("the environment has no end within %d bytes", maxSize)
