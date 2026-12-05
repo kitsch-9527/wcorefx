@@ -87,10 +87,11 @@ var queryAccessOnce struct {
 // queryAccess is the access right that the handle of a Process carries.
 func queryAccess() uint32 {
 	queryAccessOnce.Do(func() {
-		queryAccessOnce.right = windows.PROCESS_QUERY_LIMITED_INFORMATION
+		// Exited waits on the handle, which needs SYNCHRONIZE.
+		queryAccessOnce.right = windows.PROCESS_QUERY_LIMITED_INFORMATION | windows.SYNCHRONIZE
 		// Windows XP does not have the limited query right.
 		if version, err := sysinfo.OSVersion(); err != nil || !version.AtLeast(6, 0, 0) {
-			queryAccessOnce.right = windows.PROCESS_QUERY_INFORMATION
+			queryAccessOnce.right = windows.PROCESS_QUERY_INFORMATION | windows.SYNCHRONIZE
 		}
 	})
 	return queryAccessOnce.right

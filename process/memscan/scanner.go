@@ -32,14 +32,14 @@ import (
 type Scanner struct {
 	// memory reads the memory of the process.
 	memory *process.Memory
-	// modules lists the modules that the process had loaded and ranges
+	// modules lists the modules that the process had loaded, and ranges
 	// locates them.
 	modules []process.Module
 	ranges  moduleRanges
 	// regions holds the memory regions as they were when NewScanner ran.
 	regions []process.Region
-	// importHooks says whether Hooks also examines the import entries.
-	importHooks bool
+	// examineImports says whether Hooks also examines the import entries.
+	examineImports bool
 }
 
 // Option configures a Scanner.
@@ -50,7 +50,7 @@ type Option func(*Scanner)
 // entries of every module, which takes longer than the other examinations.
 func WithIATHooks() Option {
 	return func(s *Scanner) {
-		s.importHooks = true
+		s.examineImports = true
 	}
 }
 
@@ -109,8 +109,8 @@ func (s *Scanner) PermissionIssues() []PermissionIssue {
 				Severity: SeverityHigh,
 			})
 		}
-		// A protection that differs from the one at allocation shows
-		// a call that changed it; only a change that makes the memory
+		// A protection that differs from the one at allocation shows a
+		// call that changed it; only a change that makes the memory
 		// executable stands out.
 		if region.AllocationProtect != 0 && region.Protect != region.AllocationProtect &&
 			!region.AllocationProtect.Executable() && region.Protect.Executable() {
@@ -142,7 +142,7 @@ func (s *Scanner) Shellcode() []Shellcode {
 	var findings []Shellcode
 	for _, region := range s.regions {
 		// The image of a module is code that belongs to the process.
-		if !region.Protect.Executable() || region.Type == process.TypeImage || s.ranges.contains(region.Address) {
+		if !region.Protect.Executable() || region.Type == process.TypeImage || s.ranges.contains(uint64(region.Address)) {
 			continue
 		}
 		finding := Shellcode{
@@ -160,7 +160,7 @@ func (s *Scanner) Shellcode() []Shellcode {
 		default:
 			finding.Reason = ShellcodeOther
 		}
-		data, err := s.read(region.Address, int(minUintptr(region.Size, entropySampleSize)))
+		data, err := s.readAt(uint64(region.Address), int(minUintptr(region.Size, entropySampleSize)))
 		if err == nil && entropy(data) > highEntropy {
 			finding.Reason = ShellcodeHighEntropy
 		}
@@ -170,8 +170,9 @@ func (s *Scanner) Shellcode() []Shellcode {
 	return findings
 }
 
-// read returns the size bytes of the process that lie at address.
-func (s *Scanner) read(address uintptr, size int) ([]byte, error) {
+// readAt returns the size bytes of the process that lie at address, which is
+// an address of the process and not of the scanner.
+func (s *Scanner) readAt(address uint64, size int) ([]byte, error) {
 	buffer := make([]byte, size)
 	if _, err := s.memory.ReadAt(buffer, int64(address)); err != nil {
 		return nil, err
@@ -216,16 +217,16 @@ func minUintptr(a, b uintptr) uintptr {
 }
 
 // moduleRanges locates the module that an address lies in. The modules are
-// sorted by their base address.
+// sorted by their base address. Addresses are those of the process, which
+// has 64 bits under a 32-bit scanner too.
 type moduleRanges []process.Module
 
 // newModuleRanges returns the modules with a known size, sorted by their
-// base address. A module that lies beyond the width of uintptr cannot be
-// located by address and is left out.
+// base address.
 func newModuleRanges(modules []process.Module) moduleRanges {
 	var ranges moduleRanges
 	for _, module := range modules {
-		if module.Size == 0 || module.Base+uint64(module.Size) > uint64(^uintptr(0)) {
+		if module.Size == 0 {
 			continue
 		}
 		ranges = append(ranges, module)
@@ -237,18 +238,18 @@ func newModuleRanges(modules []process.Module) moduleRanges {
 }
 
 // find returns the module that the address lies in.
-func (r moduleRanges) find(address uintptr) (process.Module, bool) {
+func (r moduleRanges) find(address uint64) (process.Module, bool) {
 	i := sort.Search(len(r), func(i int) bool {
-		return uint64(address) < r[i].Base+uint64(r[i].Size)
+		return address < r[i].Base+uint64(r[i].Size)
 	})
-	if i < len(r) && uint64(address) >= r[i].Base {
+	if i < len(r) && address >= r[i].Base {
 		return r[i], true
 	}
 	return process.Module{}, false
 }
 
 // contains reports whether a module covers the address.
-func (r moduleRanges) contains(address uintptr) bool {
+func (r moduleRanges) contains(address uint64) bool {
 	_, ok := r.find(address)
 	return ok
 }

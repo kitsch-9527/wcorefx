@@ -117,6 +117,12 @@ func TestFindByPath(t *testing.T) {
 				}
 			}
 			if listed != tt.wantSelf {
+				self, _ := Open(uint32(os.Getpid()))
+				if self != nil {
+					imagePath, _ := self.Path()
+					self.Close()
+					t.Logf("the test process has the image %q, and FindByPath compared with %q", imagePath, finalPath(path))
+				}
 				t.Errorf("FindByPath(%q) finds the test process = %v, want %v", path, listed, tt.wantSelf)
 			}
 			if !tt.wantSelf && len(pids) != 0 {

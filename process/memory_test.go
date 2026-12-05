@@ -182,7 +182,7 @@ func TestPriorityClassString(t *testing.T) {
 		{PriorityAboveNormal, "above normal"},
 		{PriorityHigh, "high"},
 		{PriorityRealtime, "realtime"},
-		{PriorityClass(0x8000), "PriorityClass(32768)"},
+		{PriorityClass(0x1000), "PriorityClass(4096)"},
 	}
 	for _, tt := range tests {
 		if got := tt.class.String(); got != tt.want {

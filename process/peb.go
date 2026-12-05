@@ -126,23 +126,32 @@ func (m *processMemory) text(s remoteString) (string, error) {
 func (m *processMemory) environmentBlock() ([]byte, error) {
 	const (
 		// The environment block has no size that could be queried, so it
-		// is read a page at a time until its end shows.
-		chunkSize = 4096
-		maxSize   = 256 * 1024
+		// is read until its end shows. A read ends at a page boundary,
+		// because a page behind the block can be absent from the process.
+		pageSize = 4096
+		maxSize  = 256 * 1024
 	)
 	if m.environment == 0 {
 		return nil, nil
 	}
 
-	block := make([]byte, 0, chunkSize)
+	block := make([]byte, 0, pageSize)
 	for len(block) < maxSize {
 		address := m.environment + uint64(len(block))
-		chunk, err := m.read(address, chunkSize)
+		size := uint(pageSize - address%pageSize)
+		if rest := uint(maxSize - len(block)); size > rest {
+			size = rest
+		}
+		chunk, err := m.read(address, size)
 		if err != nil {
+			// The block ends where the memory of the process does.
+			if end := environmentEnd(block); end >= 0 {
+				return block[:end], nil
+			}
 			return nil, fmt.Errorf("read the environment at %#x: %w", address, err)
 		}
 		block = append(block, chunk...)
-		// The end can lie in two chunks, so the block is searched whole.
+		// The end can lie in two reads, so the block is searched whole.
 		if end := environmentEnd(block); end >= 0 {
 			return block[:end], nil
 		}

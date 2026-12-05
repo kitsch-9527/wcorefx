@@ -70,7 +70,9 @@ func TestParseStats(t *testing.T) {
 	const created = 129079947400000000 // 2010-01-15T02:05:40Z in units of 100 ns
 	image := utf16.Encode([]rune(`\Device\HarddiskVolume1\Windows\system.exe`))
 	size := int(unsafe.Sizeof(systemProcessInfo{}))
-	systemSize := size + 2*len(image)
+	// A record starts where the one before it says, and Windows aligns
+	// every record to eight bytes, as the fields of a record need.
+	systemSize := (size + 2*len(image) + 7) &^ 7
 	buffer := make([]byte, systemSize+2*size)
 
 	system := (*systemProcessInfo)(unsafe.Pointer(&buffer[0]))

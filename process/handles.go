@@ -283,10 +283,10 @@ func openForQuery(path string) (windows.Handle, error) {
 // no interpretation of names such as "..", which Windows puts before the
 // paths that it reports.
 func stripPathPrefix(path string) string {
-	if rest, ok := strings.CutPrefix(path, `\\?\UNC\`); ok {
+	if rest, ok := strings.CutPrefix(path, `\\?\UNC\`); ok && rest != "" {
 		return `\\` + rest
 	}
-	if rest, ok := strings.CutPrefix(path, `\\?\`); ok {
+	if rest, ok := strings.CutPrefix(path, `\\?\`); ok && rest != "" {
 		return rest
 	}
 	return path

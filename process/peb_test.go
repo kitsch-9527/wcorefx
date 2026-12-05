@@ -86,12 +86,18 @@ func TestEnvironmentEnd(t *testing.T) {
 		{"the end of an empty block alone", "\x00\x00", 2},
 		{"a variable and the end", "A=1\x00\x00", 8},
 		{"a variable without the end", "A=1", -1},
-		{"an end that lacks a character", "A=1\x00\x00\x00"[:5], -1},
+		{"an end that lacks a character", "A=1\x00", -1},
 		{"two variables and the end", "A=1\x00B=2\x00\x00", 16},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := environmentEnd(utf16le(tt.block)); got != tt.want {
+			// The last byte of the block is missing, as a short read
+			// leaves it.
+			block := utf16le(tt.block)
+			if tt.name == "an end that lacks a character" {
+				block = block[:len(block)-1]
+			}
+			if got := environmentEnd(block); got != tt.want {
 				t.Errorf("environmentEnd(%q) = %d, want %d", tt.block, got, tt.want)
 			}
 		})
