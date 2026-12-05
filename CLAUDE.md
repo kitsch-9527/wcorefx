@@ -63,68 +63,58 @@ Five-label vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-huma
 
 Single-context layout — CONTEXT.md + docs/adr/ at the repo root. See `docs/agents/domain.md`.
 
-## Single Build Target: XP/386
+## Build Targets
 
-本项目只有**一个编译目标**，无 amd64 构建：
+The library is maintained for two build targets:
 
 ```
-GOARCH=386 GOOS=windows  // 唯一目标
+GOOS=windows GOARCH=386    // primary: one binary for 32-bit Windows and for WoW64 on 64-bit Windows
+GOOS=windows GOARCH=amd64  // native 64-bit builds
 ```
 
-此 32-bit 二进制必须同时满足：
-- **Windows XP (32-bit)** — 原生运行
-- **Windows 11 (64-bit, WoW64)** — 功能完整运行
+CI builds and tests both targets with the official Go toolchain declared in `go.mod`.
 
-即 "build once, run everywhere" — 一个二进制覆盖从 XP 到 Win11 的所有 Windows 版本。
+### Toolchains
 
-### 工具链
+- **Official Go** (the version in `go.mod` and the latest stable release) — used for development, CI and releases.
+- **go1.20-nt51** — optional, for binaries that must run on Windows XP. See "XP compatibility" below.
 
-- **go1.20-nt51 (386 fork)** — 唯一构建工具链（`%USERPROFILE%\sdk\go1.20-nt51\go`）
-  来自 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的自定义 Go 1.20 fork，修复了 `x/sys/windows.NewLazySystemDLL` 在 XP 上因 `LOAD_LIBRARY_SEARCH_SYSTEM32` 崩溃的问题。
-- **官方 Go 1.20 (amd64)** — 仅用于日常开发辅助（代码补全、本地测试），**不用于发布构建**
+### XP compatibility
 
-### Proc 懒加载
+The source stays at the Go 1.20 language level so that it also compiles with the community
+`go1.20-nt51` toolchain from [BieHDC/go-backports](https://github.com/BieHDC/go-backports).
+CI does not run that toolchain; XP support is verified by hand.
 
-`internal/winapi/proc.go` 中的 `Proc` 类型使用 `sync.Once` 懒加载（`syscall.LoadLibrary` + `GetProcAddress`），将 DLL 解析从 init 时 panic 推迟到首次 `Call()`/`CallRet()` 时返回 error。XP 上不存在的 DLL（wevtapi、fwpuclnt、crypt32 等）不会导致进程崩溃，仅受影响的功能返回 error。
+Consequences for day-to-day work:
 
-详见 [docs/xp-compat-proc-refactor.md](docs/xp-compat-proc-refactor.md)。
+- Do not use Go 1.21+ features: the `min`/`max` builtins, the `slices`, `maps` and `cmp`
+  packages, `errors.ErrUnsupported`, `sync.OnceValue`, range over integers.
+- Loop variables are shared between iterations. Copy them (`x := x`) before capturing them in a
+  closure or taking their address.
 
-### WoW64 FS Redirection 修复
+### Lazy DLL loading
 
-32-bit 二进制在 64-bit Windows 上运行时，所有对 `C:\Windows\System32\` 的 `CreateFile`/`os.Open()`/`os.Stat()` 调用被 WoW64 FS 重定向透明地映射到 `C:\Windows\SysWOW64\`。由于绝大多数内核驱动文件（.sys、ntoskrnl.exe）不存在于 SysWOW64，会导致文件不存在错误。
+DLL procedures are resolved on first use. On Windows XP an API that does not exist there
+(wevtapi, fwpuclnt, ...) makes the calling function return an error instead of crashing.
 
-**解决方案：路径归一化（`System32` → `Sysnative`）**
+### WoW64 file system redirection
 
-- `internal/winapi/wow64.go` — `IsWow64()` 检测 + `NormalizeSystemPath()` 替换路径中的 `\System32\` 为 `\Sysnative\`
-- `fs/wow64.go` — `NormalizePath()` 公开 API，供外部调用方使用
-- `fs/file.go` 内部函数（getFileTime、Sha1、Exists 等 7 个）已自动调用 `normalizePath()`
-- `sec/signature.go`（VerifyFileSignature、verifyWithWinTrust、extractSignerInfo）已自动调用 `NormalizePath()`
+A 32-bit process on 64-bit Windows has `C:\Windows\System32\` redirected to
+`C:\Windows\SysWOW64\`. Paths that must reach the real System32 directory are rewritten to
+use `Sysnative`:
 
-**外部代码使用：**
-```go
-import "github.com/kitsch-9527/wcorefx/fs"
-path = fs.NormalizePath(path)
-```
+- `internal/winapi/wow64.go` — `IsWow64()` and `NormalizeSystemPath()`
+- `fs/wow64.go` — `NormalizePath()`, the public wrapper
+- `fs/file.go` and `sec/signature.go` normalize paths before opening system files
 
-选择 `Sysnative` 而非 `Wow64DisableWow64FsRedirection` 的理由：无线程级副作用、微软未废弃、仅 32-bit 进程可见。
-
-详见 [docs/wow64-fs-redirection-fix.md](docs/wow64-fs-redirection-fix.md)。
-
-### 构建命令
-
-> **⚠️ `GO111MODULE` 环境变量：** 当前系统默认设为 `off`。
-> 本项目使用 Go Modules，直接在 shell 中运行 `go build` / `go test` 前必须先设置：
-> ```powershell
-> $env:GO111MODULE = "on"
-> ```
-> 构建脚本已自动处理此问题。
+### Commands
 
 ```bash
-# 构建（386，go1.20-nt51 工具链）
-$env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
-& "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" build -o output.exe ./cmd/target
-
-# 测试
-$env:GOROOT = "$env:USERPROFILE\sdk\go1.20-nt51\go"
-& "$env:USERPROFILE\sdk\go1.20-nt51\go\bin\go.exe" test ./...
+go build ./...
+go vet ./...
+go test ./...
+GOARCH=386 go test ./...   # also runs the tests that exist only for the 386 build
 ```
+
+If the shell has `GO111MODULE=off`, set it to `on` or `auto` first; otherwise the go command
+ignores `go.mod`.

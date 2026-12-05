@@ -9,20 +9,18 @@ WCoreFx —— Windows 系统核心框架库（Go）。"W" 代表 Windows，"Cor
 
 提供 Go 标准库之外的 Windows 系统 API 封装，涵盖系统信息、进程管理、安全权限、文件版本、网络端点、注册表操作、事件日志、取证时间线等多个领域。
 
-> **构建要求**：纯 Go 编译，无需 gcc 或其他 C 编译器。
+> **构建要求**：纯 Go 编译，无需 gcc 或其他 C 编译器；使用 Go 1.24 及以上版本。
 > 
-> **单编译目标 `GOARCH=386`**：项目只编译 386 二进制，"build once, run everywhere"——从 Windows XP (32-bit) 到 Windows 11 (64-bit, WoW64) 均原生运行。在 WoW64 下通过 Heaven's Gate 和 `NtWow64*` API 访问 64 位进程数据（模块、内存、命令行等），详见 [docs/386-build-heavensgate-status.md](docs/386-build-heavensgate-status.md)。
+> **386 与 WoW64**：主要构建目标是 `GOOS=windows GOARCH=386`，一个 32 位二进制既能在 32 位 Windows 上运行，也能在 64 位 Windows 的 WoW64 下运行，并通过 `NtWow64*` API 读取 64 位进程的数据（模块、内存、命令行等）。同时支持 `GOARCH=amd64`。
 > 
-> **Windows XP 兼容**：使用 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的 `go1.20-nt51` 工具链编译，产物可在 XP (NT 5.1) 上运行。DLL 函数通过 `internal/winapi/proc.go` 懒加载，XP 上不存在的 API（wevtapi、fwpuclnt 等）返回 error 而非崩溃。详见 [docs/xp-compat-proc-refactor.md](docs/xp-compat-proc-refactor.md)。
-> 
-> **AV 误报说明**：内存扫描 (`ps/memscan`) 和 DLL 注入 (`ps/inject`) 功能可能触发 Windows Defender 误报。详见 [docs/av-evasion-guide.md](docs/av-evasion-guide.md)。
+> **Windows XP 支持（可选）**：官方 Go 生成的程序不能在 XP 上运行。需要 XP 兼容产物时，使用社区维护的 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) 的 `go1.20-nt51` 工具链构建。本库的代码保持在 Go 1.20 语言级别，DLL 函数懒加载，XP 上不存在的 API（wevtapi、fwpuclnt 等）返回 error 而不是崩溃。该工具链基于上游已停止维护的 Go 1.20，是否使用由下游项目自行评估；CI 只验证官方 Go，XP 上的运行情况来自手工验证。
 
 ## 包功能总览
 
 | 包 | 功能领域 | 核心能力 |
 |----|---------|---------|
 | [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、内存扫描¹、DLL 注入/卸载²、文件解锁 |
+| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、内存扫描¹、文件解锁 |
 | [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
 | [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
 | [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
@@ -33,12 +31,10 @@ WCoreFx —— Windows 系统核心框架库（Go）。"W" 代表 Windows，"Cor
 | [wmi](#wmi--wmi-查询模块) | WMI | WMI 连接、动态查询、结构化查询、预定义类型查询 |
 | [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数、NDIS 驱动枚举 |
 | [pe](#pe--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
-| [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
 | [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM。最低 Windows 7 兼容 |
 
 > ¹ 内存扫描相关功能位于 `ps/memscan` 子包（含 shellcode 检测、权限审计）。
-> ² DLL 注入/卸载功能位于 `ps/inject` 子包。
 
 ---
 
@@ -141,7 +137,7 @@ import "github.com/kitsch-9527/wcorefx/ps"
 - MiniDumpType — 转储类型
 - FileOwnerEntry — 文件句柄持有者
 
-内存扫描和 DLL 注入功能已移至独立子包：详见 [docs/package-hierarchy.md](docs/package-hierarchy.md)。
+内存扫描功能位于 `ps/memscan` 子包（内存区域枚举、权限审计、inline hook 与 shellcode 检测）。
 
 ---
 
@@ -416,12 +412,12 @@ import "github.com/kitsch-9527/wcorefx/wmi"
 
 ---
 
-## event — 事件类型模块
+## evtx — 事件类型
 
 提供 Windows Event Log XML 解析、SID 解析和元数据映射（WinMeta）。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/event"
+import "github.com/kitsch-9527/wcorefx/evtx"
 ```
 
 | 类型 | 说明 |
