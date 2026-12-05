@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -50,6 +50,11 @@ jobs:
           esac
           [ "${tag%%.*}" = "$want" ] || { echo "tag $tag does not match module path $mod"; exit 1; }
       - name: Create release
-        run: gh release create "$GITHUB_REF_NAME" --generate-release-notes --verify-tag
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file CHANGELOG.md \
+            --latest
         env:
           GH_TOKEN: ${{ github.token }}
