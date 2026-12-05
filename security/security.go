@@ -1,416 +1,375 @@
 //go:build windows
 
+// Package security inspects and adjusts the Windows security state of the
+// running process: token privileges and groups, elevation, domain membership
+// and the authenticode signatures of files.
+//
+// Functions take a token or process handle from golang.org/x/sys/windows and
+// return plain Go values.
 package security
 
 import (
+	"errors"
 	"fmt"
+	"runtime"
+	"strings"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
-const (
-	debugName = "SeDebugPrivilege"
-)
-
-type privilegeOperate int
-
-const (
-	privilegeUnknown privilegeOperate = iota
-	privilegeEnable
-	privilegeDisable
-)
-
-// PrivilegeAttributes 表示权限属性标志位，与 Windows TOKEN_PRIVILEGES Attributes 一致。
+// PrivilegeAttributes is a set of SE_PRIVILEGE_* flags that describe how a
+// privilege is held in a token.
 type PrivilegeAttributes uint32
 
 const (
-	AttribEnabledByDefault PrivilegeAttributes = 0x01
-	AttribEnabled          PrivilegeAttributes = 0x02
-	AttribRemoved          PrivilegeAttributes = 0x04
-	AttribUsedForAccess    PrivilegeAttributes = 0x80000000
+	PrivilegeEnabledByDefault PrivilegeAttributes = windows.SE_PRIVILEGE_ENABLED_BY_DEFAULT
+	PrivilegeEnabled          PrivilegeAttributes = windows.SE_PRIVILEGE_ENABLED
+	PrivilegeRemoved          PrivilegeAttributes = windows.SE_PRIVILEGE_REMOVED
+	PrivilegeUsedForAccess    PrivilegeAttributes = windows.SE_PRIVILEGE_USED_FOR_ACCESS
 )
 
-// ToPrivilegeAttributes 将原始 uint32 属性值转换为 PrivilegeAttributes。
-func ToPrivilegeAttributes(raw uint32) PrivilegeAttributes {
-	return PrivilegeAttributes(raw)
+var privilegeAttributeNames = []flagName[PrivilegeAttributes]{
+	{PrivilegeEnabledByDefault, "EnabledByDefault"},
+	{PrivilegeEnabled, "Enabled"},
+	{PrivilegeRemoved, "Removed"},
+	{PrivilegeUsedForAccess, "UsedForAccess"},
 }
 
-func (a PrivilegeAttributes) IsEnabledByDefault() bool { return a&AttribEnabledByDefault != 0 }
-func (a PrivilegeAttributes) IsEnabled() bool          { return a&AttribEnabled != 0 }
-func (a PrivilegeAttributes) IsRemoved() bool          { return a&AttribRemoved != 0 }
-func (a PrivilegeAttributes) IsUsedForAccess() bool    { return a&AttribUsedForAccess != 0 }
+// IsEnabledByDefault reports whether the privilege was enabled when the token
+// was created.
+func (a PrivilegeAttributes) IsEnabledByDefault() bool { return a&PrivilegeEnabledByDefault != 0 }
 
+// IsEnabled reports whether the privilege is enabled.
+func (a PrivilegeAttributes) IsEnabled() bool { return a&PrivilegeEnabled != 0 }
+
+// IsRemoved reports whether the privilege has been removed from the token.
+func (a PrivilegeAttributes) IsRemoved() bool { return a&PrivilegeRemoved != 0 }
+
+// IsUsedForAccess reports whether the privilege was used to gain access.
+func (a PrivilegeAttributes) IsUsedForAccess() bool { return a&PrivilegeUsedForAccess != 0 }
+
+// String returns the names of the set flags joined with "|", "Disabled" when
+// no flag is set, or the value in hexadecimal when it has unknown bits.
 func (a PrivilegeAttributes) String() string {
-	c1 := charOrSpace(a&AttribEnabledByDefault != 0, 'D')
-	c2 := charOrSpace(a&AttribEnabled != 0, 'E')
-	c3 := charOrSpace(a&AttribRemoved != 0, 'R')
-	c4 := charOrSpace(a&AttribUsedForAccess != 0, 'A')
-	return fmt.Sprintf("P:[%c%c%c%c]", c1, c2, c3, c4)
-}
-
-func charOrSpace(ok bool, c byte) byte {
-	if ok {
-		return c
+	if a == 0 {
+		return "Disabled"
 	}
-	return ' '
+	return flagsString(a, privilegeAttributeNames)
 }
 
-// SIDAccount 表示 SID 对应的账户信息。
+// SIDAttributes is a set of SE_GROUP_* flags that describe how a SID is held
+// in a token.
+type SIDAttributes uint32
+
+const (
+	SIDMandatory        SIDAttributes = windows.SE_GROUP_MANDATORY
+	SIDEnabledByDefault SIDAttributes = windows.SE_GROUP_ENABLED_BY_DEFAULT
+	SIDEnabled          SIDAttributes = windows.SE_GROUP_ENABLED
+	SIDOwner            SIDAttributes = windows.SE_GROUP_OWNER
+	SIDUseForDenyOnly   SIDAttributes = windows.SE_GROUP_USE_FOR_DENY_ONLY
+	SIDIntegrityEnabled SIDAttributes = windows.SE_GROUP_INTEGRITY_ENABLED
+	SIDLogonID          SIDAttributes = windows.SE_GROUP_LOGON_ID
+	SIDResource         SIDAttributes = windows.SE_GROUP_RESOURCE
+)
+
+var sidAttributeNames = []flagName[SIDAttributes]{
+	{SIDMandatory, "Mandatory"},
+	{SIDEnabledByDefault, "EnabledByDefault"},
+	{SIDEnabled, "Enabled"},
+	{SIDOwner, "Owner"},
+	{SIDUseForDenyOnly, "UseForDenyOnly"},
+	{SIDIntegrityEnabled, "IntegrityEnabled"},
+	{SIDLogonID, "LogonID"},
+	{SIDResource, "Resource"},
+}
+
+// IsEnabledByDefault reports whether the SID was enabled when the token was
+// created.
+func (a SIDAttributes) IsEnabledByDefault() bool { return a&SIDEnabledByDefault != 0 }
+
+// IsEnabled reports whether the SID is enabled in the token.
+func (a SIDAttributes) IsEnabled() bool { return a&SIDEnabled != 0 }
+
+// IsDenyOnly reports whether the token holds the SID for denying access only,
+// as it does for the Administrators group of a filtered token.
+func (a SIDAttributes) IsDenyOnly() bool { return a&SIDUseForDenyOnly != 0 }
+
+// IsOwner reports whether the SID can be the owner of objects the token
+// creates.
+func (a SIDAttributes) IsOwner() bool { return a&SIDOwner != 0 }
+
+// IsLogonID reports whether the SID identifies the logon session of the token.
+func (a SIDAttributes) IsLogonID() bool { return a&SIDLogonID == SIDLogonID }
+
+// String returns the names of the set flags joined with "|", "0" when no flag
+// is set, or the value in hexadecimal when it has unknown bits.
+func (a SIDAttributes) String() string {
+	return flagsString(a, sidAttributeNames)
+}
+
+// flagName pairs a flag with the name that flagsString reports for it.
+type flagName[T ~uint32] struct {
+	flag T
+	name string
+}
+
+// flagsString renders the flags that are set in value. A value with bits
+// outside the known flags is rendered in hexadecimal instead of by name.
+func flagsString[T ~uint32](value T, names []flagName[T]) string {
+	var known T
+	for _, n := range names {
+		known |= n.flag
+	}
+	if value&^known != 0 {
+		return fmt.Sprintf("%T(%#x)", value, value)
+	}
+	var set []string
+	for _, n := range names {
+		if value&n.flag != 0 {
+			set = append(set, n.name)
+		}
+	}
+	if len(set) == 0 {
+		return "0"
+	}
+	return strings.Join(set, "|")
+}
+
+// Account is a SID resolved to the domain and the user or group it names.
+type Account struct {
+	// Domain is the domain or computer the account belongs to. It is empty
+	// for accounts without one.
+	Domain string
+	// Name is the user or group name.
+	Name string
+}
+
+// SIDAccount is a SID together with the account it names and the attributes
+// it carries in a token.
 type SIDAccount struct {
-	// Attributes SID 属性标志位，格式如 "g:[M DE   ]"。
-	Attributes string
-	// Name 账户名，格式 "DOMAIN\username"。
-	Name string
+	// SID is the string form of the SID, such as "S-1-5-32-544".
+	SID string
+	// Account is the account that the SID names. Name is the string form
+	// of the SID when it does not resolve to an account.
+	Account
+	// Attributes describe how the token holds the SID.
+	Attributes SIDAttributes
 }
 
-// PrivilegeDetail 表示权限名称及其属性标志。
-type PrivilegeDetail struct {
-	// Attributes 权限属性标志位。
+// Privilege is a privilege held by a token.
+type Privilege struct {
+	// Name is the system-defined name of the privilege, such as
+	// "SeDebugPrivilege".
+	Name string
+	// Attributes describe how the token holds the privilege.
 	Attributes PrivilegeAttributes
-	// Name 权限名称，如 "SeDebugPrivilege"。
-	Name string
 }
 
-// PrivilegeList 包含令牌中所有权限的解析结果。
-type PrivilegeList struct {
-	// Count 权限数量。
-	Count uint32
-	// Privileges 权限详情列表。
-	Privileges []PrivilegeDetail
-}
-
-// Domain 表示域加入信息的结构体。
-type Domain struct {
-	// Server 域服务器名称。
-	Server string
-	// Name 域名。
-	Name string
-	// Status 域加入状态。
-	Status string
-}
-
-// EnableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 启用 SeDebugPrivilege。
-func EnableDebugPrivilegeWin32() bool {
-	return EnablePrivilege(debugName, 0)
-}
-
-// EnableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 启用 SeDebugPrivilege。
-func EnableDebugPrivilegeNative() bool {
-	return adjustDebugPrivilegeNative(privilegeEnable)
-}
-
-// DisableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 禁用 SeDebugPrivilege。
-func DisableDebugPrivilegeWin32() bool {
-	return DisablePrivilege(debugName, 0)
-}
-
-// DisableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 禁用 SeDebugPrivilege。
-func DisableDebugPrivilegeNative() bool {
-	return adjustDebugPrivilegeNative(privilegeDisable)
-}
-
-// adjustDebugPrivilegeNative enables or disables SeDebugPrivilege through
-// ntdll!RtlAdjustPrivilege, which identifies the privilege by the low part
-// of its LUID.
-func adjustDebugPrivilegeNative(op privilegeOperate) bool {
-	var luid windows.LUID
-	if err := windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(debugName), &luid); err != nil {
-		return false
-	}
-	return adjustPrivilegeByNative(luid.LowPart, op) == nil
-}
-
-// EnablePrivilege 启用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。
-//
-//	name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
-//	number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
-//	返回 - 操作成功返回 true，否则返回 false。
-func EnablePrivilege(name string, number int) bool {
-	if name != "" {
-		err := adjustPrivilegeByAPI(name, privilegeEnable)
-		if err != nil {
-			return false
-		}
-	} else {
-		err := adjustPrivilegeByNative(uint32(number), privilegeEnable)
-		if err != nil {
-			return false
-		}
-	}
-	return true
-}
-
-// DisablePrivilege 禁用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。
-//
-//	name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
-//	number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
-//	返回 - 操作成功返回 true，否则返回 false。
-func DisablePrivilege(name string, number int) bool {
-	if name != "" {
-		err := adjustPrivilegeByAPI(name, privilegeDisable)
-		if err != nil {
-			return false
-		}
-	} else {
-		err := adjustPrivilegeByNative(uint32(number), privilegeDisable)
-		if err != nil {
-			return false
-		}
-	}
-	return true
-}
-
-// adjustPrivilegeByAPI adjusts a privilege via the standard Windows API
-// (OpenProcessToken / LookupPrivilegeValue / AdjustTokenPrivileges).
-func adjustPrivilegeByAPI(privName string, op privilegeOperate) error {
-	var token windows.Token
-	hProcess := windows.CurrentProcess()
-	err := windows.OpenProcessToken(hProcess, windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &token)
+// LookupAccount resolves sid to its domain and account name.
+func LookupAccount(sid *windows.SID) (Account, error) {
+	domain, name, err := winapi.LookupSIDAccount(sid)
 	if err != nil {
-		return fmt.Errorf("OpenProcessToken failed: %w", err)
+		return Account{}, fmt.Errorf("lookup account for SID %s: %w", sid, err)
 	}
-	defer token.Close()
-
-	var luid windows.LUID
-	err = windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(privName), &luid)
-	if err != nil {
-		return fmt.Errorf("LookupPrivilegeValue failed: %w", err)
-	}
-
-	attr := uint32(0)
-	if op == privilegeEnable {
-		attr = windows.SE_PRIVILEGE_ENABLED
-	} else {
-		attr = windows.SE_PRIVILEGE_REMOVED
-	}
-
-	tp := windows.Tokenprivileges{
-		PrivilegeCount: 1,
-		Privileges: [1]windows.LUIDAndAttributes{
-			{
-				Luid:       luid,
-				Attributes: attr,
-			},
-		},
-	}
-
-	err = windows.AdjustTokenPrivileges(token, false, &tp, 0, nil, nil)
-	if err != nil {
-		return fmt.Errorf("AdjustTokenPrivileges failed: %w", err)
-	}
-	return nil
+	return Account{Domain: domain, Name: name}, nil
 }
 
-// adjustPrivilegeByNative adjusts a privilege via the ntdll RtlAdjustPrivilege
-// native API.
-func adjustPrivilegeByNative(privNumber uint32, op privilegeOperate) error {
-	enable := (op == privilegeEnable)
-	var wasEnabled bool
-	err := RtlAdjustPrivilege(privNumber, enable, false, &wasEnabled)
-	if err != nil {
-		return fmt.Errorf("RtlAdjustPrivilege failed: %w", err)
-	}
-	return nil
-}
-
-// IsAdmin 检查当前进程是否以管理员权限运行。
-//
-//	返回1 - 当前进程是否以管理员权限运行。
-//	返回2 - 操作失败时返回错误信息。
+// IsAdmin reports whether the effective token of the calling thread holds
+// membership in the built-in Administrators group. For a process that runs
+// with a filtered token under User Account Control it reports false.
 func IsAdmin() (bool, error) {
-	ntAuthority := windows.SECURITY_NT_AUTHORITY
-	var adminGroup *windows.SID
-	err := windows.AllocateAndInitializeSid(&ntAuthority, 2,
-		windows.SECURITY_BUILTIN_DOMAIN_RID,
-		windows.DOMAIN_ALIAS_RID_ADMINS,
-		0, 0, 0, 0, 0, 0, &adminGroup)
+	administrators, err := builtinAdministrators()
 	if err != nil {
-		return false, fmt.Errorf("AllocateAndInitializeSid failed: %w", err)
+		return false, err
 	}
-	defer windows.FreeSid(adminGroup)
+	defer windows.FreeSid(administrators)
 
-	isElevated, err := CheckTokenMembership(0, adminGroup)
+	// A zero token handle makes CheckTokenMembership test the impersonation
+	// token of the thread, or the process token when it does not
+	// impersonate.
+	admin, err := windows.Token(0).IsMember(administrators)
 	if err != nil {
-		return false, fmt.Errorf("CheckTokenMembership failed: %w", err)
+		return false, fmt.Errorf("check Administrators membership: %w", err)
 	}
-	return isElevated, nil
+	return admin, nil
 }
 
-// TokenElevation 返回指定进程句柄的令牌提升状态。
-//
-//	procH - 目标进程句柄。
-//	返回1 - ElevationInfo 包含令牌提升状态信息。
-//	返回2 - 操作失败时返回错误信息。
-func TokenElevation(procH windows.Handle) (ElevationInfo, error) {
-	var (
-		tokenH    windows.Token
-		elevation ElevationInfo
-		returnLen uint32
-	)
-
-	err := windows.OpenProcessToken(procH, windows.TOKEN_QUERY, &tokenH)
+// builtinAdministrators returns the SID of the built-in Administrators group.
+func builtinAdministrators() (*windows.SID, error) {
+	var sid *windows.SID
+	authority := windows.SECURITY_NT_AUTHORITY
+	err := windows.AllocateAndInitializeSid(&authority, 2,
+		windows.SECURITY_BUILTIN_DOMAIN_RID, windows.DOMAIN_ALIAS_RID_ADMINS,
+		0, 0, 0, 0, 0, 0, &sid)
 	if err != nil {
-		return elevation, err
+		return nil, fmt.Errorf("allocate Administrators SID: %w", err)
 	}
-	defer tokenH.Close()
+	return sid, nil
+}
 
-	err = windows.GetTokenInformation(
-		tokenH,
+// IsElevated reports whether token is elevated, which Windows records in the
+// TokenElevation attribute. Windows versions before Vista do not have that
+// attribute, so the call fails there and IsAdmin is the applicable test.
+func IsElevated(token windows.Token) (bool, error) {
+	var elevated, returned uint32
+	err := windows.GetTokenInformation(
+		token,
 		windows.TokenElevation,
-		(*byte)(unsafe.Pointer(&elevation)),
-		uint32(unsafe.Sizeof(elevation)),
-		&returnLen,
+		(*byte)(unsafe.Pointer(&elevated)),
+		uint32(unsafe.Sizeof(elevated)),
+		&returned,
 	)
 	if err != nil {
-		// XP fallback: TokenElevation info class (20) is Vista+ only.
-		// Use CheckTokenMembership (available on XP) to determine elevated status.
-		isAdmin, adminErr := IsAdmin()
-		if adminErr != nil {
-			return elevation, fmt.Errorf("GetTokenInformation failed: %w", err)
-		}
-		if isAdmin {
-			elevation.TokenIsElevated = 1
-		}
-		return elevation, nil
+		return false, fmt.Errorf("query token elevation: %w", err)
 	}
-	return elevation, nil
+	return elevated != 0, nil
 }
 
-// GetTokenAccountSIDs 将 SID 列表解析为人类可读的账户名称。
-//
-//	userType - SID 类型标签，用于格式化 SID 属性。
-//	count    - SID 结构的数量。
-//	sids     - SID 属性数组的指针。
-//	返回 - 解析后的 SIDAccount 切片，失败时返回错误。
-func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttributes) ([]SIDAccount, error) {
-	pList := make([]SIDAccount, count)
-	for i := 0; i < int(count); i++ {
-		sid := &unsafe.Slice(sids, count)[i]
-		d, n, err := LookupSIDAccount(sid.Sid)
-		if err != nil {
-			return nil, err
-		}
-		pList[i] = SIDAccount{
-			Attributes: FormatSIDAttributes(userType, sid.Attributes),
-			Name:       fmt.Sprint(d, "/", n),
-		}
-	}
-	return pList, nil
-}
-
-// LookupSIDAccount 查找指定 SID 对应的域名和账户名。
-//
-//	sid - 要查找的安全标识符（SID）。
-//	返回1 - 域名。
-//	返回2 - 账户名。
-//	返回3 - 操作失败时返回错误信息。
-func LookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
-	return winapi.LookupSIDAccount(sid)
-}
-
-// GetProcessPrivileges 获取指定令牌的所有权限。
-func GetProcessPrivileges(token windows.Token) (*PrivilegeList, error) {
-	buffer, err := getTokenInformation(token, windows.TokenGroupsAndPrivileges)
+// IsProcessElevated reports whether the primary token of the process proc is
+// elevated. proc must hold PROCESS_QUERY_LIMITED_INFORMATION or
+// PROCESS_QUERY_INFORMATION.
+func IsProcessElevated(proc windows.Handle) (bool, error) {
+	token, err := openProcessToken(proc)
 	if err != nil {
-		return nil, err
-	}
-	tg := (*TokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0]))
-
-	count := tg.PrivilegeCount
-	privs := make([]PrivilegeDetail, count)
-	for i := uint32(0); i < count; i++ {
-		luid := &unsafe.Slice(tg.Privileges, count)[i]
-		name, err := LookupPrivilegeNameByLUID(luid.Luid)
-		if err != nil {
-			return nil, err
-		}
-		privs[i] = PrivilegeDetail{
-			Attributes: PrivilegeAttributes(luid.Attributes),
-			Name:       name,
-		}
-	}
-	return &PrivilegeList{Count: count, Privileges: privs}, nil
-}
-
-// GetProcessPrivilegesByHandle 打开指定进程的令牌并获取其所有权限。
-func GetProcessPrivilegesByHandle(procHandle windows.Handle) (*PrivilegeList, error) {
-	var token windows.Token
-	err := windows.OpenProcessToken(procHandle, windows.TOKEN_QUERY, &token)
-	if err != nil {
-		return nil, fmt.Errorf("OpenProcessToken failed: %w", err)
+		return false, err
 	}
 	defer token.Close()
-	return GetProcessPrivileges(token)
+	return IsElevated(token)
 }
 
-// GetTokenSIDs 获取指定令牌的 SID 账户列表。
-func GetTokenSIDs(token windows.Token) ([]SIDAccount, error) {
-	buffer, err := getTokenInformation(token, windows.TokenGroupsAndPrivileges)
+// TokenPrivileges returns the privileges held by token.
+func TokenPrivileges(token windows.Token) ([]Privilege, error) {
+	info, buffer, err := queryGroupsAndPrivileges(token)
 	if err != nil {
 		return nil, err
 	}
-	tg := (*TokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0]))
-	return GetTokenAccountSIDs("TokenGroups", tg.SidCount, tg.Sids)
+	defer runtime.KeepAlive(buffer)
+	entries := unsafe.Slice(info.Privileges, info.PrivilegeCount)
+	privileges := make([]Privilege, len(entries))
+	for i, entry := range entries {
+		name, err := PrivilegeName(entry.Luid)
+		if err != nil {
+			return nil, fmt.Errorf("resolve privilege %d: %w", i, err)
+		}
+		privileges[i] = Privilege{Name: name, Attributes: PrivilegeAttributes(entry.Attributes)}
+	}
+	return privileges, nil
 }
 
-// getTokenInformation 以原始字节缓冲区形式检索令牌信息。
-func getTokenInformation(token windows.Token, infoClass uint32) ([]byte, error) {
-	var size uint32
-	err := windows.GetTokenInformation(token, infoClass, nil, 0, &size)
-	if err != windows.ERROR_INSUFFICIENT_BUFFER {
-		return nil, fmt.Errorf("GetTokenInformation failed: %w", err)
-	}
-
-	buffer := make([]byte, size)
-	err = windows.GetTokenInformation(token, infoClass, &buffer[0], size, &size)
+// ProcessPrivileges returns the privileges held by the primary token of the
+// process proc.
+func ProcessPrivileges(proc windows.Handle) ([]Privilege, error) {
+	token, err := openProcessToken(proc)
 	if err != nil {
-		return nil, fmt.Errorf("GetTokenInformation failed: %w", err)
+		return nil, err
+	}
+	defer token.Close()
+	return TokenPrivileges(token)
+}
+
+// TokenGroups returns the groups and logon sessions held by token as resolved
+// accounts. SIDs that no longer resolve to an account are named by their
+// string form. SIDs of a restricted token are not included.
+func TokenGroups(token windows.Token) ([]SIDAccount, error) {
+	info, buffer, err := queryGroupsAndPrivileges(token)
+	if err != nil {
+		return nil, err
+	}
+	defer runtime.KeepAlive(buffer)
+	return lookupSIDAccounts(unsafe.Slice(info.Sids, info.SidCount)), nil
+}
+
+// lookupSIDAccounts resolves the accounts of sids. A SID that cannot be
+// resolved is represented by its string form rather than failing the list.
+func lookupSIDAccounts(sids []windows.SIDAndAttributes) []SIDAccount {
+	accounts := make([]SIDAccount, len(sids))
+	for i, entry := range sids {
+		account, err := LookupAccount(entry.Sid)
+		if err != nil {
+			account = Account{Name: entry.Sid.String()}
+		}
+		accounts[i] = SIDAccount{
+			SID:        entry.Sid.String(),
+			Account:    account,
+			Attributes: SIDAttributes(entry.Attributes),
+		}
+	}
+	return accounts
+}
+
+// openProcessToken opens the primary token of the process proc for query.
+func openProcessToken(proc windows.Handle) (windows.Token, error) {
+	var token windows.Token
+	err := windows.OpenProcessToken(proc, windows.TOKEN_QUERY, &token)
+	if err != nil {
+		return 0, fmt.Errorf("open process token: %w", err)
+	}
+	return token, nil
+}
+
+// queryGroupsAndPrivileges queries the TOKEN_GROUPS_AND_PRIVILEGES class of
+// token. The pointers in the result refer into the returned buffer.
+func queryGroupsAndPrivileges(token windows.Token) (*tokenGroupsAndPrivileges, []byte, error) {
+	buffer, err := tokenInformation(token, windows.TokenGroupsAndPrivileges)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(buffer) < int(unsafe.Sizeof(tokenGroupsAndPrivileges{})) {
+		return nil, nil, fmt.Errorf("query token information: %d bytes, want at least %d", len(buffer), unsafe.Sizeof(tokenGroupsAndPrivileges{}))
+	}
+	return (*tokenGroupsAndPrivileges)(unsafe.Pointer(&buffer[0])), buffer, nil
+}
+
+// tokenGroupsAndPrivileges mirrors the Win32 TOKEN_GROUPS_AND_PRIVILEGES
+// structure. Its pointers are only valid inside the buffer that
+// tokenGroupsAndPrivileges returns.
+type tokenGroupsAndPrivileges struct {
+	SidCount            uint32
+	SidLength           uint32
+	Sids                *windows.SIDAndAttributes
+	RestrictedSidCount  uint32
+	RestrictedSidLength uint32
+	RestrictedSids      *windows.SIDAndAttributes
+	PrivilegeCount      uint32
+	PrivilegeLength     uint32
+	Privileges          *windows.LUIDAndAttributes
+	AuthenticationID    windows.LUID
+}
+
+// tokenInformation returns the raw token information of the given class.
+func tokenInformation(token windows.Token, class uint32) ([]byte, error) {
+	// The information can grow between the size query and the fetch, so a
+	// fetch that reports an insufficient buffer is retried a bounded number
+	// of times.
+	const attempts = 3
+	for i := 0; i < attempts; i++ {
+		buffer, err := queryTokenInformation(token, class)
+		if err == nil {
+			return buffer, nil
+		}
+		if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || i == attempts-1 {
+			return nil, err
+		}
+	}
+	panic("unreachable")
+}
+
+// queryTokenInformation fetches the token information of class once.
+func queryTokenInformation(token windows.Token, class uint32) ([]byte, error) {
+	var size uint32
+	err := windows.GetTokenInformation(token, class, nil, 0, &size)
+	if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		return nil, fmt.Errorf("query token information size: %w", err)
+	}
+	if size == 0 {
+		return []byte{}, nil
+	}
+	buffer := make([]byte, size)
+	err = windows.GetTokenInformation(token, class, &buffer[0], size, &size)
+	if err != nil {
+		return nil, fmt.Errorf("query token information: %w", err)
 	}
 	return buffer, nil
-}
-
-// LookupPrivilegeNameByLUID 将 LUID 解析为对应的显示名称。
-func LookupPrivilegeNameByLUID(luid windows.LUID) (string, error) {
-	var nameSize uint32
-	err := LookupPrivilegeName(nil, &luid, nil, &nameSize)
-	if err != windows.ERROR_INSUFFICIENT_BUFFER {
-		return "", fmt.Errorf("LookupPrivilegeName size query failed: %w", err)
-	}
-
-	name := make([]uint16, nameSize)
-	if len(name) == 0 {
-		return "", fmt.Errorf("LookupPrivilegeName returned zero buffer size for LUID")
-	}
-	err = LookupPrivilegeName(nil, &luid, &name[0], &nameSize)
-	if err != nil {
-		return "", fmt.Errorf("LookupPrivilegeName failed: %w", err)
-	}
-	return windows.UTF16ToString(name), nil
-}
-
-// GetDomainJoinInfo 检索本地计算机的域加入状态。
-//
-//	返回 - Domain 包含服务器、域名和加入状态信息，失败时返回错误。
-func GetDomainJoinInfo() (Domain, error) {
-	var (
-		server     uint16
-		name       *uint16
-		bufferByte uint32
-		status     NETSETUP_JOIN_STATUS
-	)
-
-	err := windows.NetGetJoinInformation(&server, &name, &bufferByte)
-	if err != nil {
-		return Domain{}, fmt.Errorf("NetGetJoinInformation failed: %w", err)
-	}
-
-	status = NETSETUP_JOIN_STATUS(bufferByte)
-	statusType := FormatJoinStatus(status)
-	return Domain{
-		Server: windows.UTF16PtrToString(&server),
-		Name:   windows.UTF16PtrToString(name),
-		Status: statusType,
-	}, nil
 }

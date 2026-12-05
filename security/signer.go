@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"os"
+	"time"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/file"
@@ -15,31 +16,49 @@ import (
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-// SignerInfo 代表一条数字签名者的 Win32 原生信息。
-// 每个 SignerInfo 对应 Windows 数字签名属性对话框中的一个签名条目。
+// SignerInfo describes one of the certificates that sign a file.
 type SignerInfo struct {
-	SubjectCN   string // 签名者通用名（OID 2.5.4.3）
-	SubjectO    string // 签名者组织（OID 2.5.4.10）
-	SubjectOU   string // 签名者组织单位（OID 2.5.4.11），可选
-	IssuerCN    string // 颁发者通用名
-	IssuerO     string // 颁发者组织
-	Serial      string // 证书序列号（十六进制）
-	HashOID     string // 摘要算法 OID
-	HashAlgo    string // 摘要算法可读名（如 "sha256"），由 OID→Name 映射表产生
-	Timestamp   string // 该签名的签名时间（RFC3339），来自 countersignature
-	TimestampCN string // 时间戳签名者 CN（可选）
-	IsValid     bool   // 该条签名是否通过验证
-	StatusMsg   string // 验证状态描述（空字符串 = 有效）
+	// SubjectCommonName, SubjectOrganization and
+	// SubjectOrganizationalUnit name the signer. The organizational unit
+	// is empty when the certificate does not carry one.
+	SubjectCommonName         string
+	SubjectOrganization       string
+	SubjectOrganizationalUnit string
+	// IssuerCommonName and IssuerOrganization name the certification
+	// authority that issued the certificate.
+	IssuerCommonName   string
+	IssuerOrganization string
+	// SerialNumber is the serial number of the certificate in hexadecimal.
+	SerialNumber string
+	// HashAlgorithmOID identifies the digest algorithm by object identifier
+	// and HashAlgorithm names it, such as "sha256". HashAlgorithm is empty
+	// for algorithms this package does not know.
+	HashAlgorithmOID string
+	HashAlgorithm    string
+	// SigningTime is the time of the countersignature. It is the zero time
+	// when the signature is not time-stamped.
+	SigningTime time.Time
+	// Valid reports whether the signer's certificate was found and the
+	// signature accepted. Status describes the problem when it is not.
+	Valid  bool
+	Status string
 }
 
-// FileSignature 包含文件的所有数字签名。
+// FileSignature is the result of verifying the signature of a file.
 type FileSignature struct {
-	Signers     []SignerInfo // 所有签名者列表
-	SigningTime string       // 最早签名时间 RFC3339
+	// Trusted reports whether Windows trusts the signature of the file,
+	// including a signature from a catalog file that covers it.
+	Trusted bool
+	// Signers lists the certificates embedded in the file, in the order of
+	// the signature. It is empty when the file is unsigned or signed
+	// through a catalog.
+	Signers []SignerInfo
+	// SigningTime is the earliest countersignature time of Signers. It is
+	// the zero time when none of them is time-stamped.
+	SigningTime time.Time
 }
 
-// ── OID→HashAlgo 映射 ─────────────────────────────────────────────────────
-
+// oidToHashAlgo maps digest algorithm object identifiers to their names.
 var oidToHashAlgo = map[string]string{
 	"1.3.14.3.2.26":          "sha1",
 	"1.3.14.3.2.29":          "sha1",
@@ -57,26 +76,25 @@ var oidToHashAlgo = map[string]string{
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-// VerifyFileSignatures 验证文件的所有数字签名并返回完整的签名列表。
+// VerifySignature verifies the authenticode signature of the file at path
+// and enumerates its signers.
 //
-// 枚举所有签名者（支持双签名/SHA1+SHA256）。
-//
-// path - 目标文件路径（自动经过 NormalizePath 处理）。
-//
-// 返回 FileSignature 包含所有签名者信息。
-// error 仅在操作失败时返回（文件不存在、权限不足等），
-// "未签名"或"签名无效"不属于错误。
-func VerifyFileSignatures(path string) (FileSignature, error) {
+// An unsigned file or a file whose signature Windows does not trust is not an
+// error: Trusted reports the outcome and Signers is empty. Signers is also
+// empty for a file that is signed through a catalog, because its signature
+// is not embedded. The error reports only failures to examine the file, such
+// as a path that does not exist.
+func VerifySignature(path string) (FileSignature, error) {
 	path = file.NormalizePath(path)
 	if _, err := os.Stat(path); err != nil {
-		return FileSignature{}, fmt.Errorf("VerifyFileSignatures: %w", err)
+		return FileSignature{}, fmt.Errorf("stat %q: %w", path, err)
 	}
 
-	hresult, err := verifyWithWinTrust(path)
+	trusted, err := verifyWithWinTrust(path)
 	if err != nil {
 		return FileSignature{}, err
 	}
-	if hresult != 0 {
+	if !trusted {
 		// Not signed or signature invalid — empty result, not an error
 		return FileSignature{}, nil
 	}
@@ -150,7 +168,7 @@ func readPtrAt(data []byte, off int) *byte {
 func enumerateSigners(path string) (FileSignature, error) {
 	filePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return FileSignature{}, err
+		return FileSignature{Trusted: true}, fmt.Errorf("encode path: %w", err)
 	}
 
 	var hStore, hMsg windows.Handle
@@ -165,7 +183,7 @@ func enumerateSigners(path string) (FileSignature, error) {
 	)
 	if err != nil {
 		// Not an embedded-signed file (e.g. catalog-signed); valid but no details.
-		return FileSignature{}, nil
+		return FileSignature{Trusted: true}, nil
 	}
 	if hStore != 0 {
 		defer windows.CertCloseStore(hStore, 0)
@@ -178,7 +196,7 @@ func enumerateSigners(path string) (FileSignature, error) {
 	offsets := signerInfoOffsets(ps)
 
 	var signers []SignerInfo
-	var earliestTimestamp string
+	var earliest time.Time
 
 	for i := 0; ; i++ {
 		siData, err := cryptMsgGetParam(uintptr(hMsg), _CMSG_SIGNER_INFO_PARAM, uint32(i))
@@ -192,25 +210,21 @@ func enumerateSigners(path string) (FileSignature, error) {
 		signer := parseSignerInfo(siData, hStore, hMsg, i, offsets)
 		signers = append(signers, signer)
 
-		// Track earliest timestamp for SigningTime
-		if signer.Timestamp != "" && (earliestTimestamp == "" || signer.Timestamp < earliestTimestamp) {
-			earliestTimestamp = signer.Timestamp
+		if !signer.SigningTime.IsZero() && (earliest.IsZero() || signer.SigningTime.Before(earliest)) {
+			earliest = signer.SigningTime
 		}
 	}
 
-	if signers == nil {
-		signers = []SignerInfo{} // Ensure non-nil slice
-	}
-
 	return FileSignature{
+		Trusted:     true,
 		Signers:     signers,
-		SigningTime: earliestTimestamp,
+		SigningTime: earliest,
 	}, nil
 }
 
 // parseSignerInfo parses a single CMSG_SIGNER_INFO entry into a SignerInfo.
 func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, index int, off cmsgSignerInfoOffsets) SignerInfo {
-	info := SignerInfo{IsValid: true}
+	info := SignerInfo{Valid: true}
 
 	// Read Issuer blob
 	issuerCB := readUint32At(data, off.IssuerCB)
@@ -225,9 +239,9 @@ func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, in
 
 	// Extract HashAlgo OID string
 	if hashOIDPtr != nil {
-		info.HashOID = readAnsiString(unsafe.Pointer(hashOIDPtr), 64)
-		if name, ok := oidToHashAlgo[info.HashOID]; ok {
-			info.HashAlgo = name
+		info.HashAlgorithmOID = readAnsiString(unsafe.Pointer(hashOIDPtr), 64)
+		if name, ok := oidToHashAlgo[info.HashAlgorithmOID]; ok {
+			info.HashAlgorithm = name
 		}
 	}
 
@@ -245,21 +259,22 @@ func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, in
 	if cert != nil {
 		defer windows.CertFreeCertificateContext(cert)
 
-		info.SubjectCN = getCertName(cert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nil)
-		info.SubjectO = getCertName(cert, _CERT_NAME_ATTR_TYPE, 0, oidPtr(_szOID_ORGANIZATION_NAME))
-		info.IssuerCN = getCertName(cert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, _CERT_NAME_ISSUER_FLAG, nil)
-		info.IssuerO = getCertName(cert, _CERT_NAME_ATTR_TYPE, _CERT_NAME_ISSUER_FLAG, oidPtr(_szOID_ORGANIZATION_NAME))
+		info.SubjectCommonName = getCertName(cert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nil)
+		info.SubjectOrganization = getCertName(cert, _CERT_NAME_ATTR_TYPE, 0, oidPtr(_szOID_ORGANIZATION_NAME))
+		info.SubjectOrganizationalUnit = getCertName(cert, _CERT_NAME_ATTR_TYPE, 0, oidPtr(_szOID_ORGANIZATIONAL_UNIT_NAME))
+		info.IssuerCommonName = getCertName(cert, _CERT_NAME_SIMPLE_DISPLAY_TYPE, _CERT_NAME_ISSUER_FLAG, nil)
+		info.IssuerOrganization = getCertName(cert, _CERT_NAME_ATTR_TYPE, _CERT_NAME_ISSUER_FLAG, oidPtr(_szOID_ORGANIZATION_NAME))
 
 		if cert.CertInfo != nil {
-			info.Serial = formatSerial(&cert.CertInfo.SerialNumber)
+			info.SerialNumber = formatSerial(&cert.CertInfo.SerialNumber)
 		}
 	} else {
-		info.IsValid = false
-		info.StatusMsg = "signer certificate not found in store"
+		info.Valid = false
+		info.Status = "signer certificate not found in store"
 	}
 
 	// Extract per-signer timestamp from unauth attrs
-	info.Timestamp = extractTimestampForSigner(hMsg, uint32(index))
+	info.SigningTime = extractTimestampForSigner(hMsg, uint32(index))
 
 	return info
 }
@@ -308,16 +323,17 @@ func findCertInStoreByIssuerAndSerial(hStore windows.Handle, issuerBytes, serial
 	return nil
 }
 
-// extractTimestampForSigner extracts the timestamp from a specific signer's
-// unauthenticated attributes.
-func extractTimestampForSigner(hMsg windows.Handle, index uint32) string {
+// extractTimestampForSigner returns the countersignature time of the signer
+// index from its unauthenticated attributes, or the zero time when the signer
+// is not time-stamped.
+func extractTimestampForSigner(hMsg windows.Handle, index uint32) time.Time {
 	if hMsg == 0 {
-		return ""
+		return time.Time{}
 	}
 
 	data, err := cryptMsgGetParam(uintptr(hMsg), _CMSG_SIGNER_UNAUTH_ATTR_PARAM, index)
 	if err != nil || len(data) == 0 {
-		return ""
+		return time.Time{}
 	}
 
 	return decodeTimestampFromAttrs(data)

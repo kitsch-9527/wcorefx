@@ -1,132 +1,83 @@
 //go:build windows
 
-package security
+package security_test
 
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/kitsch-9527/wcorefx/security"
 )
 
-func TestVerifyFileSignatures_KnownSignedFile_ReturnsAtLeastOneSigner(t *testing.T) {
+// kernel32Path returns the path of a system file that Windows signs, or skips
+// the test when it cannot be found.
+func kernel32Path(t *testing.T) string {
+	t.Helper()
 	path := filepath.Join(os.Getenv("SystemRoot"), "System32", "kernel32.dll")
-
-	fsig, err := VerifyFileSignatures(path)
-	if err != nil {
-		t.Fatalf("VerifyFileSignatures(%q) failed: %v", path, err)
+	if _, err := os.Stat(path); err != nil {
+		t.Skipf("no signed system file to verify: %v", err)
 	}
-	if len(fsig.Signers) == 0 {
-		t.Fatal("Signers is empty, expected at least one signer for kernel32.dll")
-	}
-	s := fsig.Signers[0]
-	if s.SubjectCN == "" {
-		t.Error("SubjectCN is empty for first signer")
-	}
-	if s.IssuerCN == "" {
-		t.Error("IssuerCN is empty for first signer")
-	}
-	if s.Serial == "" {
-		t.Error("Serial is empty for first signer")
-	}
-	if s.HashOID == "" {
-		t.Error("HashOID is empty for first signer")
-	}
-	t.Logf("Signer[0]: SubjectCN=%q SubjectO=%q IssuerCN=%q IssuerO=%q Serial=%q HashOID=%q HashAlgo=%q Timestamp=%q",
-		s.SubjectCN, s.SubjectO, s.IssuerCN, s.IssuerO, s.Serial, s.HashOID, s.HashAlgo, s.Timestamp)
+	return path
 }
 
-func TestVerifyFileSignatures_UnsignedFile_ReturnsEmptySigners(t *testing.T) {
-	dir := t.TempDir()
-	unsignedFile := filepath.Join(dir, "unsigned.txt")
-	if err := os.WriteFile(unsignedFile, []byte("hello"), 0o644); err != nil {
+func TestVerifySignatureSignedFile(t *testing.T) {
+	path := kernel32Path(t)
+
+	got, err := security.VerifySignature(path)
+	if err != nil {
+		t.Fatalf("VerifySignature(%q): %v", path, err)
+	}
+	if !got.Trusted {
+		t.Errorf("VerifySignature(%q) reported an untrusted signature", path)
+	}
+	if len(got.Signers) == 0 {
+		t.Fatalf("VerifySignature(%q) returned no signers for a signed file", path)
+	}
+	for i, signer := range got.Signers {
+		if !signer.Valid {
+			t.Errorf("signers[%d] is not valid: %s", i, signer.Status)
+		}
+		if signer.SubjectCommonName == "" || signer.IssuerCommonName == "" {
+			t.Errorf("signers[%d] has an empty subject or issuer: %+v", i, signer)
+		}
+		if signer.SerialNumber == "" || signer.HashAlgorithmOID == "" {
+			t.Errorf("signers[%d] has an empty serial number or digest: %+v", i, signer)
+		}
+		if signer.HashAlgorithm == "" {
+			t.Errorf("signers[%d] has an unknown digest algorithm %q", i, signer.HashAlgorithmOID)
+		}
+		// The organization names are logged rather than asserted, so that
+		// the first run on a new Windows version shows what the attribute
+		// query returns.
+		t.Logf("signers[%d]: organization %q, unit %q, issuer organization %q",
+			i, signer.SubjectOrganization, signer.SubjectOrganizationalUnit, signer.IssuerOrganization)
+	}
+	if got.SigningTime.IsZero() {
+		t.Error("SigningTime is zero although kernel32.dll is time-stamped")
+	}
+}
+
+func TestVerifySignatureUnsignedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unsigned.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	fsig, err := VerifyFileSignatures(unsignedFile)
+	got, err := security.VerifySignature(path)
 	if err != nil {
-		t.Fatalf("VerifyFileSignatures failed: %v", err)
+		t.Fatalf("VerifySignature(%q): %v", path, err)
 	}
-	if len(fsig.Signers) != 0 {
-		t.Errorf("Signers = %d items, want 0 for unsigned file", len(fsig.Signers))
+	if got.Trusted {
+		t.Error("VerifySignature reported an unsigned file as trusted")
 	}
-}
-
-func TestVerifyFileSignatures_NonExistentPath_ReturnsError(t *testing.T) {
-	_, err := VerifyFileSignatures(filepath.Join(t.TempDir(), "nonexistent.exe"))
-	if err == nil {
-		t.Fatal("expected error for non-existent file, got nil")
-	}
-	t.Logf("got expected error: %v", err)
-}
-
-func TestVerifyFileSignatures_MultipleSigners_ReflectsAllSigners(t *testing.T) {
-	// Many Windows executables are dual-signed (SHA1 + SHA256).
-	// kernel32.dll may have more than one signer on modern Windows.
-	path := filepath.Join(os.Getenv("SystemRoot"), "System32", "kernel32.dll")
-
-	fsig, err := VerifyFileSignatures(path)
-	if err != nil {
-		t.Fatalf("VerifyFileSignatures(%q) failed: %v", path, err)
-	}
-	if len(fsig.Signers) == 0 {
-		t.Fatal("Signers is empty, expected at least one signer")
-	}
-	t.Logf("Found %d signer(s) for %s", len(fsig.Signers), path)
-	for i, s := range fsig.Signers {
-		t.Logf("  [%d] SubjectCN=%q HashOID=%q HashAlgo=%q Timestamp=%q IsValid=%v StatusMsg=%q",
-			i, s.SubjectCN, s.HashOID, s.HashAlgo, s.Timestamp, s.IsValid, s.StatusMsg)
-	}
-
-	// All signers must have IsValid=true because WinVerifyTrust succeeded
-	for i, s := range fsig.Signers {
-		if !s.IsValid {
-			t.Errorf("Signer[%d] IsValid=false, StatusMsg=%q", i, s.StatusMsg)
-		}
+	if len(got.Signers) != 0 {
+		t.Errorf("VerifySignature returned %d signers for an unsigned file", len(got.Signers))
 	}
 }
 
-func TestVerifyFileSignatures_SigningTime_NotEmpty(t *testing.T) {
-	path := filepath.Join(os.Getenv("SystemRoot"), "System32", "kernel32.dll")
-
-	fsig, err := VerifyFileSignatures(path)
-	if err != nil {
-		t.Fatalf("VerifyFileSignatures(%q) failed: %v", path, err)
-	}
-	if fsig.SigningTime == "" {
-		t.Error("SigningTime is empty, expected a timestamp")
-	}
-	// SigningTime should be RFC3339
-	if !strings.Contains(fsig.SigningTime, "T") {
-		t.Errorf("SigningTime=%q does not look like RFC3339", fsig.SigningTime)
-	}
-}
-
-func TestSignerInfo_ZeroValues(t *testing.T) {
-	var s SignerInfo
-	if s.SubjectCN != "" {
-		t.Errorf("zero SubjectCN should be empty, got %q", s.SubjectCN)
-	}
-	if s.Serial != "" {
-		t.Errorf("zero Serial should be empty, got %q", s.Serial)
-	}
-	if s.HashOID != "" {
-		t.Errorf("zero HashOID should be empty, got %q", s.HashOID)
-	}
-	if s.HashAlgo != "" {
-		t.Errorf("zero HashAlgo should be empty, got %q", s.HashAlgo)
-	}
-	if s.IsValid {
-		t.Error("zero IsValid should be false")
-	}
-}
-
-func TestFileSignature_ZeroValues(t *testing.T) {
-	var fs FileSignature
-	if fs.Signers != nil {
-		t.Errorf("zero Signers should be nil, got %v", fs.Signers)
-	}
-	if fs.SigningTime != "" {
-		t.Errorf("zero SigningTime should be empty, got %q", fs.SigningTime)
+func TestVerifySignatureMissingFile(t *testing.T) {
+	if _, err := security.VerifySignature(filepath.Join(t.TempDir(), "missing.exe")); err == nil {
+		t.Error("VerifySignature returned no error for a file that does not exist")
 	}
 }

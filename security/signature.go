@@ -4,13 +4,10 @@ package security
 
 import (
 	"encoding/asn1"
-	"errors"
 	"fmt"
-	"syscall"
 	"time"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/file"
 	"golang.org/x/sys/windows"
 )
 
@@ -26,7 +23,8 @@ const (
 // Despite CertGetNameString being the W variant, it requires ANSI OID
 // strings in the typePara parameter.
 var (
-	_szOID_ORGANIZATION_NAME = ansiBytes("2.5.4.10")
+	_szOID_ORGANIZATION_NAME        = ansiBytes("2.5.4.10")
+	_szOID_ORGANIZATIONAL_UNIT_NAME = ansiBytes("2.5.4.11")
 )
 
 func ansiBytes(s string) []byte {
@@ -60,12 +58,12 @@ func formatSerial(blob *windows.CryptIntegerBlob) string {
 
 // ── WinVerifyTrust ─────────────────────────────────────────────────────
 
-// verifyWithWinTrust 使用 WinVerifyTrustEx 验证文件签名，返回原始 HRESULT。
-func verifyWithWinTrust(path string) (uintptr, error) {
-	path = file.NormalizePath(path) //nolint:typecheck  — fs imported via signer.go
+// verifyWithWinTrust reports whether WinVerifyTrust accepts the signature of
+// the file at path.
+func verifyWithWinTrust(path string) (bool, error) {
 	filePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return 1, err
+		return false, fmt.Errorf("encode path: %w", err)
 	}
 
 	fileInfo := windows.WinTrustFileInfo{
@@ -81,19 +79,16 @@ func verifyWithWinTrust(path string) (uintptr, error) {
 		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&fileInfo),
 	}
 	defer func() {
+		// Releasing the state data is cleanup; a failure of the close
+		// call says nothing about the verification.
 		winT.StateAction = windows.WTD_STATEACTION_CLOSE
-		windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
+		_ = windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
 	}()
 
-	err = windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT)
-	if err == nil {
-		return 0, nil
-	}
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
-		return uintptr(errno), nil
-	}
-	return 1, err
+	// WinVerifyTrust reports every result other than success as an error,
+	// including an absent or untrusted signature. That is the answer to the
+	// question and not a failure of the call.
+	return windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, &winT) == nil, nil
 }
 
 // ── ASN.1 DER reader helpers ────────────────────────────────────────────
@@ -165,22 +160,23 @@ type cryptBlob struct {
 	pbData uintptr // *byte
 }
 
-// decodeTimestampFromAttrs 解析已解码的 CRYPT_ATTRIBUTES，提取时间戳。
-func decodeTimestampFromAttrs(data []byte) string {
+// decodeTimestampFromAttrs parses the decoded CRYPT_ATTRIBUTES and returns
+// the time of the countersignature, or the zero time when there is none.
+func decodeTimestampFromAttrs(data []byte) time.Time {
 	if len(data) < int(unsafe.Sizeof(cryptAttributes{})) {
-		return ""
+		return time.Time{}
 	}
 	p := unsafe.Pointer(&data[0])
 	attrs := (*cryptAttributes)(p)
 	if attrs.cAttr == 0 {
-		return ""
+		return time.Time{}
 	}
 	dataLen := uintptr(len(data))
 
 	// rgAttr is an absolute pointer into the buffer — compute offset from base.
 	attrOff := uintptr(attrs.rgAttr) - uintptr(p)
 	if attrOff+unsafe.Sizeof(cryptAttribute{}) > dataLen {
-		return ""
+		return time.Time{}
 	}
 
 	for i := uint32(0); i < attrs.cAttr; i++ {
@@ -213,10 +209,10 @@ func decodeTimestampFromAttrs(data []byte) string {
 		}
 	}
 
-	return ""
+	return time.Time{}
 }
 
-// readAnsiString 从 ptr 开始读取以 null 结尾的 ANSI 字符串，最多 maxLen 字节。
+// readAnsiString reads the null-terminated ANSI string at ptr, up to maxLen bytes.
 func readAnsiString(ptr unsafe.Pointer, maxLen uintptr) string {
 	if ptr == nil {
 		return ""
@@ -233,72 +229,73 @@ func readAnsiString(ptr unsafe.Pointer, maxLen uintptr) string {
 }
 
 // decodeGenTimeFromContentInfo navigates PKCS7 ContentInfo → SignedData →
-// encapContentInfo → eContent → TSTInfo → genTime.
-func decodeGenTimeFromContentInfo(data []byte) string {
+// encapContentInfo → eContent → TSTInfo → genTime and returns the time, or
+// the zero time when data does not carry one.
+func decodeGenTimeFromContentInfo(data []byte) time.Time {
 	// ContentInfo SEQUENCE: { contentType OID, [0] EXPLICIT content }
 	_, ciContent, _, err := readDER(data)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Skip contentType OID
 	ciContent, err = skipDER(ciContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Read [0] EXPLICIT (tag 0xA0) — wraps SignedData
 	_, sdWrapped, _, err := readDER(ciContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Unwrap SignedData SEQUENCE to get its content
 	_, sdContent, _, err := readDER(sdWrapped)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Inside SignedData: { version, digestAlgorithms, encapContentInfo, ... }
 	// Skip version and digestAlgorithms (fields at index 0 and 1)
 	sdContent, err = skipDER(sdContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 	sdContent, err = skipDER(sdContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Parse encapContentInfo SEQUENCE (field at index 2)
 	_, eciContent, _, err := readDER(sdContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Skip eContentType OID
 	eciContent, err = skipDER(eciContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// Read eContent [0] EXPLICIT — wraps OCTET STRING
 	_, eContentRaw, _, err := readDER(eciContent)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	// eContentRaw is OCTET STRING containing TSTInfo DER
 	_, tstInfoBytes, _, err := readDER(eContentRaw)
 	if err != nil {
-		return ""
+		return time.Time{}
 	}
 
 	return decodeGenTime(tstInfoBytes)
 }
 
-// decodeGenTime decodes TSTInfo SEQUENCE and returns genTime as RFC3339.
-func decodeGenTime(data []byte) string {
+// decodeGenTime decodes TSTInfo DER and returns its genTime field.
+func decodeGenTime(data []byte) time.Time {
 	var tsi struct {
 		Version        int
 		Policy         asn1.ObjectIdentifier
@@ -306,9 +303,10 @@ func decodeGenTime(data []byte) string {
 		SerialNumber   asn1.RawValue
 		GenTime        time.Time `asn1:"generalized"`
 	}
-	asn1.Unmarshal(data, &tsi) //nolint:errcheck — GenTime may have fractional seconds that trigger asn1 round-trip warning
-	if tsi.GenTime.IsZero() {
-		return ""
+	// The trailing TSTInfo fields are not modelled, so unmarshalling can
+	// report an error after GenTime has been filled in.
+	if _, err := asn1.Unmarshal(data, &tsi); err != nil && tsi.GenTime.IsZero() {
+		return time.Time{}
 	}
-	return tsi.GenTime.Format(time.RFC3339)
+	return tsi.GenTime
 }

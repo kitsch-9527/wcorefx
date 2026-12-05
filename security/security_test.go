@@ -1,254 +1,303 @@
 //go:build windows
 
-package security
+package security_test
 
 import (
+	"errors"
+	"reflect"
 	"testing"
 
+	"github.com/kitsch-9527/wcorefx/internal/testutil"
+	"github.com/kitsch-9527/wcorefx/security"
 	"golang.org/x/sys/windows"
 )
 
+// changeNotifyName is held and enabled by every process token.
 const changeNotifyName = "SeChangeNotifyPrivilege"
 
 func TestIsAdmin(t *testing.T) {
-	admin, err := IsAdmin()
+	admin, err := security.IsAdmin()
 	if err != nil {
-		t.Fatalf("IsAdmin failed: %v", err)
+		t.Fatalf("IsAdmin: %v", err)
 	}
-	t.Logf("IsAdmin = %v", admin)
-}
 
-func TestEnableDisableDebugPrivilege(t *testing.T) {
-	// Win32 API path (AdjustTokenPrivileges)
-	result := EnableDebugPrivilegeWin32()
-	t.Logf("EnableDebugPrivilegeWin32 = %v", result)
-
-	result = DisableDebugPrivilegeWin32()
-	t.Logf("DisableDebugPrivilegeWin32 = %v", result)
-
-	// Native path (RtlAdjustPrivilege)
-	result = EnableDebugPrivilegeNative()
-	t.Logf("EnableDebugPrivilegeNative = %v", result)
-
-	result = DisableDebugPrivilegeNative()
-	t.Logf("DisableDebugPrivilegeNative = %v", result)
-}
-
-func TestLookupSIDAccount(t *testing.T) {
-	ntAuthority := windows.SECURITY_NT_AUTHORITY
-	var adminGroup *windows.SID
-	err := windows.AllocateAndInitializeSid(&ntAuthority, 2,
-		windows.SECURITY_BUILTIN_DOMAIN_RID,
-		windows.DOMAIN_ALIAS_RID_ADMINS,
-		0, 0, 0, 0, 0, 0, &adminGroup)
+	// An elevated token always carries the Administrators group. The
+	// converse does not hold, because the group can be present for deny
+	// only in a filtered token.
+	elevated, err := security.IsElevated(windows.GetCurrentProcessToken())
 	if err != nil {
-		t.Fatalf("AllocateAndInitializeSid failed: %v", err)
+		t.Fatalf("IsElevated: %v", err)
 	}
-	defer windows.FreeSid(adminGroup)
-
-	domain, name, err := LookupSIDAccount(adminGroup)
-	if err != nil {
-		t.Fatalf("LookupSIDAccount failed: %v", err)
-	}
-	t.Logf("Admin SID -> domain=%q name=%q", domain, name)
-	if domain == "" && name == "" {
-		t.Error("LookupSIDAccount returned empty domain and name")
+	if elevated && !admin {
+		t.Error("IsAdmin = false although the process token is elevated")
 	}
 }
 
-func TestTokenElevation(t *testing.T) {
-	_, err := TokenElevation(windows.CurrentProcess())
+func TestIsElevatedMatchesProcessQuery(t *testing.T) {
+	want, err := security.IsElevated(windows.GetCurrentProcessToken())
 	if err != nil {
-		t.Fatalf("TokenElevation failed: %v", err)
+		t.Fatalf("IsElevated: %v", err)
+	}
+
+	got, err := security.IsProcessElevated(windows.CurrentProcess())
+	if err != nil {
+		t.Fatalf("IsProcessElevated: %v", err)
+	}
+	if got != want {
+		t.Errorf("IsProcessElevated = %v, want %v", got, want)
 	}
 }
 
-func TestGetProcessPrivileges(t *testing.T) {
-	token := windows.GetCurrentProcessToken()
-	list, err := GetProcessPrivileges(token)
-	if err != nil {
-		t.Fatalf("GetProcessPrivileges failed: %v", err)
+func TestIsProcessElevatedInvalidHandle(t *testing.T) {
+	if _, err := security.IsProcessElevated(0); err == nil {
+		t.Error("IsProcessElevated with a zero handle returned no error")
 	}
-	if list == nil {
-		t.Fatal("GetProcessPrivileges returned nil")
-	}
-	if int(list.Count) != len(list.Privileges) {
-		t.Errorf("Count=%d != len(Privileges)=%d", list.Count, len(list.Privileges))
-	}
-	if list.Count == 0 {
-		t.Error("expected at least one privilege")
-	}
+}
 
-	var foundChangeNotify bool
-	for _, p := range list.Privileges {
-		if p.Name == "" {
-			t.Error("privilege with empty name")
+func TestTokenPrivileges(t *testing.T) {
+	privileges, err := security.TokenPrivileges(windows.GetCurrentProcessToken())
+	if err != nil {
+		t.Fatalf("TokenPrivileges: %v", err)
+	}
+	if len(privileges) == 0 {
+		t.Fatal("TokenPrivileges returned no privileges")
+	}
+	for i, privilege := range privileges {
+		if privilege.Name == "" {
+			t.Errorf("privileges[%d] has an empty name", i)
 		}
-		if p.Attributes.String() == "" {
-			t.Errorf("privilege %q has empty attributes", p.Name)
+	}
+
+	for _, privilege := range privileges {
+		if privilege.Name != changeNotifyName {
+			continue
 		}
-		if p.Name == changeNotifyName {
-			foundChangeNotify = true
-			if !p.Attributes.IsEnabledByDefault() {
-				t.Errorf("%s should be enabled by default", changeNotifyName)
+		attributes := privilege.Attributes
+		if !attributes.IsEnabled() || !attributes.IsEnabledByDefault() || attributes.IsRemoved() {
+			t.Errorf("%s has attributes %v, want an enabled privilege", changeNotifyName, attributes)
+		}
+		return
+	}
+	t.Errorf("%s is not among the %d privileges", changeNotifyName, len(privileges))
+}
+
+func TestProcessPrivilegesMatchesTokenPrivileges(t *testing.T) {
+	want, err := security.TokenPrivileges(windows.GetCurrentProcessToken())
+	if err != nil {
+		t.Fatalf("TokenPrivileges: %v", err)
+	}
+
+	got, err := security.ProcessPrivileges(windows.CurrentProcess())
+	if err != nil {
+		t.Fatalf("ProcessPrivileges: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ProcessPrivileges = %v, want %v", got, want)
+	}
+}
+
+func TestTokenPrivilegesInvalidToken(t *testing.T) {
+	if _, err := security.TokenPrivileges(windows.Token(0)); err == nil {
+		t.Error("TokenPrivileges with a zero token returned no error")
+	}
+}
+
+func TestTokenGroups(t *testing.T) {
+	groups, err := security.TokenGroups(windows.GetCurrentProcessToken())
+	if err != nil {
+		t.Fatalf("TokenGroups: %v", err)
+	}
+	if len(groups) == 0 {
+		t.Fatal("TokenGroups returned no groups")
+	}
+	for i, group := range groups {
+		if group.SID == "" {
+			t.Errorf("groups[%d] has an empty SID", i)
+		}
+		if group.Name == "" {
+			t.Errorf("groups[%d] (%s) has an empty name", i, group.SID)
+		}
+	}
+
+	// S-1-1-0, Everyone, is enabled in every token.
+	for _, group := range groups {
+		if group.SID != "S-1-1-0" {
+			continue
+		}
+		if !group.Attributes.IsEnabled() {
+			t.Errorf("Everyone has attributes %v, want an enabled group", group.Attributes)
+		}
+		return
+	}
+	t.Error("Everyone (S-1-1-0) is not among the groups")
+}
+
+func TestPrivilegeName(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      windows.LUID
+		want    string
+		wantErr bool
+	}{
+		{name: "known privilege", in: luidOf(t, "SeDebugPrivilege"), want: "SeDebugPrivilege"},
+		{
+			name:    "unknown privilege",
+			in:      windows.LUID{LowPart: 0xffffffff, HighPart: 0x7fff},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := security.PrivilegeName(tt.in)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("PrivilegeName(%v) returned %q, %v; want error %v", tt.in, got, err, tt.wantErr)
 			}
-			if !p.Attributes.IsEnabled() {
-				t.Errorf("%s should be enabled", changeNotifyName)
+			if got != tt.want {
+				t.Errorf("PrivilegeName(%v) = %q, want %q", tt.in, got, tt.want)
 			}
-		}
-	}
-	if !foundChangeNotify {
-		t.Errorf("%s not found (expected in every process)", changeNotifyName)
+		})
 	}
 }
 
-func TestGetProcessPrivileges_InvalidToken(t *testing.T) {
-	var closedToken windows.Token = windows.Token(^uintptr(0))
-	_, err := GetProcessPrivileges(closedToken)
+// luidOf resolves a privilege name to its LUID on the local system.
+func luidOf(t *testing.T, name string) windows.LUID {
+	t.Helper()
+	var luid windows.LUID
+	err := windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(name), &luid)
+	if err != nil {
+		t.Fatalf("LookupPrivilegeValue(%q): %v", name, err)
+	}
+	return luid
+}
+
+func TestLookupAccount(t *testing.T) {
+	tests := []struct {
+		name           string
+		authority      windows.SidIdentifierAuthority
+		subAuthorities []uint32
+		wantDomain     string
+		wantName       string
+		wantErr        bool
+	}{
+		{
+			name:           "built-in Administrators",
+			authority:      windows.SECURITY_NT_AUTHORITY,
+			subAuthorities: []uint32{windows.SECURITY_BUILTIN_DOMAIN_RID, windows.DOMAIN_ALIAS_RID_ADMINS},
+			wantDomain:     "BUILTIN",
+			wantName:       "Administrators",
+		},
+		{
+			name:           "account that does not exist",
+			authority:      windows.SECURITY_NT_AUTHORITY,
+			subAuthorities: []uint32{21, 1, 2, 3, 4, 5},
+			wantErr:        true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sid := allocateSID(t, tt.authority, tt.subAuthorities...)
+			defer windows.FreeSid(sid)
+
+			got, err := security.LookupAccount(sid)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LookupAccount(%s) returned %+v, %v; want error %v", sid, got, err, tt.wantErr)
+			}
+			if got.Domain != tt.wantDomain || got.Name != tt.wantName {
+				t.Errorf("LookupAccount(%s) = %q, %q; want %q, %q", sid, got.Domain, got.Name, tt.wantDomain, tt.wantName)
+			}
+		})
+	}
+}
+
+// allocateSID builds a SID from an identifier authority and its
+// sub-authorities, at most eight of them.
+func allocateSID(t *testing.T, authority windows.SidIdentifierAuthority, subAuthorities ...uint32) *windows.SID {
+	t.Helper()
+	var sub [8]uint32
+	copy(sub[:], subAuthorities)
+	var sid *windows.SID
+	err := windows.AllocateAndInitializeSid(&authority, byte(len(subAuthorities)),
+		sub[0], sub[1], sub[2], sub[3], sub[4], sub[5], sub[6], sub[7], &sid)
+	if err != nil {
+		t.Fatalf("AllocateAndInitializeSid: %v", err)
+	}
+	return sid
+}
+
+func TestEnablePrivilegeUnknown(t *testing.T) {
+	err := security.EnablePrivilege("SeNoSuchPrivilege")
+	if err == nil || errors.Is(err, security.ErrPrivilegeNotHeld) {
+		t.Fatalf("EnablePrivilege with an unknown name returned %v, want an error other than ErrPrivilegeNotHeld", err)
+	}
+}
+
+func TestEnablePrivilegeDebug(t *testing.T) {
+	err := security.EnableDebugPrivilege()
 	if err == nil {
-		t.Fatal("GetProcessPrivileges with invalid token should return error")
-	}
-}
-
-func TestGetProcessPrivilegesByHandle_InvalidHandle(t *testing.T) {
-	_, err := GetProcessPrivilegesByHandle(windows.Handle(0))
-	if err == nil {
-		t.Fatal("GetProcessPrivilegesByHandle with NULL handle should return error")
-	}
-}
-
-func TestGetProcessPrivileges_BothPathsMatch(t *testing.T) {
-	// token path 和 handle path 对当前进程应返回一致结果
-	token := windows.GetCurrentProcessToken()
-	tokenList, err := GetProcessPrivileges(token)
-	if err != nil {
-		t.Fatalf("GetProcessPrivileges failed: %v", err)
-	}
-
-	handleList, err := GetProcessPrivilegesByHandle(windows.CurrentProcess())
-	if err != nil {
-		t.Fatalf("GetProcessPrivilegesByHandle failed: %v", err)
-	}
-
-	if tokenList.Count != handleList.Count {
-		t.Errorf("Count mismatch: token=%d handle=%d", tokenList.Count, handleList.Count)
-	}
-	if len(tokenList.Privileges) != len(handleList.Privileges) {
-		t.Errorf("len mismatch: token=%d handle=%d", len(tokenList.Privileges), len(handleList.Privileges))
-	}
-
-	// 比较每个权限条目
-	for i := range tokenList.Privileges {
-		tp := tokenList.Privileges[i]
-		hp := handleList.Privileges[i]
-		if tp.Name != hp.Name {
-			t.Errorf("privilege[%d] name mismatch: token=%q handle=%q", i, tp.Name, hp.Name)
+		if !isEnabled(t, "SeDebugPrivilege") {
+			t.Error("EnableDebugPrivilege succeeded but SeDebugPrivilege is not enabled")
 		}
-		if tp.Attributes != hp.Attributes {
-			t.Errorf("privilege[%d] %s attribute mismatch: token=%s handle=%s", i, tp.Name, tp.Attributes, hp.Attributes)
+		return
+	}
+	// The privilege is not held when the test process runs without
+	// administrator rights; every other failure is a failure of the test.
+	if !errors.Is(err, security.ErrPrivilegeNotHeld) {
+		t.Errorf("EnableDebugPrivilege: %v", err)
+	}
+}
+
+// isEnabled reports whether the current process token holds privilege name in
+// the enabled state.
+func isEnabled(t *testing.T, name string) bool {
+	t.Helper()
+	privileges, err := security.TokenPrivileges(windows.GetCurrentProcessToken())
+	if err != nil {
+		t.Fatalf("TokenPrivileges: %v", err)
+	}
+	for _, privilege := range privileges {
+		if privilege.Name == name {
+			return privilege.Attributes.IsEnabled()
 		}
 	}
+	return false
 }
 
-func TestGetProcessPrivileges_AttributesTypesMatch(t *testing.T) {
-	// 验证 Attributes 的类型转换和原始 uint32 值的一致性
-	token := windows.GetCurrentProcessToken()
-	list, err := GetProcessPrivileges(token)
-	if err != nil {
-		t.Fatalf("GetProcessPrivileges failed: %v", err)
-	}
+func TestDisablePrivilege(t *testing.T) {
+	testutil.StateChanging(t)
 
-	for _, p := range list.Privileges {
-		// 获取原始 uint32 属性值
-		raw := uint32(p.Attributes)
-		// 通过 ToPrivilegeAttributes 转换后应一致
-		reparsed := ToPrivilegeAttributes(raw)
-		if p.Attributes != reparsed {
-			t.Errorf("privilege %q: round-trip conversion failed: %v != %v", p.Name, p.Attributes, reparsed)
+	// SeChangeNotifyPrivilege is held by every token and starts enabled.
+	if err := security.DisablePrivilege(changeNotifyName); err != nil {
+		t.Fatalf("DisablePrivilege(%q): %v", changeNotifyName, err)
+	}
+	t.Cleanup(func() {
+		if err := security.EnablePrivilege(changeNotifyName); err != nil {
+			t.Errorf("restore %s: %v", changeNotifyName, err)
 		}
-		// String() 应与 FormatPrivilegeStatus 一致
-		if p.Attributes.String() != FormatPrivilegeStatus(p.Attributes) {
-			t.Errorf("privilege %q: String() != FormatPrivilegeStatus(): %s vs %s",
-				p.Name, p.Attributes, FormatPrivilegeStatus(p.Attributes))
-		}
+	})
+	if isEnabled(t, changeNotifyName) {
+		t.Errorf("%s is still enabled after DisablePrivilege", changeNotifyName)
+	}
+
+	// A disabled privilege stays in the token and can be enabled again.
+	if err := security.EnablePrivilege(changeNotifyName); err != nil {
+		t.Fatalf("EnablePrivilege(%q): %v", changeNotifyName, err)
+	}
+	if !isEnabled(t, changeNotifyName) {
+		t.Errorf("%s is not enabled after EnablePrivilege", changeNotifyName)
 	}
 }
 
-func TestPrivilegeList_Zero(t *testing.T) {
-	var list PrivilegeList
-	if list.Count != 0 {
-		t.Errorf("zero Count should be 0, got %d", list.Count)
-	}
-	if list.Privileges != nil {
-		t.Errorf("zero Privileges should be nil, got %v", list.Privileges)
-	}
-}
-
-func TestSIDAccount_Zero(t *testing.T) {
-	var a SIDAccount
-	if a.Name != "" {
-		t.Errorf("zero Name should be empty, got %q", a.Name)
-	}
-	if a.Attributes != "" {
-		t.Errorf("zero Attributes should be empty, got %q", a.Attributes)
-	}
-}
-
-func TestSIDAccount_Values(t *testing.T) {
-	a := SIDAccount{
-		Attributes: "g:[M DE   ]",
-		Name:       "BUILTIN/Administrators",
-	}
-	if a.Attributes != "g:[M DE   ]" {
-		t.Errorf("Attributes mismatch: %q", a.Attributes)
-	}
-	if a.Name != "BUILTIN/Administrators" {
-		t.Errorf("Name mismatch: %q", a.Name)
-	}
-}
-
-func TestPrivilegeDetail_Values(t *testing.T) {
-	d := PrivilegeDetail{
-		Attributes: AttribEnabled | AttribUsedForAccess,
-		Name:       "SeDebugPrivilege",
-	}
-	if d.Name != "SeDebugPrivilege" {
-		t.Errorf("Name mismatch: %q", d.Name)
-	}
-	if !d.Attributes.IsEnabled() {
-		t.Error("Attributes.IsEnabled() should be true")
-	}
-	if !d.Attributes.IsUsedForAccess() {
-		t.Error("Attributes.IsUsedForAccess() should be true")
-	}
-	if d.Attributes.IsRemoved() {
-		t.Error("Attributes.IsRemoved() should be false")
-	}
-	if d.Attributes.String() != "P:[ E A]" {
-		t.Errorf("Attributes.String() mismatch: %s", d.Attributes)
-	}
-}
-
-func TestGetProcessPrivilegesByHandle(t *testing.T) {
-	list, err := GetProcessPrivilegesByHandle(windows.CurrentProcess())
+func TestDomainInfo(t *testing.T) {
+	info, err := security.DomainInfo()
 	if err != nil {
-		t.Fatalf("GetProcessPrivilegesByHandle failed: %v", err)
+		t.Fatalf("DomainInfo: %v", err)
 	}
-	if list == nil {
-		t.Fatal("GetProcessPrivilegesByHandle returned nil")
+	if info.Name == "" {
+		t.Error("DomainInfo returned an empty name")
 	}
-	if int(list.Count) != len(list.Privileges) {
-		t.Errorf("Count=%d != len(Privileges)=%d", list.Count, len(list.Privileges))
+	switch info.Status {
+	case security.JoinStatusWorkgroup, security.JoinStatusDomain:
+	default:
+		t.Errorf("DomainInfo returned status %v", info.Status)
 	}
-	if list.Count == 0 {
-		t.Error("expected at least one privilege")
-	}
-}
-
-func TestGetDomainJoinInfo(t *testing.T) {
-	info, err := GetDomainJoinInfo()
-	if err != nil {
-		t.Fatalf("GetDomainJoinInfo failed: %v", err)
-	}
-	t.Logf("Domain join info: %+v", info)
 }
