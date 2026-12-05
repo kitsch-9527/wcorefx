@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"testing"
 	"unicode/utf16"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 func TestParseFromSystem(t *testing.T) {
@@ -65,8 +67,8 @@ func TestParseWin7_Valid(t *testing.T) {
 		if entries[i].Path != w.path {
 			t.Errorf("entries[%d].Path = %q, want %q", i, entries[i].Path, w.path)
 		}
-		if entries[i].LastModified.LowDateTime != w.low || entries[i].LastModified.HighDateTime != w.high {
-			t.Errorf("entries[%d].LastModified mismatch", i)
+		if want := winapi.FiletimeWordsToTime(w.low, w.high); !entries[i].LastModified.Equal(want) {
+			t.Errorf("entries[%d].LastModified = %v, want %v", i, entries[i].LastModified, want)
 		}
 	}
 }

@@ -12,23 +12,25 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 	"unicode/utf16"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
 // Info represents parsed metadata from a Windows Shell Link (.lnk) file.
 type Info struct {
-	TargetPath   string           `json:"target_path"`
-	Arguments    string           `json:"arguments,omitempty"`
-	WorkingDir   string           `json:"working_dir,omitempty"`
-	MachineID    string           `json:"machine_id,omitempty"`
-	VolumeSerial uint32           `json:"volume_serial,omitempty"`
-	CreationTime windows.Filetime `json:"creation_time,omitempty"`
-	AccessedTime windows.Filetime `json:"accessed_time,omitempty"`
-	ModifiedTime windows.Filetime `json:"modified_time,omitempty"`
-	IconIndex    int32            `json:"icon_index,omitempty"`
-	WindowStyle  int32            `json:"window_style,omitempty"`
+	TargetPath   string    `json:"target_path"`
+	Arguments    string    `json:"arguments,omitempty"`
+	WorkingDir   string    `json:"working_dir,omitempty"`
+	MachineID    string    `json:"machine_id,omitempty"`
+	VolumeSerial uint32    `json:"volume_serial,omitempty"`
+	CreationTime time.Time `json:"creation_time,omitempty"`
+	AccessedTime time.Time `json:"accessed_time,omitempty"`
+	ModifiedTime time.Time `json:"modified_time,omitempty"`
+	IconIndex    int32     `json:"icon_index,omitempty"`
+	WindowStyle  int32     `json:"window_style,omitempty"`
 }
 
 // linkCLSID is the required class identifier for Shell Link files:
@@ -94,9 +96,9 @@ func Parse(path string) (*Info, error) {
 	}
 
 	info := &Info{
-		CreationTime: hdr.CreationTime,
-		AccessedTime: hdr.AccessedTime,
-		ModifiedTime: hdr.ModifiedTime,
+		CreationTime: winapi.FiletimeToTime(hdr.CreationTime),
+		AccessedTime: winapi.FiletimeToTime(hdr.AccessedTime),
+		ModifiedTime: winapi.FiletimeToTime(hdr.ModifiedTime),
 		IconIndex:    hdr.IconIndex,
 		WindowStyle:  hdr.ShowCommand,
 	}

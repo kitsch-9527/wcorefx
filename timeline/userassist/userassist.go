@@ -9,20 +9,21 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+	"time"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
 
 // Entry represents a single UserAssist execution record.
 type Entry struct {
-	GUID        string           `json:"guid"`
-	ProgramName string           `json:"program_name"` // ROT-13 decoded
-	RawName     string           `json:"raw_name"`     // original ROT-13 encoded name
-	RunCount    uint32           `json:"run_count"`
-	LastRun     windows.Filetime `json:"last_run"`
-	FocusCount  uint32           `json:"focus_count,omitempty"`
-	FocusTime   uint32           `json:"focus_time,omitempty"`
+	GUID        string    `json:"guid"`
+	ProgramName string    `json:"program_name"` // ROT-13 decoded
+	RawName     string    `json:"raw_name"`     // original ROT-13 encoded name
+	RunCount    uint32    `json:"run_count"`
+	LastRun     time.Time `json:"last_run"`
+	FocusCount  uint32    `json:"focus_count,omitempty"`
+	FocusTime   uint32    `json:"focus_time,omitempty"`
 }
 
 const (
@@ -107,10 +108,10 @@ func parseEntry(data []byte, rawName, guid string) Entry {
 
 	e.RunCount = binary.LittleEndian.Uint32(data[0:4])
 
-	e.LastRun = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[4:8]),
-		HighDateTime: binary.LittleEndian.Uint32(data[8:12]),
-	}
+	e.LastRun = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[4:8]),
+		binary.LittleEndian.Uint32(data[8:12]),
+	)
 
 	e.FocusCount = binary.LittleEndian.Uint32(data[12:16])
 	e.FocusTime = binary.LittleEndian.Uint32(data[16:20])

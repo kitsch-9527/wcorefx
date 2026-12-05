@@ -17,3 +17,9 @@ func FiletimeToTime(ft windows.Filetime) time.Time {
 	}
 	return time.Unix(0, ft.Nanoseconds()).UTC()
 }
+
+// FiletimeWordsToTime converts a FILETIME that a record stores as two 32-bit
+// words into a time in UTC. The zero FILETIME becomes the zero time.
+func FiletimeWordsToTime(low, high uint32) time.Time {
+	return FiletimeToTime(windows.Filetime{LowDateTime: low, HighDateTime: high})
+}

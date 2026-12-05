@@ -5,6 +5,8 @@ package bam
 import (
 	"encoding/binary"
 	"testing"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 func TestParseFromSystem(t *testing.T) {
@@ -37,8 +39,9 @@ func TestParseEntry_Valid(t *testing.T) {
 	if entry.OwnerSID != "S-1-5-21-12345-67890-11111-1000" {
 		t.Errorf("OwnerSID = %s, want S-1-5-21-...", entry.OwnerSID)
 	}
-	if entry.LastExecutionTime.LowDateTime != 0xa0b0c0d0 || entry.LastExecutionTime.HighDateTime != 0x01d2f1e0 {
-		t.Error("LastExecutionTime mismatch")
+	want := winapi.FiletimeWordsToTime(0xa0b0c0d0, 0x01d2f1e0)
+	if !entry.LastExecutionTime.Equal(want) {
+		t.Errorf("LastExecutionTime = %v, want %v", entry.LastExecutionTime, want)
 	}
 }
 

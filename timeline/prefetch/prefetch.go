@@ -11,18 +11,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 // Info represents parsed metadata from a Windows Prefetch (.pf) file.
 type Info struct {
-	Executable string           `json:"executable"`
-	RunCount   uint32           `json:"run_count"`
-	LastRun    windows.Filetime `json:"last_run"`
-	Created    windows.Filetime `json:"created"`
-	Path       string           `json:"path,omitempty"`
-	FilesCount uint32           `json:"files_count,omitempty"`
+	Executable string    `json:"executable"`
+	RunCount   uint32    `json:"run_count"`
+	LastRun    time.Time `json:"last_run"`
+	Created    time.Time `json:"created"`
+	Path       string    `json:"path,omitempty"`
+	FilesCount uint32    `json:"files_count,omitempty"`
 }
 
 // Magic signatures and version constants for .pf file format detection.
@@ -105,15 +106,15 @@ func ParseFile(path string) (*Info, error) {
 func parsePF30(data []byte, info *Info) {
 	info.RunCount = binary.LittleEndian.Uint32(data[pf30RunCountOffset : pf30RunCountOffset+4])
 
-	info.LastRun = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[pf30LastRunOffset : pf30LastRunOffset+4]),
-		HighDateTime: binary.LittleEndian.Uint32(data[pf30LastRunOffset+4 : pf30LastRunOffset+8]),
-	}
+	info.LastRun = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[pf30LastRunOffset:pf30LastRunOffset+4]),
+		binary.LittleEndian.Uint32(data[pf30LastRunOffset+4:pf30LastRunOffset+8]),
+	)
 
-	info.Created = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[pf30CreatedOffset : pf30CreatedOffset+4]),
-		HighDateTime: binary.LittleEndian.Uint32(data[pf30CreatedOffset+4 : pf30CreatedOffset+8]),
-	}
+	info.Created = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[pf30CreatedOffset:pf30CreatedOffset+4]),
+		binary.LittleEndian.Uint32(data[pf30CreatedOffset+4:pf30CreatedOffset+8]),
+	)
 
 	// Files count is at a variable offset depending on the version. For PF30
 	// it is typically found at a specific location after the header, but we
@@ -124,15 +125,15 @@ func parsePF30(data []byte, info *Info) {
 func parsePF10(data []byte, info *Info) {
 	info.RunCount = binary.LittleEndian.Uint32(data[pf10RunCountOffset : pf10RunCountOffset+4])
 
-	info.LastRun = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[pf10LastRunOffset : pf10LastRunOffset+4]),
-		HighDateTime: binary.LittleEndian.Uint32(data[pf10LastRunOffset+4 : pf10LastRunOffset+8]),
-	}
+	info.LastRun = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[pf10LastRunOffset:pf10LastRunOffset+4]),
+		binary.LittleEndian.Uint32(data[pf10LastRunOffset+4:pf10LastRunOffset+8]),
+	)
 
-	info.Created = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[pf10CreatedOffset : pf10CreatedOffset+4]),
-		HighDateTime: binary.LittleEndian.Uint32(data[pf10CreatedOffset+4 : pf10CreatedOffset+8]),
-	}
+	info.Created = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[pf10CreatedOffset:pf10CreatedOffset+4]),
+		binary.LittleEndian.Uint32(data[pf10CreatedOffset+4:pf10CreatedOffset+8]),
+	)
 }
 
 // ParseDir reads all .pf files in a given directory and returns their parsed

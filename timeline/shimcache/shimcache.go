@@ -10,16 +10,17 @@ package shimcache
 import (
 	"encoding/binary"
 	"fmt"
+	"time"
 	"unicode/utf16"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
 
 // Entry represents a single Shimcache record.
 type Entry struct {
-	Path         string           `json:"path"`
-	LastModified windows.Filetime `json:"last_modified"`
+	Path         string    `json:"path"`
+	LastModified time.Time `json:"last_modified"`
 }
 
 const (
@@ -128,10 +129,10 @@ func parseInlineEntries(data []byte, count int, entrySize int) []Entry {
 
 		entries = append(entries, Entry{
 			Path: path,
-			LastModified: windows.Filetime{
-				LowDateTime:  binary.LittleEndian.Uint32(data[off+win8InlinePathLen : off+win8InlinePathLen+4]),
-				HighDateTime: binary.LittleEndian.Uint32(data[off+win8InlinePathLen+4 : off+win8InlinePathLen+8]),
-			},
+			LastModified: winapi.FiletimeWordsToTime(
+				binary.LittleEndian.Uint32(data[off+win8InlinePathLen:off+win8InlinePathLen+4]),
+				binary.LittleEndian.Uint32(data[off+win8InlinePathLen+4:off+win8InlinePathLen+8]),
+			),
 		})
 	}
 
@@ -171,10 +172,10 @@ func parseWin10(data []byte, count int) []Entry {
 
 		e := Entry{
 			Path: path,
-			LastModified: windows.Filetime{
-				LowDateTime:  binary.LittleEndian.Uint32(data[off+8 : off+12]),
-				HighDateTime: binary.LittleEndian.Uint32(data[off+12 : off+16]),
-			},
+			LastModified: winapi.FiletimeWordsToTime(
+				binary.LittleEndian.Uint32(data[off+8:off+12]),
+				binary.LittleEndian.Uint32(data[off+12:off+16]),
+			),
 		}
 		entries = append(entries, e)
 	}

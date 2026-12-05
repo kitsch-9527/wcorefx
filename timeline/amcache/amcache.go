@@ -12,21 +12,22 @@ import (
 	"encoding/binary"
 	"fmt"
 	"path/filepath"
+	"time"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
 
 // Entry represents a single Amcache file or application record.
 type Entry struct {
-	Path         string           `json:"path"`
-	Name         string           `json:"name"`
-	Size         int64            `json:"size,omitempty"`
-	SHA1         string           `json:"sha1,omitempty"`
-	LastModified windows.Filetime `json:"last_modified"`
-	Created      windows.Filetime `json:"created"`
-	CompileTime  windows.Filetime `json:"compile_time,omitempty"`
-	ProgramID    string           `json:"program_id,omitempty"`
+	Path         string    `json:"path"`
+	Name         string    `json:"name"`
+	Size         int64     `json:"size,omitempty"`
+	SHA1         string    `json:"sha1,omitempty"`
+	LastModified time.Time `json:"last_modified"`
+	Created      time.Time `json:"created"`
+	CompileTime  time.Time `json:"compile_time,omitempty"`
+	ProgramID    string    `json:"program_id,omitempty"`
 }
 
 const (
@@ -141,15 +142,15 @@ func readFileEntry(parentKey registry.Key, subKeyName string) (Entry, error) {
 
 // readFiletimeValue reads an 8-byte FILETIME binary value from a registry key.
 // Returns a zero Filetime if the value is missing or invalid.
-func readFiletimeValue(key registry.Key, valueName string) windows.Filetime {
+func readFiletimeValue(key registry.Key, valueName string) time.Time {
 	data, _, err := key.GetBinaryValue(valueName)
 	if err != nil || len(data) < 8 {
-		return windows.Filetime{}
+		return time.Time{}
 	}
-	return windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[0:4]),
-		HighDateTime: binary.LittleEndian.Uint32(data[4:8]),
-	}
+	return winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[0:4]),
+		binary.LittleEndian.Uint32(data[4:8]),
+	)
 }
 
 // enrichWithApplicationNames attempts to cross-reference application names

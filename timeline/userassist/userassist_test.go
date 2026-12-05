@@ -5,6 +5,8 @@ package userassist
 import (
 	"encoding/binary"
 	"testing"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
 func TestParseCurrentUser(t *testing.T) {
@@ -40,8 +42,9 @@ func TestParseEntry_Valid(t *testing.T) {
 	if entry.RunCount != 42 {
 		t.Errorf("RunCount = %d, want 42", entry.RunCount)
 	}
-	if entry.LastRun.LowDateTime != 0x12345678 || entry.LastRun.HighDateTime != 0x0ABCDEF0 {
-		t.Error("LastRun mismatch")
+	want := winapi.FiletimeWordsToTime(0x12345678, 0x0ABCDEF0)
+	if !entry.LastRun.Equal(want) {
+		t.Errorf("LastRun = %v, want %v", entry.LastRun, want)
 	}
 	if entry.FocusCount != 5 {
 		t.Errorf("FocusCount = %d, want 5", entry.FocusCount)

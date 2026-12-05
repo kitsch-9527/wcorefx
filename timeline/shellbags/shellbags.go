@@ -10,18 +10,19 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strconv"
+	"time"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
 
 // Entry represents a single shellbag entry from the BagMRU registry key.
 type Entry struct {
-	Path     string           `json:"path"`
-	Modified windows.Filetime `json:"modified"`
-	Created  windows.Filetime `json:"created"`
-	Accessed windows.Filetime `json:"accessed"`
-	Slot     uint32           `json:"slot"`
+	Path     string    `json:"path"`
+	Modified time.Time `json:"modified"`
+	Created  time.Time `json:"created"`
+	Accessed time.Time `json:"accessed"`
+	Slot     uint32    `json:"slot"`
 }
 
 const (
@@ -104,20 +105,20 @@ func parseEntry(data []byte, path, slotName string) Entry {
 	// Best-effort timestamp extraction from the binary blob.
 	// Shellbag format varies by Windows version; we attempt common offsets.
 	if len(data) >= 24 {
-		e.Modified = windows.Filetime{
-			LowDateTime:  binary.LittleEndian.Uint32(data[8:12]),
-			HighDateTime: binary.LittleEndian.Uint32(data[12:16]),
-		}
-		e.Created = windows.Filetime{
-			LowDateTime:  binary.LittleEndian.Uint32(data[16:20]),
-			HighDateTime: binary.LittleEndian.Uint32(data[20:24]),
-		}
+		e.Modified = winapi.FiletimeWordsToTime(
+			binary.LittleEndian.Uint32(data[8:12]),
+			binary.LittleEndian.Uint32(data[12:16]),
+		)
+		e.Created = winapi.FiletimeWordsToTime(
+			binary.LittleEndian.Uint32(data[16:20]),
+			binary.LittleEndian.Uint32(data[20:24]),
+		)
 	}
 	if len(data) >= 32 {
-		e.Accessed = windows.Filetime{
-			LowDateTime:  binary.LittleEndian.Uint32(data[24:28]),
-			HighDateTime: binary.LittleEndian.Uint32(data[28:32]),
-		}
+		e.Accessed = winapi.FiletimeWordsToTime(
+			binary.LittleEndian.Uint32(data[24:28]),
+			binary.LittleEndian.Uint32(data[28:32]),
+		)
 	}
 
 	return e

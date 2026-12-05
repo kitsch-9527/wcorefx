@@ -11,17 +11,18 @@ package bam
 import (
 	"encoding/binary"
 	"fmt"
+	"time"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
 
 // Entry represents a single BAM/DAM execution record.
 type Entry struct {
-	PID               uint32           `json:"pid,omitempty"`
-	Path              string           `json:"path"`
-	LastExecutionTime windows.Filetime `json:"last_execution_time"`
-	OwnerSID          string           `json:"owner_sid"`
+	PID               uint32    `json:"pid,omitempty"`
+	Path              string    `json:"path"`
+	LastExecutionTime time.Time `json:"last_execution_time"`
+	OwnerSID          string    `json:"owner_sid"`
 }
 
 // bamEntrySize is the size of a single BAM/DAM entry in the registry binary
@@ -107,10 +108,10 @@ func parseEntry(data []byte, valueName, ownerSID string) Entry {
 
 	e.PID = binary.LittleEndian.Uint32(data[0:4])
 
-	e.LastExecutionTime = windows.Filetime{
-		LowDateTime:  binary.LittleEndian.Uint32(data[4:8]),
-		HighDateTime: binary.LittleEndian.Uint32(data[8:12]),
-	}
+	e.LastExecutionTime = winapi.FiletimeWordsToTime(
+		binary.LittleEndian.Uint32(data[4:8]),
+		binary.LittleEndian.Uint32(data[8:12]),
+	)
 
 	return e
 }
