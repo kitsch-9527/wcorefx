@@ -121,15 +121,23 @@ dns, task, timeline/usb, wmi
 - `wmi` took the `S_FALSE` of an initialized COM apartment for a failure.
 - `process.Exited` waits on the handle of the process, which needs the
   `SYNCHRONIZE` right.
-- The pointers that pass into a system call stay alive across it, with
-  `//go:uintptrescapes` as in `golang.org/x/sys`; the syscall layer follows in
-  the next release.
+- The system calls pass through declarations that `mksyscall` turns into
+  typed wrappers, so a caller hands over a handle, a structure or a length
+  instead of converting a pointer to `uintptr` itself. The calls that a
+  version of Windows may lack keep the lazy loading in `internal/winapi`,
+  which reports the absence as an error where a generated wrapper would
+  panic. `golang.org/x/sys/windows` supplies the calls that it has.
 
 ### Security
 
 - The parsers of PE files, LNK files, Prefetch files and Shimcache validate
   counts and offsets before they use them, bound their loops and cap their
-  allocations.
+  allocations, and each has a fuzz target. `pefile` reads the headers through
+  `debug/pe` and keeps its own parsing to the tables that `debug/pe` leaves
+  alone.
+- `security` describes the signer information of a message with structures of
+  the API instead of a table of offsets per pointer width, which the 32-bit
+  build read wrongly.
 
 ## v0.1.0-dev.2 and earlier
 
