@@ -1,112 +1,68 @@
-# 文件数字签名验证模块
+# Signature verification
 
-`sec.VerifyFileSignature(path)` 使用 Windows `WinVerifyTrustEx` 验证 PE/驱动文件的数字签名，并通过 `CryptQueryObject` 提取签名者证书信息。
+`security.VerifySignature(path)` asks Windows whether it trusts the signature
+of a file, with `WinVerifyTrustEx`, and then reads the signers of the
+signature from the message with `CryptQueryObject` and `CryptMsgGetParam`.
 
 ## API
 
 ```go
-func VerifyFileSignature(path string) (SignatureInfo, error)
+func VerifySignature(path string) (FileSignature, error)
 ```
 
-- `error` 仅在**操作层面失败**时返回（文件不存在、权限不足等）
-- "未签名"或"签名无效"**不属于错误**，体现在 `SignatureInfo.Status` 中
-
-## SignatureInfo
-
-| 字段 | 类型 | 说明 | 示例 |
-|------|------|------|------|
-| `Status` | `SignatureStatus` | unsigned / valid / invalid | `StatusValid` |
-| `SubjectCN` | `string` | 签名者通用名称 | `"Microsoft Windows"` |
-| `SubjectO` | `string` | 签名者组织 | `"Microsoft Corporation"` |
-| `IssuerCN` | `string` | 颁发者通用名称 | `"Microsoft Windows Production PCA 2011"` |
-| `IssuerO` | `string` | 颁发者组织 | `"Microsoft Corporation"` |
-| `Serial` | `string` | 签名证书序列号（十六进制） | `"d604000000006a72..."` |
-| `Timestamp` | `string` | RFC3339 时间戳 | `"2025-10-24T03:42:39Z"` |
-
-SignatureStatus:
-
-| 值 | 含义 |
-|----|------|
-| `StatusUnsigned` (0) | 文件未签名，或非 PE 格式 |
-| `StatusValid` (1) | 签名有效 |
-| `StatusInvalid` (2) | 签名存在但验证失败（篡改、证书不可信、已过期等） |
-
-## 实现流程
-
-```
-VerifyFileSignature(path)
-  ├─ verifyWithWinTrust(path)
-  │   └─ WinVerifyTrustEx → HRESULT 映射
-  │       ├─ TRUST_E_NOSIGNATURE (0x800B0100) → StatusUnsigned
-  │       ├─ TRUST_E_SUBJECT_FORMAT_UNKNOWN (0x800B0003) → StatusUnsigned
-  │       ├─ Success (0) → StatusValid, then extract signer info
-  │       └─ Other errors → StatusInvalid
-  │
-  └─ extractSignerInfo(path) [only when StatusValid]
-      ├─ CryptQueryObject → hStore (HCERTSTORE) + hMsg (HCRYPTMSG)
-      ├─ Enum certs in store → last cert = signer cert (leaf)
-      ├─ CertGetNameString → SubjectCN, SubjectO (OID 2.5.4.10)
-      ├─ CertGetNameString (+ISSUER_FLAG) → IssuerCN, IssuerO
-      └─ CertInfo.SerialNumber → hex string
-```
-
-## 设计决策
-
-### （T, error）模式
-
-遵循 Go 标准库惯例，`error` 只表示操作失败（I/O 错误、权限不足）。签名状态通过 `SignatureInfo.Status` 表达，调用方检查：
+`VerifySignature` returns an error only when the operation fails: the file
+does not exist, the caller may not read it, or the signing API itself fails.
+A file without a signature, or with a signature that Windows does not trust,
+is a result, not an error.
 
 ```go
-info, err := sec.VerifyFileSignature(path)
-if err != nil {
-    // 操作失败：文件不存在、权限不足等
-    return err
-}
-switch info.Status {
-case sec.StatusUnsigned:
-    // 文件未签名或非 PE
-case sec.StatusValid:
-    // 签名有效，info.SubjectCN 等有值
-case sec.StatusInvalid:
-    // 签名无效
+type FileSignature struct {
+	Trusted     bool
+	Signers     []SignerInfo
+	SigningTime time.Time
 }
 ```
 
-### 零值有意义
+A signature that Windows trusts has `Trusted` set. The signers describe the
+certificates, and `SigningTime` is the earliest timestamp that the signers
+record, which is the zero time for a signature without one.
 
-`SignatureInfo{}` 零值中 `Status == StatusUnsigned`（零值），其余字段为空，调用方可安全地检查或显示。
+## How the trust decision and the signers come apart
 
-### 签名者证书选取
+`WinVerifyTrustEx` decides the trust of the whole file. It reports
+`TRUST_E_NOSIGNATURE` for a file without a signature and
+`TRUST_E_SUBJECT_FORMAT_UNKNOWN` for a file that is not a program; this
+package turns both into a result with `Trusted` unset, and every other
+failure of the call into a result that says so.
 
-使用 `CertEnumCertificatesInStore` 枚举证书，取最后一个。在 Authenticode 场景中，证书链依次为根 → 中间 CA → 叶子（签名者），叶子证书是最后一个。
+The signers come from the message of an embedded signature, which
+`CryptQueryObject` returns. A file that is signed through a catalog has no
+such message, and the result carries the trust decision alone.
 
-`CERT_FIND_SIGNER` 在此场景不可靠（返回 `CRYPT_E_NOT_FOUND(0x80092004)`），故未使用。
+For each signer, the package reads the certificate that the issuer and the
+serial number identify, and the names of the subject and of the issuer from
+it, through `CertGetNameString`. The issuer and the serial number are byte
+strings of the message, and the package compares them with the certificate
+of the store instead of trusting the message to name the certificate.
 
-### 颁发者字段
+## Timestamps
 
-使用 `CertGetNameStringW` + `CERT_NAME_ATTR_TYPE (3)` 按 OID 提取 Organization。
-注意：即使函数名带 `W` 后缀，`pvTypePara` 参数需要 **ANSI 字符串**（非 UTF-16）。
+The signature time comes from the RFC 3161 timestamp that the signer records
+in the unauthenticated attributes of the message: the attribute
+`1.3.6.1.4.1.311.3.3.1`, whose value is a PKCS #7 ContentInfo. The package
+follows the ContentInfo to its SignedData, the encapsulated content and the
+TSTInfo in it, and reads the generalized time there.
 
-### 关于时间戳
+The walk keeps to the buffer that holds the message: every pointer that the
+attributes record is checked against the buffer before the package follows
+it. `encoding/asn1` reads the TSTInfo, and the package ignores the warning
+that it reports for the fractional seconds of the time.
 
-`Timestamp` 字段使用 RFC 3161 TimeStampToken 提取签名时间。实现流程：
+## Structures
 
-1. `CryptMsgGetParam(CMSG_SIGNER_UNAUTH_ATTR_PARAM)` 获取已解码的 `CRYPT_ATTRIBUTES` 结构
-2. 遍历属性，寻找 OID `1.3.6.1.4.1.311.3.3.1`（SPC_RFC3161_OBJID）
-3. 属性值为 DER-encoded PKCS7 ContentInfo（TimeStampToken）
-4. 逐层解析 ContentInfo → SignedData → encapContentInfo → eContent → TSTInfo → genTime
-5. 返回 RFC3339 格式字符串
-
-已知限制：
-
-- 小数秒被截断（e.g. `.072Z` → `Z`），因为 `time.RFC3339` 格式不含纳秒
-- `encoding/asn1` 对含小数秒的 GeneralizedTime 会报 round-trip 警告，当前忽略
-
-### 文件结构
-
-| 文件 | 内容 |
-|------|------|
-| `signature.go` | 公开 API、类型定义、核心实现 |
-| `crypt32.go` | crypt32.dll syscall 封装（`CryptMsgClose`）|
-| `signature_test.go` | 测试（unsigned file + signed system DLL）|
-| `security.go` | 移除旧的 `VerifyFileSignature`（单返回 error）|
+The structures of the API live in `security/signer.go` and
+`security/signature.go`. Their layout follows the width of a pointer, which
+Go lays out as the C compiler of Windows does, and
+`security/layout_test.go` asserts the size and the offsets on both
+architectures. The 64-bit fields of the message hold no structure of a fixed
+width that a 32-bit build would read at the wrong offset.
