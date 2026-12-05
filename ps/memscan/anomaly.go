@@ -215,7 +215,7 @@ func NewProcessScanner(ctx context.Context, pid uint32, opts ...ScannerOption) (
 	modules, err := ps.Modules(pid)
 	if err != nil {
 		windows.CloseHandle(h)
-		return nil, fmt.Errorf("Modules failed: %w", err)
+		return nil, fmt.Errorf("list modules: %w", err)
 	}
 
 	s := &ProcessScanner{

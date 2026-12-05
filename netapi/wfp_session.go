@@ -5,7 +5,6 @@ package netapi
 import (
 	"fmt"
 	"io"
-	"reflect"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -103,10 +102,5 @@ func sliceFromArray[T any](array **T, count uint32) []*T {
 	if count == 0 {
 		return nil
 	}
-	s := []*T{}
-	sh := (*reflect.SliceHeader)(unsafe.Pointer(&s))
-	sh.Cap = int(count)
-	sh.Len = int(count)
-	sh.Data = uintptr(unsafe.Pointer(array))
-	return s
+	return unsafe.Slice(array, int(count))
 }

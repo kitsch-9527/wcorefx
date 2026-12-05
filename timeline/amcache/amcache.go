@@ -53,7 +53,7 @@ func Parse(hivePath string) ([]Entry, error) {
 	// Attempt to open the Amcache key in the live registry.
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, amcacheKeyPath, registry.READ)
 	if err != nil {
-		return nil, fmt.Errorf("Amcache parsing requires Windows 8+ (open registry key: %w)", err)
+		return nil, fmt.Errorf("open Amcache inventory registry key: %w", err)
 	}
 	defer key.Close()
 

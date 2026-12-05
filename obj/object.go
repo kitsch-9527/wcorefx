@@ -34,12 +34,14 @@ func DriverList() ([]uintptr, error) {
 	if r1 == 0 && e1 != 0 && !winapi.IsErrInsufficientBuffer(e1) {
 		return nil, fmt.Errorf("EnumDeviceDrivers first call failed: %w", e1)
 	}
-	// Some 386 systems return r1==0 without writing lpcNeeded (uintptr
-	// pinning workaround). Retry once: having the call behind us, the
-	// second attempt often succeeds.
+	// Some 386 systems report no size on the first call. Ask once more and
+	// surface the error code when the retry fails as well.
 	if lpcNeeded == 0 {
 		r1, _, e1 = syscall.SyscallN(addr, 0, 0, uintptr(unsafe.Pointer(&lpcNeeded)))
 		runtime.KeepAlive(&lpcNeeded)
+		if r1 == 0 && e1 != 0 && !winapi.IsErrInsufficientBuffer(e1) {
+			return nil, fmt.Errorf("EnumDeviceDrivers retry failed: %w", e1)
+		}
 	}
 	if lpcNeeded == 0 {
 		return nil, fmt.Errorf("no drivers found")

@@ -91,11 +91,6 @@ type Domain struct {
 	Status string
 }
 
-// EnableDebugPrivilege 启用 SeDebugPrivilege，useNative 为 true 时使用 ntdll RtlAdjustPrivilege，否则使用标准 AdjustTokenPrivileges。
-//
-//	useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
-//	返回 - 操作成功返回 true，否则返回 false。
-//
 // EnableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 启用 SeDebugPrivilege。
 func EnableDebugPrivilegeWin32() bool {
 	return EnablePrivilege(debugName, 0)
@@ -103,7 +98,7 @@ func EnableDebugPrivilegeWin32() bool {
 
 // EnableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 启用 SeDebugPrivilege。
 func EnableDebugPrivilegeNative() bool {
-	return EnablePrivilege("", windows.SE_GROUP_INTEGRITY)
+	return adjustDebugPrivilegeNative(privilegeEnable)
 }
 
 // DisableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 禁用 SeDebugPrivilege。
@@ -113,7 +108,18 @@ func DisableDebugPrivilegeWin32() bool {
 
 // DisableDebugPrivilegeNative 使用 ntdll RtlAdjustPrivilege 原生 API 禁用 SeDebugPrivilege。
 func DisableDebugPrivilegeNative() bool {
-	return DisablePrivilege("", windows.SE_GROUP_INTEGRITY)
+	return adjustDebugPrivilegeNative(privilegeDisable)
+}
+
+// adjustDebugPrivilegeNative enables or disables SeDebugPrivilege through
+// ntdll!RtlAdjustPrivilege, which identifies the privilege by the low part
+// of its LUID.
+func adjustDebugPrivilegeNative(op privilegeOperate) bool {
+	var luid windows.LUID
+	if err := windows.LookupPrivilegeValue(nil, windows.StringToUTF16Ptr(debugName), &luid); err != nil {
+		return false
+	}
+	return adjustPrivilegeByNative(luid.LowPart, op) == nil
 }
 
 // EnablePrivilege 启用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。

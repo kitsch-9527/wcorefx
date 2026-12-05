@@ -4,6 +4,7 @@
 package wmi
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -185,7 +186,7 @@ func discoverColumns(obj *ole.IDispatch, columns *[]string) error {
 
 	props := propsVar.ToIDispatch()
 	if props == nil {
-		return fmt.Errorf("Properties_ 返回空集合")
+		return errors.New("query returned an empty Properties_ collection")
 	}
 
 	newEnum, err := props.GetProperty("_NewEnum")
