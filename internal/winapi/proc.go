@@ -67,6 +67,15 @@ func (p *Proc) load() error {
 }
 
 // Call invokes the procedure with the given arguments.
+//
+// Pointer arguments are written as uintptr(unsafe.Pointer(&x)) directly in
+// the argument list. The //go:uintptrescapes directive makes the compiler
+// keep those objects on the heap and alive for the duration of the call,
+// which is the mechanism golang.org/x/sys/windows relies on for Proc.Call.
+// Without it a stack growth between the conversion and the syscall would
+// leave the callee with a stale address.
+//
+//go:uintptrescapes
 func (p *Proc) Call(args ...uintptr) error {
 	_, err := p.call(args)
 	return err
@@ -74,14 +83,16 @@ func (p *Proc) Call(args ...uintptr) error {
 
 // CallRet invokes the procedure and returns the r1 value alongside the error.
 // Use when the caller needs the return value (e.g. an EvtHandle).
+// Pointer arguments follow the same rules as for Call.
+//
+//go:uintptrescapes
 func (p *Proc) CallRet(args ...uintptr) (uintptr, error) {
 	return p.call(args)
 }
 
-// Addr returns the procedure address, loading the DLL if necessary.
-// The caller can use this address with raw syscall.SyscallN to bypass
-// the uintptr-pinning issue on 386 (go 1.20) where passing pointer-derived
-// uintptr values through a []uintptr slice can lose GC reachability.
+// Addr returns the address of the procedure, loading the DLL if necessary.
+// It is for callers that must issue the syscall themselves with
+// syscall.SyscallN, for example to pass more arguments than Call supports.
 func (p *Proc) Addr() (uintptr, error) {
 	if err := p.load(); err != nil {
 		return 0, err
