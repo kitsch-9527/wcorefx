@@ -65,13 +65,12 @@ func TestNewProc_GetSystemDirectory(t *testing.T) {
 	t.Logf("SystemDirectory = %s", got)
 }
 
-func TestNewProc_ConvWin32Failure(t *testing.T) {
-	// OpenProcess with invalid PID should fail gracefully under ConvWin32.
+func TestNewProcCallFailure(t *testing.T) {
+	// No process has the ID zero that a handle could open, so the call
+	// reports an error.
 	p := NewProc("kernel32.dll", "OpenProcess")
-	_, err := p.CallRet(0, 0, 0) // 0 access, not inherit, PID 0
-	// This should return a non-nil error (access denied or invalid param).
-	if err == nil {
-		t.Log("OpenProcess(0,0,0) succeeded unexpectedly (not a failure)")
+	if _, err := p.CallRet(0, 0, 0); err == nil {
+		t.Error("OpenProcess(0, 0, 0) returned no error")
 	}
 }
 

@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-func TestIsWow64_Runs(t *testing.T) {
-	// IsWow64 should never panic or return an error; it should always return a bool.
-	got := IsWow64()
-	t.Logf("IsWow64() = %v (GOARCH=%s)", got, runtime.GOARCH)
-	// No assertion on true/false. on 64-bit Win11 running 32-bit it should be true;
-	// on 32-bit XP it should be false. Both are valid.
+func TestIsWow64(t *testing.T) {
+	// A 64-bit program is not a program under WoW64, and a 32-bit program
+	// is one where Windows is 64-bit.
+	if got := IsWow64(); runtime.GOARCH == "amd64" && got {
+		t.Errorf("IsWow64() = true on an amd64 build")
+	}
 }
 
 func TestNormalizeSystemPath_NoSystem32(t *testing.T) {
@@ -103,8 +103,4 @@ func TestNormalizeSystemPath_MultipleOccurrences(t *testing.T) {
 	if !strings.Contains(got, `\Sysnative`) {
 		t.Errorf("NormalizeSystemPath(%q) = %q, expected \\Sysnative", input, got)
 	}
-}
-
-func TestNormalizeSystemPath_Normalized(t *testing.T) {
-	t.Logf("IsWow64() = %v on this system", IsWow64())
 }

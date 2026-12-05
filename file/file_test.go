@@ -365,30 +365,3 @@ func TestSha1_InvalidPath(t *testing.T) {
 		t.Error("expected error for nonexistent file, got nil")
 	}
 }
-
-func TestExample(t *testing.T) {
-	// Example: retrieving timestamps and version info for a system DLL.
-	path := versionFile
-
-	t.Run("timestamps", func(t *testing.T) {
-		t.Logf("File: %s", filepath.Base(path))
-		if ct, err := CreateTime(path); err == nil {
-			t.Logf("  CreateTime : %v", ct)
-		}
-		if at, err := AccessTime(path); err == nil {
-			t.Logf("  AccessTime : %v", at)
-		}
-		if mt, err := ModifyTime(path); err == nil {
-			t.Logf("  ModifyTime : %v", mt)
-		}
-	})
-
-	t.Run("version", func(t *testing.T) {
-		if ver, err := VersionInfo(path); err == nil {
-			t.Logf("VersionInfo: %s", ver)
-		}
-		if desc, err := Info(path, FileDescription, nil); err == nil {
-			t.Logf("FileDescription: %s", desc)
-		}
-	})
-}
