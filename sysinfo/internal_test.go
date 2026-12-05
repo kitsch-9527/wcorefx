@@ -20,7 +20,7 @@ func TestStructureSizes(t *testing.T) {
 	}{
 		{"systemInfo", unsafe.Sizeof(systemInfo{}), 36, 48},
 		{"memoryStatusEx", unsafe.Sizeof(memoryStatusEx{}), 64, 64},
-		{"performanceInformation", unsafe.Sizeof(performanceInformation{}), 56, 112},
+		{"performanceInformation", unsafe.Sizeof(performanceInformation{}), 56, 104},
 	}
 	var want func(want386, wantAmd64 uintptr) uintptr
 	switch runtime.GOARCH {
