@@ -163,7 +163,13 @@ func decodeTimestampFromAttrs(data []byte) time.Time {
 		if attribute.ObjID == nil || uintptr(unsafe.Pointer(attribute.ObjID)) >= end {
 			continue
 		}
-		if oid := readAnsiString(unsafe.Pointer(attribute.ObjID), 128); oid != "1.3.6.1.4.1.311.3.3.1" {
+		// The string lies in the buffer, so it ends where the buffer
+		// ends, whatever the structure says.
+		length := end - uintptr(unsafe.Pointer(attribute.ObjID))
+		if length > 128 {
+			length = 128
+		}
+		if oid := readAnsiString(unsafe.Pointer(attribute.ObjID), length); oid != "1.3.6.1.4.1.311.3.3.1" {
 			continue
 		}
 		if attribute.Count == 0 || attribute.Values == nil {
