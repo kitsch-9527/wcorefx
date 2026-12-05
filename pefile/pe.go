@@ -1,144 +1,141 @@
-// Package pefile provides PE (Portable Executable) file format parsing.
+// Package pefile reads Portable Executable files, the format of the
+// programs and the libraries of Windows.
+//
+// The package reads the headers and the sections of a file through
+// debug/pe, and it parses the tables that debug/pe leaves alone: the
+// exports, the imports and the icons of a file. Counts and offsets that the
+// file records are checked against its size before they are used, so that a
+// malformed file reports an error instead of reading beyond the file.
+//
+// # Security
+//
+// A PE file comes from an untrusted source wherever a program examines one
+// that it did not build: a downloaded executable, a file of a suspect, a
+// memory dump. The parser treats every count, offset and length as hostile,
+// bounds its loops and caps its allocations.
 package pefile
 
 import (
-	"bytes"
-	"encoding/binary"
+	"debug/pe"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
-// ImageDosHeader represents the IMAGE_DOS_HEADER structure (first 64 bytes).
-type ImageDosHeader struct {
-	EMagic  uint16 // "MZ" = 0x5A4D
-	_       [58]byte
-	ELfanew int32 // file offset to PE signature
-}
-
-// PEFile represents a parsed PE file.
+// File is a file in the Portable Executable format.
 type File struct {
-	DosHeader        ImageDosHeader
-	FileHeader       ImageFileHeader
-	Is64             bool
-	OptionalHeader64 *ImageOptionalHeader64
-	OptionalHeader32 *ImageOptionalHeader32
-	Sections         []ImageSectionHeader
-	reader           io.ReadSeeker
+	// file holds the headers and the sections that debug/pe parsed.
+	file *pe.File
+	// reader reads the content of the file.
+	reader io.ReaderAt
+	// closer releases the file that Open opened, and is nil for a reader.
+	closer io.Closer
+	// sections holds the sections in the order of the file.
+	sections []Section
 }
 
-// Open opens and parses a PE file from the given path.
+// Open opens the file at path and reads its headers.
 func Open(path string) (*File, error) {
-	f, err := os.Open(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	data, err := io.ReadAll(f)
+	f, err := New(file)
 	if err != nil {
-		return nil, err
+		file.Close()
+		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	return OpenReader(bytes.NewReader(data))
-}
-
-// OpenReader parses a PE file from the given io.ReadSeeker.
-func OpenReader(r io.ReadSeeker) (*File, error) {
-	f := &File{reader: r}
-
-	// Read DOS header
-	if err := binary.Read(r, binary.LittleEndian, &f.DosHeader); err != nil {
-		return nil, err
-	}
-
-	// Validate MZ signature
-	if f.DosHeader.EMagic != 0x5A4D {
-		return nil, errors.New("pefile: invalid DOS signature")
-	}
-
-	// Seek to PE signature location
-	if _, err := r.Seek(int64(f.DosHeader.ELfanew), io.SeekStart); err != nil {
-		return nil, err
-	}
-
-	// Read and validate PE signature (4 bytes: "PE\0\0")
-	var peSig uint32
-	if err := binary.Read(r, binary.LittleEndian, &peSig); err != nil {
-		return nil, err
-	}
-	if peSig != 0x00004550 {
-		return nil, errors.New("pefile: invalid PE signature")
-	}
-
-	// Read IMAGE_FILE_HEADER
-	if err := binary.Read(r, binary.LittleEndian, &f.FileHeader); err != nil {
-		return nil, err
-	}
-
-	// Parse optional header
-	optHeaderStart, err := r.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return nil, err
-	}
-
-	var magic uint16
-	if err := binary.Read(r, binary.LittleEndian, &magic); err != nil {
-		return nil, err
-	}
-
-	// Seek back to the start of the optional header
-	if _, err := r.Seek(optHeaderStart, io.SeekStart); err != nil {
-		return nil, err
-	}
-
-	if magic == 0x20B {
-		// PE32+
-		f.Is64 = true
-		f.OptionalHeader64 = new(ImageOptionalHeader64)
-		if err := binary.Read(r, binary.LittleEndian, f.OptionalHeader64); err != nil {
-			return nil, err
-		}
-	} else {
-		// PE32
-		f.Is64 = false
-		f.OptionalHeader32 = new(ImageOptionalHeader32)
-		if err := binary.Read(r, binary.LittleEndian, f.OptionalHeader32); err != nil {
-			return nil, err
-		}
-	}
-
-	// Move to section headers (safe position after optional header)
-	secOffset := optHeaderStart + int64(f.FileHeader.SizeOfOptionalHeader)
-	if _, err := r.Seek(secOffset, io.SeekStart); err != nil {
-		return nil, err
-	}
-
-	// Read section headers
-	numSections := int(f.FileHeader.NumberOfSections)
-	f.Sections = make([]ImageSectionHeader, numSections)
-	if err := binary.Read(r, binary.LittleEndian, &f.Sections); err != nil {
-		return nil, err
-	}
-
+	f.closer = file
 	return f, nil
 }
 
-// RVAtoOffset converts a Relative Virtual Address (RVA) to a file offset
-// by looking up the containing section.
-func (f *File) RVAtoOffset(rva uint32) (uint32, error) {
-	for _, sec := range f.Sections {
-		vaStart := sec.VirtualAddress
-		vaEnd := vaStart + max(sec.VirtualSize, sec.SizeOfRawData)
-		if rva >= vaStart && rva < vaEnd {
-			return sec.PointerToRawData + (rva - vaStart), nil
-		}
+// New reads the headers of the file that r reads. The caller closes r.
+func New(r io.ReaderAt) (*File, error) {
+	parsed, err := pe.NewFile(r)
+	if err != nil {
+		return nil, err
 	}
-	return 0, errors.New("pefile: RVA not found in any section")
+	f := &File{file: parsed, reader: r}
+	for _, section := range parsed.Sections {
+		f.sections = append(f.sections, Section{
+			Name:           strings.TrimRight(section.Name, "\x00"),
+			VirtualAddress: section.VirtualAddress,
+			VirtualSize:    section.VirtualSize,
+			Size:           section.Size,
+			Offset:         section.Offset,
+		})
+	}
+	return f, nil
 }
 
-// max returns the larger of two uint32 values.
-func max(a, b uint32) uint32 {
-	if a > b {
-		return a
+// Close releases the file that Open opened. It reports no error for a file
+// that New read from a reader.
+func (f *File) Close() error {
+	if f.closer == nil {
+		return nil
 	}
-	return b
+	err := f.closer.Close()
+	f.closer = nil
+	return err
+}
+
+// Is64 reports whether the image has the format of a 64-bit program, PE32+.
+func (f *File) Is64() bool {
+	_, ok := f.file.OptionalHeader.(*pe.OptionalHeader64)
+	return ok
+}
+
+// Sections returns the sections of the file in the order of the file.
+func (f *File) Sections() []Section {
+	return append([]Section(nil), f.sections...)
+}
+
+// DataDirectory returns the address and the size of the data directory at
+// index. A file without data directories reports zero for both.
+func (f *File) DataDirectory(index int) (address, size uint32) {
+	var directories []pe.DataDirectory
+	switch header := f.file.OptionalHeader.(type) {
+	case *pe.OptionalHeader64:
+		directories = header.DataDirectory[:]
+	case *pe.OptionalHeader32:
+		directories = header.DataDirectory[:]
+	default:
+		return 0, 0
+	}
+	if index < 0 || index >= len(directories) {
+		return 0, 0
+	}
+	return directories[index].VirtualAddress, directories[index].Size
+}
+
+// ErrRVA reports an address that no section of the file holds.
+var ErrRVA = errors.New("the address lies outside every section")
+
+// RVAtoOffset returns the offset in the file at which the data of rva lies.
+func (f *File) RVAtoOffset(rva uint32) (uint32, error) {
+	for _, section := range f.sections {
+		size := section.VirtualSize
+		if size == 0 {
+			size = section.Size
+		}
+		if rva < section.VirtualAddress || uint64(rva) >= uint64(section.VirtualAddress)+uint64(size) {
+			continue
+		}
+		offset := uint64(section.Offset) + uint64(rva-section.VirtualAddress)
+		// The data of a section takes the smaller of the virtual and the
+		// raw size in the file.
+		if offset >= uint64(section.Offset)+uint64(section.Size) {
+			return 0, fmt.Errorf("%w: the address %#x lies beyond the data of the section", ErrRVA, rva)
+		}
+		return uint32(offset), nil
+	}
+	return 0, fmt.Errorf("%w: %#x", ErrRVA, rva)
+}
+
+// read reads len(buffer) bytes at offset.
+func (f *File) read(offset uint32, buffer []byte) error {
+	_, err := f.reader.ReadAt(buffer, int64(offset))
+	return err
 }

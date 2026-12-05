@@ -1,175 +1,111 @@
 package pefile
 
 import (
-	"encoding/binary"
-	"errors"
-	"io"
+	"fmt"
 )
 
-// ExportDirectory contains the parsed export table of a PE file.
+// ExportDirectory is the export table of a PE file.
 type ExportDirectory struct {
-	DllName   string
-	Base      uint32
+	// DllName is the name that the file gives itself in the table.
+	DllName string
+	// Base is the ordinal of the first function.
+	Base uint32
+	// Functions are the functions that the file exports.
 	Functions []ExportedFunction
 }
 
-// ExportedFunction represents a single exported function.
+// ExportedFunction is a function that a PE file exports.
 type ExportedFunction struct {
-	Name    string
+	// Name is the name of the function, which is empty for a function that
+	// the file exports by ordinal alone.
+	Name string
+	// Ordinal is the ordinal of the function.
 	Ordinal uint32
+	// Address is the address of the function relative to the image, or
+	// the address of a string for a forwarder.
 	Address uint32
 }
 
-// ImageExportDirectoryRaw represents the raw IMAGE_EXPORT_DIRECTORY structure (40 bytes).
+// ImageExportDirectoryRaw mirrors the Win32 IMAGE_EXPORT_DIRECTORY
+// structure.
 type ImageExportDirectoryRaw struct {
 	Characteristics       uint32
 	TimeDateStamp         uint32
 	MajorVersion          uint16
 	MinorVersion          uint16
-	Name                  uint32 // RVA to DLL name
+	Name                  uint32
 	Base                  uint32
 	NumberOfFunctions     uint32
 	NumberOfNames         uint32
-	AddressOfFunctions    uint32 // RVA to array of function RVAs
-	AddressOfNames        uint32 // RVA to array of name RVAs
-	AddressOfNameOrdinals uint32 // RVA to array of word ordinals
+	AddressOfFunctions    uint32
+	AddressOfNames        uint32
+	AddressOfNameOrdinals uint32
 }
 
-// Exports parses the export directory table and returns the export directory.
-// Returns nil if the PE file has no export directory.
+// maxExportEntries bounds the tables that the export directory describes. A
+// program with more functions than this is not one that this package reads.
+const maxExportEntries = 1 << 20
+
+// Exports returns the export table of the file, or nil when the file
+// exports nothing.
 func (f *File) Exports() (*ExportDirectory, error) {
-	// Check optional header availability
-	if f.OptionalHeader64 == nil && f.OptionalHeader32 == nil {
-		return nil, errors.New("pefile: optional header not available")
+	address, size := f.DataDirectory(0)
+	if address == 0 && size == 0 {
+		return nil, nil
 	}
-
-	// Export directory is at index 0
-	var exportDir ImageDataDirectory
-	if f.OptionalHeader64 != nil {
-		exportDir = f.OptionalHeader64.DataDirectory[0]
-	} else {
-		exportDir = f.OptionalHeader32.DataDirectory[0]
-	}
-	if exportDir.VirtualAddress == 0 && exportDir.Size == 0 {
-		return nil, nil // No exports
-	}
-
-	// Find the export table offset in the file
-	offset, err := f.RVAtoOffset(exportDir.VirtualAddress)
+	offset, err := f.RVAtoOffset(address)
 	if err != nil {
 		return nil, err
 	}
-
-	// Seek to the export directory
-	if _, err := f.reader.Seek(int64(offset), io.SeekStart); err != nil {
-		return nil, err
-	}
-
 	var raw ImageExportDirectoryRaw
-	if err := binary.Read(f.reader, binary.LittleEndian, &raw); err != nil {
-		return nil, err
+	if err := f.readStruct(offset, &raw); err != nil {
+		return nil, fmt.Errorf("read the export directory: %w", err)
+	}
+	if raw.NumberOfFunctions > maxExportEntries || raw.NumberOfNames > maxExportEntries {
+		return nil, fmt.Errorf("the export directory names %d functions and %d names, which is more than this package reads",
+			raw.NumberOfFunctions, raw.NumberOfNames)
+	}
+	if raw.NumberOfNames > raw.NumberOfFunctions {
+		return nil, fmt.Errorf("the export directory has more names (%d) than functions (%d)",
+			raw.NumberOfNames, raw.NumberOfFunctions)
 	}
 
-	// Read DLL name
-	dllName, err := f.readStringAtRVA(raw.Name)
+	directory := &ExportDirectory{Base: raw.Base, Functions: make([]ExportedFunction, 0, raw.NumberOfFunctions)}
+	if name, err := f.readStringAtRVA(raw.Name, maxStringLength); err == nil {
+		directory.DllName = name
+	}
+
+	addresses, err := f.readUint32s(raw.AddressOfFunctions, raw.NumberOfFunctions)
 	if err != nil {
-		dllName = ""
+		return nil, fmt.Errorf("read the addresses of the exported functions: %w", err)
 	}
-
-	ed := &ExportDirectory{
-		DllName:   dllName,
-		Base:      raw.Base,
-		Functions: make([]ExportedFunction, 0, raw.NumberOfFunctions),
-	}
-
-	// Read function address array (RVAs)
-	funcAddrOff, err := f.RVAtoOffset(raw.AddressOfFunctions)
+	names, err := f.readUint32s(raw.AddressOfNames, raw.NumberOfNames)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the names of the exported functions: %w", err)
 	}
-
-	funcAddrs := make([]uint32, raw.NumberOfFunctions)
-	if _, err := f.reader.Seek(int64(funcAddrOff), io.SeekStart); err != nil {
-		return nil, err
-	}
-	if err := binary.Read(f.reader, binary.LittleEndian, &funcAddrs); err != nil {
-		return nil, err
-	}
-
-	// Read name pointer array (RVAs)
-	nameAddrOff, err := f.RVAtoOffset(raw.AddressOfNames)
+	ordinals, err := f.readUint16s(raw.AddressOfNameOrdinals, raw.NumberOfNames)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read the ordinals of the exported functions: %w", err)
 	}
 
-	nameAddrs := make([]uint32, raw.NumberOfNames)
-	if _, err := f.reader.Seek(int64(nameAddrOff), io.SeekStart); err != nil {
-		return nil, err
-	}
-	if err := binary.Read(f.reader, binary.LittleEndian, &nameAddrs); err != nil {
-		return nil, err
-	}
-
-	// Read ordinal array (words)
-	ordOff, err := f.RVAtoOffset(raw.AddressOfNameOrdinals)
-	if err != nil {
-		return nil, err
-	}
-
-	ordinals := make([]uint16, raw.NumberOfNames)
-	if _, err := f.reader.Seek(int64(ordOff), io.SeekStart); err != nil {
-		return nil, err
-	}
-	if err := binary.Read(f.reader, binary.LittleEndian, &ordinals); err != nil {
-		return nil, err
-	}
-
-	// Build ordinal-to-name mapping
-	nameByOrd := make(map[uint16]string)
-	for i := uint32(0); i < raw.NumberOfNames; i++ {
-		name, err := f.readStringAtRVA(nameAddrs[i])
-		if err == nil {
-			nameByOrd[ordinals[i]] = name
+	nameByIndex := make(map[uint32]string, raw.NumberOfNames)
+	for i, index := range ordinals {
+		// A name points at one of the functions, and a file that says
+		// otherwise is malformed.
+		if uint32(index) >= raw.NumberOfFunctions {
+			return nil, fmt.Errorf("the name %d points at the function %d, and the table has %d", i, index, raw.NumberOfFunctions)
+		}
+		if name, err := f.readStringAtRVA(names[i], maxStringLength); err == nil {
+			nameByIndex[uint32(index)] = name
 		}
 	}
 
-	// Build exported functions list
-	for i := uint32(0); i < raw.NumberOfFunctions; i++ {
-		addr := funcAddrs[i]
-		ordinal := raw.Base + i
-		ef := ExportedFunction{
-			Ordinal: ordinal,
-			Address: addr,
-		}
-		if name, ok := nameByOrd[uint16(i)]; ok {
-			ef.Name = name
-		}
-		ed.Functions = append(ed.Functions, ef)
+	for i, address := range addresses {
+		directory.Functions = append(directory.Functions, ExportedFunction{
+			Name:    nameByIndex[uint32(i)],
+			Ordinal: raw.Base + uint32(i),
+			Address: address,
+		})
 	}
-
-	return ed, nil
-}
-
-// readStringAtRVA reads a null-terminated string at the given RVA.
-func (f *File) readStringAtRVA(rva uint32) (string, error) {
-	offset, err := f.RVAtoOffset(rva)
-	if err != nil {
-		return "", err
-	}
-	if _, err := f.reader.Seek(int64(offset), io.SeekStart); err != nil {
-		return "", err
-	}
-
-	var buf []byte
-	tmp := make([]byte, 1)
-	for {
-		if _, err := f.reader.Read(tmp); err != nil {
-			return "", err
-		}
-		if tmp[0] == 0 {
-			break
-		}
-		buf = append(buf, tmp[0])
-	}
-	return string(buf), nil
+	return directory, nil
 }

@@ -2,213 +2,142 @@ package pefile
 
 import (
 	"encoding/binary"
-	"io"
+	"fmt"
 )
 
-// ImportDescriptor represents a single imported DLL.
+// ImportDescriptor is a library that a PE file imports from.
 type ImportDescriptor struct {
-	DllName   string
+	// DllName is the name of the library.
+	DllName string
+	// Functions are the functions that the file imports from it.
 	Functions []ImportedFunction
 }
 
-// ImportedFunction represents a single imported function.
+// ImportedFunction is a function that a PE file imports.
 type ImportedFunction struct {
-	Name    string
+	// Name is the name of the function, which is empty for a function
+	// that the file imports by ordinal.
+	Name string
+	// Ordinal is the ordinal of a function that one imports by ordinal.
 	Ordinal uint16
 }
 
-// ImageImportDescriptorRaw represents the raw IMAGE_IMPORT_DESCRIPTOR structure (20 bytes).
+// ImageImportDescriptorRaw mirrors the Win32 IMAGE_IMPORT_DESCRIPTOR
+// structure.
 type ImageImportDescriptorRaw struct {
-	OriginalFirstThunk uint32 // RVA to INT
+	OriginalFirstThunk uint32
 	TimeDateStamp      uint32
 	ForwarderChain     uint32
-	Name               uint32 // RVA to DLL name
-	FirstThunk         uint32 // RVA to IAT
+	Name               uint32
+	FirstThunk         uint32
 }
 
-// Imports parses the import directory table and returns the list of imported DLLs.
+const (
+	// maxImportDescriptors bounds the libraries that one file imports
+	// from.
+	maxImportDescriptors = 4096
+	// maxImportFunctions bounds the functions that one file imports from
+	// one library.
+	maxImportFunctions = 1 << 16
+)
+
+// Imports returns the libraries that the file imports from, with the
+// functions that it imports from each.
 func (f *File) Imports() ([]ImportDescriptor, error) {
-	if f.OptionalHeader64 == nil && f.OptionalHeader32 == nil {
+	address, size := f.DataDirectory(1)
+	if address == 0 && size == 0 {
 		return nil, nil
 	}
-
-	// Import directory is at index 1
-	var importDir ImageDataDirectory
-	if f.OptionalHeader64 != nil {
-		importDir = f.OptionalHeader64.DataDirectory[1]
-	} else {
-		importDir = f.OptionalHeader32.DataDirectory[1]
-	}
-	if importDir.VirtualAddress == 0 && importDir.Size == 0 {
-		return nil, nil // No imports
-	}
-
-	// Find the import table offset in the file
-	offset, err := f.RVAtoOffset(importDir.VirtualAddress)
+	offset, err := f.RVAtoOffset(address)
 	if err != nil {
 		return nil, err
 	}
 
-	// Read import descriptors until we hit an all-zeros entry
 	var descriptors []ImageImportDescriptorRaw
-	pos := int64(offset)
-	for {
-		if _, err := f.reader.Seek(pos, io.SeekStart); err != nil {
-			return nil, err
+	for i := 0; i < maxImportDescriptors; i++ {
+		var raw ImageImportDescriptorRaw
+		if err := f.readStruct(offset+uint32(i)*uint32(binary.Size(raw)), &raw); err != nil {
+			return nil, fmt.Errorf("read the import descriptor %d: %w", i, err)
 		}
-		var desc ImageImportDescriptorRaw
-		if err := binary.Read(f.reader, binary.LittleEndian, &desc); err != nil {
-			return nil, err
-		}
-		// Check for terminal entry (all fields zero)
-		if desc.OriginalFirstThunk == 0 && desc.TimeDateStamp == 0 &&
-			desc.ForwarderChain == 0 && desc.Name == 0 && desc.FirstThunk == 0 {
+		// A descriptor of zeros ends the table.
+		if raw == (ImageImportDescriptorRaw{}) {
 			break
 		}
-		descriptors = append(descriptors, desc)
-		pos += 20 // Size of IMAGE_IMPORT_DESCRIPTOR
+		descriptors = append(descriptors, raw)
+	}
+	if len(descriptors) == maxImportDescriptors {
+		return nil, fmt.Errorf("the file imports from more than %d libraries", maxImportDescriptors)
 	}
 
-	result := make([]ImportDescriptor, 0, len(descriptors))
-	for _, desc := range descriptors {
-		dllName, err := f.readStringAtRVA(desc.Name)
+	imports := make([]ImportDescriptor, 0, len(descriptors))
+	for _, descriptor := range descriptors {
+		name, err := f.readStringAtRVA(descriptor.Name, maxStringLength)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("read the name of an imported library: %w", err)
 		}
-
-		// Use INT (OriginalFirstThunk) if available, otherwise fall back to IAT (FirstThunk)
-		thunkRVA := desc.OriginalFirstThunk
-		if thunkRVA == 0 {
-			thunkRVA = desc.FirstThunk
+		// The table of names comes first; a file may record only the
+		// table of addresses, which the loader fills with addresses.
+		thunk := descriptor.OriginalFirstThunk
+		if thunk == 0 {
+			thunk = descriptor.FirstThunk
 		}
-		if thunkRVA == 0 {
-			continue
-		}
-
-		functions, err := f.parseThunkArray(thunkRVA)
+		functions, err := f.importedFunctions(thunk)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("read the functions imported from %s: %w", name, err)
 		}
-
-		result = append(result, ImportDescriptor{
-			DllName:   dllName,
-			Functions: functions,
-		})
+		imports = append(imports, ImportDescriptor{DllName: name, Functions: functions})
 	}
-
-	return result, nil
+	return imports, nil
 }
 
-// parseThunkArray reads the thunk (INT/IAT) array at the given RVA and returns
-// the list of imported functions.
-func (f *File) parseThunkArray(thunkRVA uint32) ([]ImportedFunction, error) {
-	offset, err := f.RVAtoOffset(thunkRVA)
+// importedFunctions reads the array of thunks at rva.
+func (f *File) importedFunctions(rva uint32) ([]ImportedFunction, error) {
+	if rva == 0 {
+		return nil, nil
+	}
+	offset, err := f.RVAtoOffset(rva)
 	if err != nil {
 		return nil, err
 	}
-
-	var functions []ImportedFunction
-
-	if f.Is64 {
-		// PE32+: each thunk entry is 64 bits (ULONGLONG)
-		thunkSize := 8
-		ordinalMask := uint64(1 << 63)
-
-		pos := int64(offset)
-		for {
-			if _, err := f.reader.Seek(pos, io.SeekStart); err != nil {
-				return nil, err
-			}
-			var thunk uint64
-			if err := binary.Read(f.reader, binary.LittleEndian, &thunk); err != nil {
-				return nil, err
-			}
-			if thunk == 0 {
-				break // End of array
-			}
-
-			if thunk&ordinalMask != 0 {
-				// Ordinal import
-				ordinal := uint16(thunk & 0xFFFF)
-				functions = append(functions, ImportedFunction{Ordinal: ordinal})
-			} else {
-				// Name import - thunk is RVA to IMAGE_IMPORT_BY_NAME
-				name, err := f.readImportByName(uint32(thunk))
-				if err != nil {
-					// Still add as ordinal if name read fails
-					functions = append(functions, ImportedFunction{})
-				} else {
-					functions = append(functions, ImportedFunction{Name: name})
-				}
-			}
-			pos += int64(thunkSize)
-		}
-	} else {
-		// PE32: each thunk entry is 32 bits (DWORD)
-		thunkSize := 4
-		ordinalMask := uint32(1 << 31)
-
-		pos := int64(offset)
-		for {
-			if _, err := f.reader.Seek(pos, io.SeekStart); err != nil {
-				return nil, err
-			}
-			var thunk uint32
-			if err := binary.Read(f.reader, binary.LittleEndian, &thunk); err != nil {
-				return nil, err
-			}
-			if thunk == 0 {
-				break
-			}
-
-			if thunk&ordinalMask != 0 {
-				ordinal := uint16(thunk & 0xFFFF)
-				functions = append(functions, ImportedFunction{Ordinal: ordinal})
-			} else {
-				name, err := f.readImportByName(thunk)
-				if err != nil {
-					functions = append(functions, ImportedFunction{})
-				} else {
-					functions = append(functions, ImportedFunction{Name: name})
-				}
-			}
-			pos += int64(thunkSize)
-		}
+	entrySize := uint32(4)
+	ordinalFlag := uint64(1) << 31
+	if f.Is64() {
+		entrySize = 8
+		ordinalFlag = 1 << 63
 	}
 
-	return functions, nil
+	functions := make([]ImportedFunction, 0, 16)
+	buffer := make([]byte, entrySize)
+	for i := 0; i < maxImportFunctions; i++ {
+		if err := f.read(offset+uint32(i)*entrySize, buffer); err != nil {
+			return nil, err
+		}
+		value := uint64(binary.LittleEndian.Uint32(buffer))
+		if entrySize == 8 {
+			value |= uint64(binary.LittleEndian.Uint32(buffer[4:])) << 32
+		}
+		if value == 0 {
+			return functions, nil
+		}
+		if value&ordinalFlag != 0 {
+			functions = append(functions, ImportedFunction{Ordinal: uint16(value & 0xffff)})
+			continue
+		}
+		name, err := f.importedName(uint32(value))
+		if err != nil {
+			return nil, err
+		}
+		functions = append(functions, ImportedFunction{Name: name})
+	}
+	return nil, fmt.Errorf("the file imports more than %d functions from one library", maxImportFunctions)
 }
 
-// readImportByName reads the function name from an IMAGE_IMPORT_BY_NAME structure.
-func (f *File) readImportByName(rva uint32) (string, error) {
+// importedName reads the name that a thunk points at: a hint of two bytes
+// and a string that ends with a null byte.
+func (f *File) importedName(rva uint32) (string, error) {
 	offset, err := f.RVAtoOffset(rva)
 	if err != nil {
 		return "", err
 	}
-
-	if _, err := f.reader.Seek(int64(offset), io.SeekStart); err != nil {
-		return "", err
-	}
-
-	// Read hint (2 bytes)
-	var hint uint16
-	if err := binary.Read(f.reader, binary.LittleEndian, &hint); err != nil {
-		return "", err
-	}
-	_ = hint
-
-	// Read null-terminated name
-	var nameBytes []byte
-	tmp := make([]byte, 1)
-	for {
-		if _, err := f.reader.Read(tmp); err != nil {
-			return "", err
-		}
-		if tmp[0] == 0 {
-			break
-		}
-		nameBytes = append(nameBytes, tmp[0])
-	}
-
-	return string(nameBytes), nil
+	return f.readString(offset+2, maxStringLength)
 }

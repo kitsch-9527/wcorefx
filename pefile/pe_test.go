@@ -1,247 +1,296 @@
 package pefile
 
 import (
+	"bytes"
+	"encoding/binary"
+	"errors"
 	"runtime"
+	"strings"
 	"testing"
 )
 
-// requireWindows skips the test if the current OS is not Windows.
+// requireWindows skips the test if the current operating system is not
+// Windows.
 func requireWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
-		t.Skip("Skipping test: requires Windows")
+		t.Skip("the test needs Windows")
 	}
 }
 
-func TestOpenKernel32_DosHeader(t *testing.T) {
-	requireWindows(t)
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
+// Addresses in the image that buildImage lays out.
+const (
+	imageFileOffset = 0x80
+	optionalSize    = 240
+	sectionTable    = imageFileOffset + 4 + 20 + optionalSize // 0x188
+	textOffset      = 0x200
+	textRVA         = 0x1000
+	textSize        = 0x200
+
+	exportRVA     = textRVA + 0x00
+	exportFuncs   = textRVA + 0x40
+	exportNames   = textRVA + 0x48
+	exportOrds    = textRVA + 0x50
+	exportDLLName = textRVA + 0x60
+	importRVA     = textRVA + 0x80
+	importINT     = textRVA + 0xA0
+	importIAT     = textRVA + 0xB0
+	importName    = textRVA + 0xC0
+	importDLLName = textRVA + 0x100
+	exportedName  = textRVA + 0x120
+	exportedCode  = textRVA + 0x130
+)
+
+// buildImage returns a PE32+ image with one section, one exported function
+// and one imported function. Each test copies the image before it changes
+// it.
+func buildImage() []byte {
+	image := make([]byte, textOffset+textSize)
+	at := func(rva uint32) []byte {
+		return image[textOffset+int(rva-textRVA):]
+	}
+	put := func(rva uint32, s string) {
+		copy(at(rva), s)
+	}
+
+	// The DOS header and the signature of the image.
+	copy(image, "MZ")
+	binary.LittleEndian.PutUint32(image[0x3c:], imageFileOffset)
+	copy(image[imageFileOffset:], "PE\x00\x00")
+
+	coff := image[imageFileOffset+4:]
+	binary.LittleEndian.PutUint16(coff[0:], 0x8664) // IMAGE_FILE_MACHINE_AMD64
+	binary.LittleEndian.PutUint16(coff[2:], 1)      // one section
+	binary.LittleEndian.PutUint16(coff[16:], optionalSize)
+	binary.LittleEndian.PutUint16(coff[18:], 0x0022) // executable, large address aware
+
+	optional := image[imageFileOffset+4+20:]
+	binary.LittleEndian.PutUint16(optional[0:], 0x20b) // PE32+
+	binary.LittleEndian.PutUint32(optional[108:], 16)  // NumberOfRvaAndSizes
+	binary.LittleEndian.PutUint32(optional[112:], exportRVA)
+	binary.LittleEndian.PutUint32(optional[116:], 40)
+	binary.LittleEndian.PutUint32(optional[120:], importRVA)
+	binary.LittleEndian.PutUint32(optional[124:], 20)
+
+	section := image[sectionTable:]
+	copy(section, ".text")
+	binary.LittleEndian.PutUint32(section[8:], textSize)    // VirtualSize
+	binary.LittleEndian.PutUint32(section[12:], textRVA)    // VirtualAddress
+	binary.LittleEndian.PutUint32(section[16:], textSize)   // SizeOfRawData
+	binary.LittleEndian.PutUint32(section[20:], textOffset) // PointerToRawData
+	binary.LittleEndian.PutUint32(section[36:], 0x60000020) // code, readable, executable
+
+	// The export directory.
+	directory := at(exportRVA)
+	binary.LittleEndian.PutUint32(directory[12:], exportDLLName) // Name
+	binary.LittleEndian.PutUint32(directory[16:], 1)             // Base
+	binary.LittleEndian.PutUint32(directory[20:], 1)             // NumberOfFunctions
+	binary.LittleEndian.PutUint32(directory[24:], 1)             // NumberOfNames
+	binary.LittleEndian.PutUint32(directory[28:], exportFuncs)   // AddressOfFunctions
+	binary.LittleEndian.PutUint32(directory[32:], exportNames)   // AddressOfNames
+	binary.LittleEndian.PutUint32(directory[36:], exportOrds)    // AddressOfNameOrdinals
+	binary.LittleEndian.PutUint32(at(exportFuncs), exportedCode)
+	binary.LittleEndian.PutUint32(at(exportNames), exportedName)
+	binary.LittleEndian.PutUint16(at(exportOrds), 0)
+	put(exportDLLName, "test.dll")
+	put(exportedName, "Exported")
+
+	// The import directory: one library, one function that comes by name.
+	descriptor := at(importRVA)
+	binary.LittleEndian.PutUint32(descriptor[0:], importINT)      // OriginalFirstThunk
+	binary.LittleEndian.PutUint32(descriptor[12:], importDLLName) // Name
+	binary.LittleEndian.PutUint32(descriptor[16:], importIAT)     // FirstThunk
+	binary.LittleEndian.PutUint64(at(importINT), importName)
+	binary.LittleEndian.PutUint64(at(importINT+8), 0)
+	put(importName+2, "CreateFileW")
+	put(importDLLName, "kernel32.dll")
+
+	return image
+}
+
+func TestNew(t *testing.T) {
+	file, err := New(bytes.NewReader(buildImage()))
 	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
+		t.Fatalf("New() failed: %v", err)
 	}
-	if f == nil {
-		t.Fatal("Open() returned nil PEFile")
+	if !file.Is64() {
+		t.Error("Is64() = false, want a PE32+ image")
 	}
-	if f.DosHeader.EMagic != 0x5A4D {
-		t.Fatalf("DOS magic = 0x%04X, want 0x5A4D (MZ)", f.DosHeader.EMagic)
+	sections := file.Sections()
+	if len(sections) != 1 || sections[0].Name != ".text" {
+		t.Fatalf("Sections() = %+v, want the one .text section", sections)
+	}
+	if address, size := file.DataDirectory(0); address != exportRVA || size != 40 {
+		t.Errorf("DataDirectory(0) = %#x, %d; want %#x, 40", address, size, exportRVA)
+	}
+	if address, size := file.DataDirectory(15); address != 0 || size != 0 {
+		t.Errorf("DataDirectory(15) = %#x, %d; want zero", address, size)
+	}
+
+	tests := []struct {
+		name   string
+		rva    uint32
+		want   uint32
+		wantOK bool
+	}{
+		{"the start of the section", textRVA, textOffset, true},
+		{"an address in the section", exportFuncs, textOffset + exportFuncs - textRVA, true},
+		{"the last byte of the section", textRVA + textSize - 1, textOffset + textSize - 1, true},
+		{"an address before the section", 0, 0, false},
+		{"an address behind the section", textRVA + textSize, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			offset, err := file.RVAtoOffset(tt.rva)
+			if (err == nil) != tt.wantOK {
+				t.Fatalf("RVAtoOffset(%#x) returned %#x, %v; want success %v", tt.rva, offset, err, tt.wantOK)
+			}
+			if tt.wantOK && offset != tt.want {
+				t.Errorf("RVAtoOffset(%#x) = %#x, want %#x", tt.rva, offset, tt.want)
+			}
+			if !tt.wantOK && !errors.Is(err, ErrRVA) {
+				t.Errorf("RVAtoOffset(%#x) failed with %v, want an error that matches ErrRVA", tt.rva, err)
+			}
+		})
 	}
 }
 
-func TestOpenKernel32_NtHeaders(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
+func TestExports(t *testing.T) {
+	file, err := New(bytes.NewReader(buildImage()))
 	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
+		t.Fatalf("New() failed: %v", err)
 	}
-
-	// Validate PE signature at e_lfanew
-	if f.FileHeader.Machine == 0 {
-		t.Fatal("FileHeader.Machine is zero, NT headers not parsed")
-	}
-	if f.FileHeader.NumberOfSections == 0 {
-		t.Fatal("FileHeader.NumberOfSections is zero, expected at least 1 section")
-	}
-}
-
-func TestOpenKernel32_Sections(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	if len(f.Sections) == 0 {
-		t.Fatal("Sections slice is empty, expected at least 1 section")
-	}
-	if len(f.Sections) != int(f.FileHeader.NumberOfSections) {
-		t.Fatalf("len(Sections)=%d, want %d", len(f.Sections), f.FileHeader.NumberOfSections)
-	}
-}
-
-func TestOpenKernel32_OptionalHeader(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	// A 32-bit test process opens the 32-bit kernel32 of SysWOW64, and a
-	// 64-bit one the 64-bit image of System32.
-	if f.Is64 {
-		if f.OptionalHeader64 == nil {
-			t.Fatal("OptionalHeader64 is nil, expected a PE32+ optional header")
-		}
-		if f.OptionalHeader64.Magic != 0x20B {
-			t.Fatalf("OptionalHeader64.Magic = 0x%04X, want 0x20B", f.OptionalHeader64.Magic)
-		}
-		if f.OptionalHeader64.Subsystem == 0 {
-			t.Fatal("OptionalHeader64.Subsystem is zero")
-		}
-		return
-	}
-	if f.OptionalHeader32 == nil {
-		t.Fatal("OptionalHeader32 is nil, expected a PE32 optional header")
-	}
-	if f.OptionalHeader32.Magic != 0x10B {
-		t.Fatalf("OptionalHeader32.Magic = 0x%04X, want 0x10B", f.OptionalHeader32.Magic)
-	}
-	if f.OptionalHeader32.Subsystem == 0 {
-		t.Fatal("OptionalHeader32.Subsystem is zero")
-	}
-}
-
-func TestOpenKernel32_RVAtoOffset(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	// Convert entry point RVA to file offset
-	var epRVA uint32
-	if f.Is64 {
-		epRVA = f.OptionalHeader64.AddressOfEntryPoint
-	} else {
-		epRVA = f.OptionalHeader32.AddressOfEntryPoint
-	}
-	offset, err := f.RVAtoOffset(epRVA)
-	if err != nil {
-		t.Fatalf("RVAtoOffset(0x%X) failed: %v", epRVA, err)
-	}
-	if offset == 0 {
-		t.Fatal("RVAtoOffset returned 0, expected non-zero file offset")
-	}
-}
-
-func TestOpenKernel32_Imports(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	imports, err := f.Imports()
-	if err != nil {
-		t.Fatalf("Imports() failed: %v", err)
-	}
-
-	// kernel32.dll is a core DLL that imports from at least ntdll.dll
-	if len(imports) == 0 {
-		t.Fatal("Expected at least 1 import descriptor, got 0")
-	}
-
-	found := false
-	for _, imp := range imports {
-		if imp.DllName != "" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatal("No import descriptors with a DLL name found")
-	}
-
-	// Check that each descriptor has functions
-	for _, imp := range imports {
-		if imp.DllName != "" && len(imp.Functions) == 0 {
-			t.Fatalf("Import from %q has no functions", imp.DllName)
-		}
-	}
-}
-
-// PE32 (32-bit) tests — use SysWOW64 which contains 32-bit binaries on 64-bit Windows
-
-func TestOpenSysWOW64_PE32_OptionalHeader(t *testing.T) {
-	requireWindows(t)
-	f, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	if f.Is64 {
-		t.Fatal("SysWOW64 kernel32.dll should be PE32 (32-bit)")
-	}
-	if f.OptionalHeader32 == nil {
-		t.Fatal("OptionalHeader32 is nil, expected PE32 optional header")
-	}
-	if f.OptionalHeader32.Magic != 0x10B {
-		t.Fatalf("OptionalHeader32.Magic = 0x%04X, want 0x10B", f.OptionalHeader32.Magic)
-	}
-	if f.OptionalHeader32.Subsystem == 0 {
-		t.Fatal("OptionalHeader32.Subsystem is zero")
-	}
-	if f.OptionalHeader32.AddressOfEntryPoint == 0 {
-		t.Fatal("OptionalHeader32.AddressOfEntryPoint is zero")
-	}
-}
-
-func TestOpenSysWOW64_PE32_Exports(t *testing.T) {
-	requireWindows(t)
-	f, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
-	}
-
-	ed, err := f.Exports()
+	exports, err := file.Exports()
 	if err != nil {
 		t.Fatalf("Exports() failed: %v", err)
 	}
-	if ed == nil {
-		t.Fatal("Exports() returned nil")
+	if exports.DllName != "test.dll" {
+		t.Errorf("DllName = %q, want %q", exports.DllName, "test.dll")
 	}
-	if ed.DllName != "KERNEL32.dll" {
-		t.Fatalf("DllName = %q, want KERNEL32.dll", ed.DllName)
+	if exports.Base != 1 {
+		t.Errorf("Base = %d, want 1", exports.Base)
 	}
-	if len(ed.Functions) == 0 {
-		t.Fatal("Exported functions slice is empty, expected at least 1 export")
+	want := ExportedFunction{Name: "Exported", Ordinal: 1, Address: exportedCode}
+	if len(exports.Functions) != 1 || exports.Functions[0] != want {
+		t.Errorf("Functions = %+v, want %+v", exports.Functions, []ExportedFunction{want})
+	}
+
+	// An image without an export directory exports nothing, and that is
+	// not an error.
+	image := buildImage()
+	binary.LittleEndian.PutUint32(image[imageFileOffset+4+20+112:], 0)
+	binary.LittleEndian.PutUint32(image[imageFileOffset+4+20+116:], 0)
+	plain, err := New(bytes.NewReader(image))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exports, err := plain.Exports(); err != nil || exports != nil {
+		t.Errorf("Exports() of an image without exports = %v, %v; want nil, <nil>", exports, err)
 	}
 }
 
-func TestOpenSysWOW64_PE32_Imports(t *testing.T) {
-	requireWindows(t)
-	f, err := Open("C:\\Windows\\SysWOW64\\kernel32.dll")
+func TestImports(t *testing.T) {
+	file, err := New(bytes.NewReader(buildImage()))
 	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
+		t.Fatalf("New() failed: %v", err)
 	}
-
-	imports, err := f.Imports()
+	imports, err := file.Imports()
 	if err != nil {
 		t.Fatalf("Imports() failed: %v", err)
 	}
-
-	if len(imports) == 0 {
-		t.Fatal("Expected at least 1 import descriptor, got 0")
-	}
-
-	found := false
-	for _, imp := range imports {
-		if imp.DllName != "" {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatal("No import descriptors with a DLL name found")
-	}
-
-	for _, imp := range imports {
-		if imp.DllName != "" && len(imp.Functions) == 0 {
-			t.Fatalf("Import from %q has no functions", imp.DllName)
-		}
+	want := ImportDescriptor{DllName: "kernel32.dll", Functions: []ImportedFunction{{Name: "CreateFileW"}}}
+	if len(imports) != 1 || imports[0].DllName != want.DllName ||
+		len(imports[0].Functions) != 1 || imports[0].Functions[0] != want.Functions[0] {
+		t.Errorf("Imports() = %+v, want %+v", imports, []ImportDescriptor{want})
 	}
 }
 
-func TestOpenKernel32_Exports(t *testing.T) {
-	f, err := Open("C:\\Windows\\System32\\kernel32.dll")
-	if err != nil {
-		t.Fatalf("Open() failed: %v", err)
+func TestMalformed(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func([]byte)
+		check  func(*testing.T, *File)
+		want   string
+	}{
+		{
+			name:   "a count of functions that no program has",
+			change: func(image []byte) { binary.LittleEndian.PutUint32(image[textOffset+20:], 0x10000000) },
+			check:  func(t *testing.T, f *File) { _, err := f.Exports(); wantError(t, err, "more than") },
+		},
+		{
+			name:   "more names than functions",
+			change: func(image []byte) { binary.LittleEndian.PutUint32(image[textOffset+24:], 4) },
+			check:  func(t *testing.T, f *File) { _, err := f.Exports(); wantError(t, err, "more names") },
+		},
+		{
+			name:   "a name in the export directory",
+			change: func(image []byte) { binary.LittleEndian.PutUint32(image[textOffset+28:], textRVA+0x1000) },
+			check: func(t *testing.T, f *File) {
+				_, err := f.Exports()
+				if !errors.Is(err, ErrRVA) {
+					t.Errorf("Exports() failed with %v, want an error that matches ErrRVA", err)
+				}
+			},
+		},
+		{
+			name:   "an import table beyond the image",
+			change: func(image []byte) { binary.LittleEndian.PutUint32(image[imageFileOffset+4+20+120:], 0x7fff0000) },
+			check: func(t *testing.T, f *File) {
+				_, err := f.Imports()
+				if !errors.Is(err, ErrRVA) {
+					t.Errorf("Imports() failed with %v, want an error that matches ErrRVA", err)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			image := buildImage()
+			tt.change(image)
+			file, err := New(bytes.NewReader(image))
+			if err != nil {
+				t.Fatalf("New() failed: %v", err)
+			}
+			tt.check(t, file)
+		})
 	}
 
-	ed, err := f.Exports()
-	if err != nil {
-		t.Fatalf("Exports() failed: %v", err)
+	t.Run("a file that ends in the middle of the headers", func(t *testing.T) {
+		if _, err := New(bytes.NewReader(buildImage()[:0x150])); err == nil {
+			t.Error("New() of a truncated image returned no error")
+		}
+	})
+	t.Run("a file that is not a PE file", func(t *testing.T) {
+		if _, err := New(bytes.NewReader([]byte("not a program"))); err == nil {
+			t.Error("New() of a text file returned no error")
+		}
+	})
+}
+
+// wantError reports an error that mentions want.
+func wantError(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("the call returned %v, want an error that says %q", err, want)
 	}
-	if ed == nil {
-		t.Fatal("Exports() returned nil")
-	}
-	if ed.DllName != "KERNEL32.dll" {
-		t.Fatalf("DllName = %q, want KERNEL32.dll", ed.DllName)
-	}
-	if len(ed.Functions) == 0 {
-		t.Fatal("Exported functions slice is empty, expected at least 1 export")
-	}
+}
+
+func FuzzNew(f *testing.F) {
+	f.Add(buildImage())
+	f.Add([]byte("MZ"))
+	f.Add([]byte{})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		file, err := New(bytes.NewReader(data))
+		if err != nil {
+			return
+		}
+		// A file that parses must answer without reading beyond it.
+		file.Is64()
+		file.Sections()
+		for i := 0; i < 16; i++ {
+			file.DataDirectory(i)
+			file.RVAtoOffset(uint32(i) * 0x1000)
+		}
+		_, _ = file.Exports()
+		_, _ = file.Imports()
+	})
 }

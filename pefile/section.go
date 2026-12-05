@@ -2,25 +2,21 @@ package pefile
 
 import "fmt"
 
-// Section provides a higher-level view of a PE section with a string name.
+// Section is a section of a PE file.
 type Section struct {
-	ImageSectionHeader
+	// Name is the name of the section, such as ".text".
+	Name string
+	// VirtualAddress is the address at which the section is mapped, and
+	// VirtualSize is its size in memory.
+	VirtualAddress uint32
+	VirtualSize    uint32
+	// Size is the size of the section in the file, and Offset the position
+	// at which it starts there.
+	Size   uint32
+	Offset uint32
 }
 
-// NameString returns the section name as a Go string, trimming null bytes.
-func (s *Section) NameString() string {
-	var name []byte
-	for _, b := range s.Name {
-		if b == 0 {
-			break
-		}
-		name = append(name, b)
-	}
-	return string(name)
-}
-
-func (s *Section) String() string {
-	return fmt.Sprintf("%s VA=0x%X VSize=%d RSize=%d ROffset=0x%X",
-		s.NameString(), s.VirtualAddress, s.VirtualSize,
-		s.SizeOfRawData, s.PointerToRawData)
+// String returns the name and the addresses of the section.
+func (s Section) String() string {
+	return fmt.Sprintf("%s VA=%#x VSize=%d Size=%d Offset=%#x", s.Name, s.VirtualAddress, s.VirtualSize, s.Size, s.Offset)
 }

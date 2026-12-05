@@ -3,7 +3,6 @@
 package memscan
 
 import (
-	"bytes"
 	"encoding/binary"
 	"fmt"
 	"strings"
@@ -55,7 +54,7 @@ func (s *Scanner) inlineHooks(module process.Module, file *pefile.File, function
 	if err != nil {
 		return nil
 	}
-	exportStart, exportSize := dataDirectory(file, exportDirectory)
+	exportStart, exportSize := file.DataDirectory(exportDirectory)
 
 	var hooks []Hook
 	for _, function := range functions {
@@ -76,7 +75,7 @@ func (s *Scanner) inlineHooks(module process.Module, file *pefile.File, function
 		entry := code[offset:minInt(int(offset)+hookBytes, len(code))]
 		var hook Hook
 		var found bool
-		if file.Is64 {
+		if file.Is64() {
 			hook, found = matchHookAMD64(entry, address)
 		} else {
 			hook, found = matchHook386(entry, address)
@@ -96,25 +95,11 @@ func (s *Scanner) inlineHooks(module process.Module, file *pefile.File, function
 	return hooks
 }
 
-// dataDirectory returns the address and the size of the data directory at
-// the index of the PE file.
-func dataDirectory(file *pefile.File, index int) (address, size uint32) {
-	if file.OptionalHeader64 != nil {
-		directory := file.OptionalHeader64.DataDirectory[index]
-		return directory.VirtualAddress, directory.Size
-	}
-	if file.OptionalHeader32 != nil {
-		directory := file.OptionalHeader32.DataDirectory[index]
-		return directory.VirtualAddress, directory.Size
-	}
-	return 0, 0
-}
-
 // codeSection returns the address and the content of the code section of the
 // module as the process holds it in memory.
 func (s *Scanner) codeSection(module process.Module, file *pefile.File) (uint64, []byte, error) {
-	for _, section := range file.Sections {
-		if string(bytes.TrimRight(section.Name[:], "\x00")) != ".text" {
+	for _, section := range file.Sections() {
+		if section.Name != ".text" {
 			continue
 		}
 		address := module.Base + uint64(section.VirtualAddress)
@@ -139,7 +124,7 @@ func (s *Scanner) importHooks(module process.Module, file *pefile.File) []Hook {
 	}
 	// In memory, the import directory holds one descriptor per library,
 	// which names the table of the import entries of that library.
-	directory, size := dataDirectory(file, importDirectory)
+	directory, size := file.DataDirectory(importDirectory)
 	if directory == 0 || size < importDescriptorSize {
 		return nil
 	}
@@ -149,7 +134,7 @@ func (s *Scanner) importHooks(module process.Module, file *pefile.File) []Hook {
 	}
 
 	entrySize := 4
-	if file.Is64 {
+	if file.Is64() {
 		entrySize = 8
 	}
 	ranges := newModuleRanges(s.modules)
@@ -238,7 +223,7 @@ func exportAddresses(module process.Module) map[uint64]bool {
 	if err != nil || exports == nil {
 		return nil
 	}
-	exportStart, exportSize := dataDirectory(file, exportDirectory)
+	exportStart, exportSize := file.DataDirectory(exportDirectory)
 
 	addresses := make(map[uint64]bool, len(exports.Functions))
 	for _, function := range exports.Functions {
