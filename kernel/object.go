@@ -149,8 +149,11 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 			restartScan = 1
 		}
 		err := ntQueryDirectoryObject(uintptr(handle), unsafe.Pointer(&buf[0]), uint32(len(buf)), &returnLen, &context, 1, restartScan)
-		if err != nil {
+		if errors.Is(err, windows.STATUS_NO_MORE_ENTRIES) {
 			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read the object directory %s: %w", objectName, err)
 		}
 		if returnLen == 0 {
 			break
