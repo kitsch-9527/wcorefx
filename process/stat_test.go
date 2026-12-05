@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"github.com/kitsch-9527/wcorefx/sysinfo"
 )
 
@@ -84,7 +85,7 @@ func TestParseStats(t *testing.T) {
 	binary.LittleEndian.PutUint64(system.UserTime[:], 1000)
 	binary.LittleEndian.PutUint64(system.ReadOperationCount[:], 9)
 	binary.LittleEndian.PutUint64(system.WriteTransferCount[:], 4096)
-	system.ImageName = unicodeString{
+	system.ImageName = winapi.UnicodeString{
 		Length:        uint16(2 * len(image)),
 		MaximumLength: uint16(2*len(image) + 2),
 		Buffer:        (*uint16)(unsafe.Pointer(&buffer[size])),
@@ -186,7 +187,7 @@ func TestImageName(t *testing.T) {
 			for i, unit := range units {
 				binary.LittleEndian.PutUint16(buffer[8+2*i:], unit)
 			}
-			name := unicodeString{
+			name := winapi.UnicodeString{
 				Length: uint16(2 * len(units)),
 				Buffer: (*uint16)(unsafe.Pointer(&buffer[8])),
 			}

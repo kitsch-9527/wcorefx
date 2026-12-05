@@ -59,14 +59,9 @@ type MemoryUsage struct {
 
 // MemoryUsage returns how much memory the process uses.
 func (p *Process) MemoryUsage() (MemoryUsage, error) {
-	var counters processMemoryCounters
+	var counters winapi.ProcessMemoryCounters
 	counters.Size = uint32(unsafe.Sizeof(counters))
-	err := winapi.ProcGetProcessMemoryInfo.Call(
-		uintptr(p.handle),
-		uintptr(unsafe.Pointer(&counters)),
-		uintptr(counters.Size),
-	)
-	if err != nil {
+	if err := winapi.GetProcessMemoryInfo(p.handle, &counters, counters.Size); err != nil {
 		return MemoryUsage{}, fmt.Errorf("query memory of process %d: %w", p.pid, err)
 	}
 	return MemoryUsage{
@@ -78,20 +73,6 @@ func (p *Process) MemoryUsage() (MemoryUsage, error) {
 		NonpagedPool:   uint64(counters.QuotaNonPagedPoolUsage),
 		PageFaultCount: counters.PageFaultCount,
 	}, nil
-}
-
-// processMemoryCounters mirrors the Win32 PROCESS_MEMORY_COUNTERS structure.
-type processMemoryCounters struct {
-	Size                       uint32
-	PageFaultCount             uint32
-	PeakWorkingSetSize         uintptr
-	WorkingSetSize             uintptr
-	QuotaPeakPagedPoolUsage    uintptr
-	QuotaPagedPoolUsage        uintptr
-	QuotaPeakNonPagedPoolUsage uintptr
-	QuotaNonPagedPoolUsage     uintptr
-	PagefileUsage              uintptr
-	PeakPagefileUsage          uintptr
 }
 
 // IOCounters are the I/O operations that a process has performed. They count
@@ -113,12 +94,8 @@ type IOCounters struct {
 // IOCounters returns the counters of the I/O operations that the process has
 // performed.
 func (p *Process) IOCounters() (IOCounters, error) {
-	var counters ioCounters
-	err := winapi.ProcGetProcessIoCounters.Call(
-		uintptr(p.handle),
-		uintptr(unsafe.Pointer(&counters)),
-	)
-	if err != nil {
+	var counters winapi.IOCounters
+	if err := winapi.GetProcessIoCounters(p.handle, &counters); err != nil {
 		return IOCounters{}, fmt.Errorf("query I/O counters of process %d: %w", p.pid, err)
 	}
 	return IOCounters{
@@ -131,24 +108,10 @@ func (p *Process) IOCounters() (IOCounters, error) {
 	}, nil
 }
 
-// ioCounters mirrors the Win32 IO_COUNTERS structure.
-type ioCounters struct {
-	ReadOperationCount  uint64
-	WriteOperationCount uint64
-	OtherOperationCount uint64
-	ReadTransferCount   uint64
-	WriteTransferCount  uint64
-	OtherTransferCount  uint64
-}
-
 // HandleCount returns the number of handles that the process has open.
 func (p *Process) HandleCount() (uint32, error) {
 	var count uint32
-	err := winapi.ProcGetProcessHandleCount.Call(
-		uintptr(p.handle),
-		uintptr(unsafe.Pointer(&count)),
-	)
-	if err != nil {
+	if err := winapi.GetProcessHandleCount(p.handle, &count); err != nil {
 		return 0, fmt.Errorf("query handle count of process %d: %w", p.pid, err)
 	}
 	return count, nil

@@ -20,16 +20,6 @@ func TestLayout(t *testing.T) {
 		{"Offsetof(processBasicInformation32.PebBaseAddress)", unsafe.Offsetof(processBasicInformation32{}.PebBaseAddress), 0x04},
 		{"Offsetof(processBasicInformation32.UniqueProcessID)", unsafe.Offsetof(processBasicInformation32{}.UniqueProcessID), 0x10},
 
-		{"Sizeof(unicodeString)", unsafe.Sizeof(unicodeString{}), 8},
-		{"Offsetof(unicodeString.Buffer)", unsafe.Offsetof(unicodeString{}.Buffer), 4},
-
-		{"Sizeof(processMemoryCounters)", unsafe.Sizeof(processMemoryCounters{}), 40},
-		{"Offsetof(processMemoryCounters.PeakWorkingSetSize)", unsafe.Offsetof(processMemoryCounters{}.PeakWorkingSetSize), 8},
-
-		{"Sizeof(memoryBasicInformation)", unsafe.Sizeof(memoryBasicInformation{}), 28},
-		{"Offsetof(memoryBasicInformation.RegionSize)", unsafe.Offsetof(memoryBasicInformation{}.RegionSize), 12},
-		{"Offsetof(memoryBasicInformation.State)", unsafe.Offsetof(memoryBasicInformation{}.State), 16},
-
 		{"Sizeof(systemHandleTableEntryInfoEx)", unsafe.Sizeof(systemHandleTableEntryInfoEx{}), 28},
 		{"Offsetof(systemHandleTableEntryInfoEx.GrantedAccess)", unsafe.Offsetof(systemHandleTableEntryInfoEx{}.GrantedAccess), 12},
 		{"Offsetof(systemHandleTableEntryInfoEx.ObjectTypeIndex)", unsafe.Offsetof(systemHandleTableEntryInfoEx{}.ObjectTypeIndex), 18},

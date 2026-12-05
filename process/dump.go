@@ -52,15 +52,7 @@ func (p *Process) Dump(path string, flags DumpFlag) error {
 	defer windows.CloseHandle(file)
 
 	err = p.withAccess(readAccess, func(handle windows.Handle) error {
-		return winapi.ProcMiniDumpWriteDump.Call(
-			uintptr(handle),
-			uintptr(p.pid),
-			uintptr(file),
-			uintptr(flags),
-			0,
-			0,
-			0,
-		)
+		return winapi.MiniDumpWriteDump(handle, p.pid, file, uint32(flags), 0, 0, 0)
 	})
 	if err != nil {
 		return fmt.Errorf("dump process %d to %s: %w", p.pid, path, err)

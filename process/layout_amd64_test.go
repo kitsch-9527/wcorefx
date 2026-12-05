@@ -15,16 +15,6 @@ func TestLayout(t *testing.T) {
 		got  uintptr
 		want uintptr
 	}{
-		{"Sizeof(unicodeString)", unsafe.Sizeof(unicodeString{}), 16},
-		{"Offsetof(unicodeString.Buffer)", unsafe.Offsetof(unicodeString{}.Buffer), 8},
-
-		{"Sizeof(processMemoryCounters)", unsafe.Sizeof(processMemoryCounters{}), 72},
-		{"Offsetof(processMemoryCounters.PeakWorkingSetSize)", unsafe.Offsetof(processMemoryCounters{}.PeakWorkingSetSize), 16},
-
-		{"Sizeof(memoryBasicInformation)", unsafe.Sizeof(memoryBasicInformation{}), 48},
-		{"Offsetof(memoryBasicInformation.PartitionID)", unsafe.Offsetof(memoryBasicInformation{}.PartitionID), 20},
-		{"Offsetof(memoryBasicInformation.RegionSize)", unsafe.Offsetof(memoryBasicInformation{}.RegionSize), 24},
-		{"Offsetof(memoryBasicInformation.State)", unsafe.Offsetof(memoryBasicInformation{}.State), 32},
 
 		{"Sizeof(systemHandleTableEntryInfoEx)", unsafe.Sizeof(systemHandleTableEntryInfoEx{}), 40},
 		{"Offsetof(systemHandleTableEntryInfoEx.GrantedAccess)", unsafe.Offsetof(systemHandleTableEntryInfoEx{}.GrantedAccess), 24},

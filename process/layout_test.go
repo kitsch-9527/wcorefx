@@ -3,7 +3,6 @@
 package process
 
 import (
-	"encoding/binary"
 	"testing"
 	"unsafe"
 )
@@ -64,41 +63,10 @@ func TestMirrorLayout(t *testing.T) {
 		{"Offsetof(rtlUserProcessParameters64.CommandLineLength)", unsafe.Offsetof(rtlUserProcessParameters64{}.CommandLineLength), 0x70},
 		{"Offsetof(rtlUserProcessParameters64.CommandLineAddress)", unsafe.Offsetof(rtlUserProcessParameters64{}.CommandLineAddress), 0x78},
 		{"Offsetof(rtlUserProcessParameters64.EnvironmentAddress)", unsafe.Offsetof(rtlUserProcessParameters64{}.EnvironmentAddress), 0x80},
-
-		{"Sizeof(ioCounters)", unsafe.Sizeof(ioCounters{}), 48},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {
 			t.Errorf("%s = %#x, want %#x", tt.name, tt.got, tt.want)
 		}
-	}
-}
-
-func TestUnicodeStringIn(t *testing.T) {
-	// The string lies at 16 in the buffer.
-	buffer := make([]byte, 32)
-	units := []uint16{'h', 'i', 0}
-	for i, unit := range units {
-		binary.LittleEndian.PutUint16(buffer[16+2*i:], unit)
-	}
-	pointer := (*uint16)(unsafe.Pointer(&buffer[16]))
-
-	tests := []struct {
-		name   string
-		string unicodeString
-		want   string
-	}{
-		{"no buffer", unicodeString{Length: 4}, ""},
-		{"no length", unicodeString{Buffer: pointer}, ""},
-		{"the string", unicodeString{Length: 4, MaximumLength: 6, Buffer: pointer}, "hi"},
-		{"a length beyond the buffer", unicodeString{Length: 200, Buffer: pointer}, ""},
-		{"an odd length", unicodeString{Length: 3, Buffer: pointer}, "h"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.string.stringIn(buffer); got != tt.want {
-				t.Errorf("stringIn() = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }

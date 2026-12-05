@@ -113,18 +113,6 @@ func pebAddress64(handle windows.Handle) (uint64, error) {
 	return info.PebBaseAddress, nil
 }
 
-// memoryBasicInformation mirrors the Win32 MEMORY_BASIC_INFORMATION32
-// structure, which has no PartitionId field.
-type memoryBasicInformation struct {
-	BaseAddress       uintptr
-	AllocationBase    uintptr
-	AllocationProtect uint32
-	RegionSize        uintptr
-	State             uint32
-	Protect           uint32
-	Type              uint32
-}
-
 // maxAddress is the first address that a 32-bit process cannot query.
 const maxAddress uintptr = 0x7fffffff
 
@@ -135,13 +123,7 @@ func readInto32(handle windows.Handle, address uint32, buffer []byte) (int, erro
 		return 0, nil
 	}
 	var read uintptr
-	_, err := winapi.ProcNtReadVirtualMemory.CallRet(
-		uintptr(handle),
-		uintptr(address),
-		uintptr(unsafe.Pointer(&buffer[0])),
-		uintptr(len(buffer)),
-		uintptr(unsafe.Pointer(&read)),
-	)
+	err := winapi.NtReadVirtualMemory(handle, uintptr(address), unsafe.Pointer(&buffer[0]), uintptr(len(buffer)), &read)
 	return int(read), err
 }
 

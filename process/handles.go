@@ -139,19 +139,13 @@ func queryObjectTypeName(handle windows.Handle) (string, error) {
 	buffer := make([]byte, 256)
 	for attempt := 0; attempt < 2; attempt++ {
 		var returned uint32
-		_, err := winapi.ProcNtQueryObject.CallRet(
-			uintptr(handle),
-			objectTypeInformation,
-			uintptr(unsafe.Pointer(&buffer[0])),
-			uintptr(len(buffer)),
-			uintptr(unsafe.Pointer(&returned)),
-		)
+		err := winapi.NtQueryObject(handle, objectTypeInformation, unsafe.Pointer(&buffer[0]), uint32(len(buffer)), &returned)
 		if err == nil {
 			// The name lies behind the UNICODE_STRING that starts
 			// the buffer.
-			return (*unicodeString)(unsafe.Pointer(&buffer[0])).stringIn(buffer), nil
+			return (*winapi.UnicodeString)(unsafe.Pointer(&buffer[0])).StringIn(buffer), nil
 		}
-		if !errors.Is(err, ntStatusBufferTooSmall) && !errors.Is(err, ntStatusInfoLengthMismatch) {
+		if !errors.Is(err, windows.STATUS_BUFFER_TOO_SMALL) && !errors.Is(err, windows.STATUS_INFO_LENGTH_MISMATCH) {
 			return "", err
 		}
 		// The reported length leaves out the terminating null character.
@@ -219,12 +213,7 @@ func diskFilePath(handle windows.Handle) (string, bool) {
 func finalPathName(handle windows.Handle) (string, error) {
 	buffer := make([]uint16, windows.MAX_PATH+1)
 	for attempt := 0; attempt < 2; attempt++ {
-		length, err := winapi.ProcGetFinalPathNameByHandleW.CallRet(
-			uintptr(handle),
-			uintptr(unsafe.Pointer(&buffer[0])),
-			uintptr(len(buffer)),
-			volumeNameDos,
-		)
+		length, err := windows.GetFinalPathNameByHandle(handle, &buffer[0], uint32(len(buffer)), volumeNameDos)
 		if err != nil {
 			return "", err
 		}

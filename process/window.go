@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"sync"
 	"syscall"
-	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
@@ -63,12 +62,12 @@ func appendWindow(handle uintptr, _ uintptr) uintptr {
 
 // windowText returns the text in the title bar of the window.
 func windowText(window windows.HWND) string {
-	length, err := winapi.ProcGetWindowTextLengthW.CallRet(uintptr(window))
+	length, err := winapi.GetWindowTextLength(window)
 	if err != nil {
 		return ""
 	}
 	buffer := make([]uint16, length+1)
-	_, _ = winapi.ProcGetWindowTextW.CallRet(uintptr(window), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)))
+	_, _ = winapi.GetWindowText(window, &buffer[0], int32(len(buffer)))
 	return windows.UTF16ToString(buffer)
 }
 

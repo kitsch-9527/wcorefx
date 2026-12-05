@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"syscall"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
@@ -208,9 +207,6 @@ const (
 	memoryCommitted = 0x1000
 	// minAddress is the address at which the regions of a process start.
 	minAddress uintptr = 0x10000
-	// ntStatusInvalidParameter is STATUS_INVALID_PARAMETER, which the
-	// query reports for an address beyond the address space of a process.
-	ntStatusInvalidParameter = syscall.Errno(0xC000000D)
 )
 
 // Regions returns the committed regions of the memory of the process in the
@@ -221,17 +217,10 @@ const (
 func (m *Memory) Regions() ([]Region, error) {
 	var regions []Region
 	for address := minAddress; address < maxAddress; {
-		var info memoryBasicInformation
-		err := winapi.ProcNtQueryVirtualMemory.Call(
-			uintptr(m.handle),
-			uintptr(address),
-			memoryBasicInfoClass,
-			uintptr(unsafe.Pointer(&info)),
-			uintptr(unsafe.Sizeof(info)),
-			0,
-		)
+		var info winapi.MemoryBasicInformation
+		err := winapi.NtQueryVirtualMemory(m.handle, address, memoryBasicInfoClass, unsafe.Pointer(&info), unsafe.Sizeof(info), nil)
 		if err != nil {
-			if errors.Is(err, ntStatusInvalidParameter) {
+			if errors.Is(err, windows.STATUS_INVALID_PARAMETER) {
 				return regions, nil
 			}
 			return nil, fmt.Errorf("query the memory region at %#x of process %d: %w", address, m.pid, err)

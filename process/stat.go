@@ -104,7 +104,7 @@ type systemProcessInfo struct {
 	CreateTime                   [8]byte
 	UserTime                     [8]byte
 	KernelTime                   [8]byte
-	ImageName                    unicodeString
+	ImageName                    winapi.UnicodeString
 	BasePriority                 int32
 	UniqueProcessID              uintptr
 	InheritedFromUniqueProcessID uintptr
@@ -186,8 +186,8 @@ func statOf(record *systemProcessInfo, recordBuffer []byte) Stat {
 
 // imageName returns the file name and, where the kernel reports a full path,
 // the path of the executable that name records.
-func imageName(name unicodeString, recordBuffer []byte) (file, path string) {
-	full := name.stringIn(recordBuffer)
+func imageName(name winapi.UnicodeString, recordBuffer []byte) (file, path string) {
+	full := name.StringIn(recordBuffer)
 	if base := strings.LastIndexByte(full, '\\'); base >= 0 {
 		return full[base+1:], full
 	}

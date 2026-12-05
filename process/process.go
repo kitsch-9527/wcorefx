@@ -24,7 +24,6 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"github.com/kitsch-9527/wcorefx/security"
 	"github.com/kitsch-9527/wcorefx/sysinfo"
 	"golang.org/x/sys/windows"
@@ -195,11 +194,11 @@ func fullPathName(handle windows.Handle) (string, error) {
 	buffer := make([]uint16, windows.MAX_PATH)
 	for {
 		size := uint32(len(buffer))
-		_, err := winapi.ProcQueryFullProcessImageNameW.CallRet(
-			uintptr(handle),
+		err := windows.QueryFullProcessImageName(
+			handle,
 			0, // a Win32 path, not an NT path
-			uintptr(unsafe.Pointer(&buffer[0])),
-			uintptr(unsafe.Pointer(&size)),
+			&buffer[0],
+			&size,
 		)
 		if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
 			if err != nil {

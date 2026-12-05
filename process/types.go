@@ -2,13 +2,6 @@
 
 package process
 
-import (
-	"syscall"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
-)
-
 // Information classes of NtQueryObject and of NtQueryInformationProcess
 // that this package queries.
 const (
@@ -24,35 +17,6 @@ const (
 	// drive letter.
 	volumeNameDos = 0
 )
-
-// NT status values that say that a buffer was too small. The procedures of
-// internal/winapi report a status as a syscall.Errno.
-const (
-	ntStatusBufferTooSmall     = syscall.Errno(0xC0000023) // STATUS_BUFFER_TOO_SMALL
-	ntStatusInfoLengthMismatch = syscall.Errno(0xC0000004) // STATUS_INFO_LENGTH_MISMATCH
-)
-
-// unicodeString mirrors the NT UNICODE_STRING structure. Length and
-// MaximumLength count bytes.
-type unicodeString struct {
-	Length        uint16
-	MaximumLength uint16
-	Buffer        *uint16
-}
-
-// stringIn returns the string that u names in buffer, or the empty string
-// when u names none. The string lies behind the structure in the buffer
-// that Windows returned, and u can point anywhere after a corrupt read.
-func (u unicodeString) stringIn(buffer []byte) string {
-	if u.Buffer == nil || u.Length == 0 {
-		return ""
-	}
-	offset := uintptr(unsafe.Pointer(u.Buffer)) - uintptr(unsafe.Pointer(&buffer[0]))
-	if offset > uintptr(len(buffer)) || uintptr(u.Length) > uintptr(len(buffer))-offset {
-		return ""
-	}
-	return windows.UTF16ToString(unsafe.Slice(u.Buffer, int(u.Length)/2))
-}
 
 // processBasicInformation64 mirrors the PROCESS_BASIC_INFORMATION structure
 // as a 64-bit process has it.

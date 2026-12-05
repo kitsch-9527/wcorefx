@@ -12,23 +12,23 @@ import (
 // Suspend stops the threads of the process until Resume continues them.
 // Windows Vista introduced the call that Suspend makes.
 func (p *Process) Suspend() error {
-	return p.suspendOrResume(winapi.ProcNtSuspendProcess, "suspend")
+	err := p.withAccess(windows.PROCESS_SUSPEND_RESUME, func(handle windows.Handle) error {
+		return winapi.NtSuspendProcess(handle)
+	})
+	if err != nil {
+		return fmt.Errorf("suspend process %d: %w", p.pid, err)
+	}
+	return nil
 }
 
 // Resume continues the threads of a process that Suspend stopped. Windows
 // Vista introduced the call that Resume makes.
 func (p *Process) Resume() error {
-	return p.suspendOrResume(winapi.ProcNtResumeProcess, "resume")
-}
-
-// suspendOrResume calls the NT function proc with a handle to the process.
-func (p *Process) suspendOrResume(proc *winapi.Proc, action string) error {
 	err := p.withAccess(windows.PROCESS_SUSPEND_RESUME, func(handle windows.Handle) error {
-		_, err := proc.CallRet(uintptr(handle))
-		return err
+		return winapi.NtResumeProcess(handle)
 	})
 	if err != nil {
-		return fmt.Errorf("%s process %d: %w", action, p.pid, err)
+		return fmt.Errorf("resume process %d: %w", p.pid, err)
 	}
 	return nil
 }
