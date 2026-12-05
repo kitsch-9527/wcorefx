@@ -20,20 +20,26 @@ The reference points are the Go standard library and
 **Go version.** The version in `go.mod` is the oldest supported toolchain.
 CI tests that version and the latest stable release.
 
-**Language level.** Source code, tests included, stays at the Go 1.20
-language level. The library is also built with a community Go 1.20 toolchain
-for Windows XP, and a newer toolchain would accept constructs that the older
-one rejects. In practice this rules out:
+**Language level.** Source code, tests included, stays at the level of
+language and standard library of Go 1.20. The library is also built with a
+community Go 1.20 toolchain for Windows XP, and a newer toolchain would
+accept constructs that the older one rejects. In practice this rules out:
 
 - the `min` and `max` builtins,
 - the `slices`, `maps` and `cmp` packages,
-- `errors.ErrUnsupported` and `errors.ErrExist`,
-- `sync.OnceValue`, `sync.OnceFunc` and `atomic.Bool`,
+- `errors.ErrUnsupported`,
+- `sync.OnceValue` and `sync.OnceFunc`,
 - range over integers.
 
 Because loop variables are shared between iterations, copy them
 (`x := x`) before capturing them in a closure or taking their address.
-CI compiles everything with `-gcflags=-lang=go1.20` to catch slips.
+
+CI builds, vets and compiles the tests with Go 1.20.14 for both
+architectures to catch slips. `-gcflags=-lang=go1.20` with a newer toolchain
+is not enough for that, because it restricts the language but not the
+standard library. Go 1.20 refuses to compile a module that declares a newer
+Go version, and `golang.org/x/sys` declares Go 1.24, so the job lowers the
+declaration in a copy of it.
 
 **Formatting.** `gofmt` output is mandatory. Imports go in three groups, in
 this order: the standard library, third-party packages, then this module.

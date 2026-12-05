@@ -41,18 +41,44 @@ jobs:
           GOOS=windows GOARCH=386 go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
 
-  language:
-    name: Go 1.20 language level
+  go120:
+    name: Builds with Go 1.20
     runs-on: ubuntu-latest
+    env:
+      GO120_SHA256: ff445e48af27f93f66bd949ae060d97991c83e11289009d311f25426258f9c44
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Compile as Go 1.20 (exec=true links the test binaries without running them)
+      - name: Install Go 1.20.14
         run: |
-          GOOS=windows GOARCH=386 go build -gcflags=-lang=go1.20 ./...
-          GOOS=windows GOARCH=386 go test -exec=true -gcflags=-lang=go1.20 ./...
+          curl -fsSL -o go1.20.14.tgz https://go.dev/dl/go1.20.14.linux-amd64.tar.gz
+          echo "${GO120_SHA256}  go1.20.14.tgz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/go1.20"
+          tar -xzf go1.20.14.tgz -C "${RUNNER_TEMP}/go1.20"
+      - name: Build, vet and compile the tests with Go 1.20
+        run: |
+          # The source stays at the Go 1.20 level for the toolchains that
+          # still target Windows XP. A compiler of that version is the only
+          # check that covers the standard library as well as the language.
+          # Go 1.20 accepts just a two-part go directive and refuses to
+          # compile a module that declares a newer Go version, so the
+          # directive is lowered here, in this module and in a copy of
+          # golang.org/x/sys, whose code builds with Go 1.20.
+          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' go.mod
+          go="${RUNNER_TEMP}/go1.20/go/bin/go"
+          export GOFLAGS=-mod=mod
+          "${go}" mod download golang.org/x/sys
+          xsys="${RUNNER_TEMP}/xsys"
+          mkdir -p "${xsys}"
+          cp -r "$("${go}" list -m -f '{{.Dir}}' golang.org/x/sys)/." "${xsys}/"
+          chmod -R u+w "${xsys}"
+          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' "${xsys}/go.mod"
+          "${go}" mod edit -replace "golang.org/x/sys=${xsys}"
+          for arch in 386 amd64; do
+            export GOOS=windows GOARCH="${arch}"
+            "${go}" build ./...
+            "${go}" vet ./...
+            "${go}" test -exec=true ./...
+          done
 
   staticcheck:
     runs-on: ubuntu-latest

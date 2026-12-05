@@ -28,6 +28,9 @@ go generate ./... && git diff --exit-code      # generated code must be current
 staticcheck ./...
 ```
 
+CI also builds everything with Go 1.20.14, the Go version of the Windows XP
+toolchain; see [docs/code-style.md](docs/code-style.md#1-toolchain-and-automation).
+
 [staticcheck](https://staticcheck.dev) is installed with
 `go install honnef.co/go/tools/cmd/staticcheck@latest`.
 
