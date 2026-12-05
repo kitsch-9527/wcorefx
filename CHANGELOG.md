@@ -118,7 +118,13 @@ dns, task, timeline/usb, wmi
 - `security` formatted the attributes of a privilege or a SID with a verb
   that called the formatting again, which ended the stack of every caller
   that met an unknown bit.
-- `wmi` took the `S_FALSE` of an initialized COM apartment for a failure.
+- `wmi` took the `S_FALSE` of an initialized COM apartment for a failure,
+  and a query that runs on a thread of another apartment now initializes COM
+  on its own thread.
+- `dns.Cache` allocated what a corrupt count of the undocumented cache table
+  asked for and read names through pointers that the table does not hold on
+  current versions of Windows. It reports `ErrLayout` until the package reads
+  the layout of a version.
 - `process.Exited` waits on the handle of the process, which needs the
   `SYNCHRONIZE` right.
 - The system calls pass through declarations that `mksyscall` turns into
