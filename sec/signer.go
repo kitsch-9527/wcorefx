@@ -139,12 +139,11 @@ func readUint32At(data []byte, off int) uint32 {
 	return binary.LittleEndian.Uint32(data[off:])
 }
 
-// readPtrAt reads a pointer-sized value from data at offset off.
-func readPtrAt(data []byte, off int, ps int) uintptr {
-	if ps == 8 {
-		return uintptr(binary.LittleEndian.Uint64(data[off:]))
-	}
-	return uintptr(binary.LittleEndian.Uint32(data[off:]))
+// readPtrAt reads the pointer stored at data[off] and returns it as a typed
+// pointer. The slot is read with the native pointer size, so the value never
+// passes through uintptr.
+func readPtrAt(data []byte, off int) *byte {
+	return *(**byte)(unsafe.Pointer(&data[off]))
 }
 
 // enumerateSigners extracts all signer information from a signed file.
@@ -190,7 +189,7 @@ func enumerateSigners(path string) (FileSignature, error) {
 			break
 		}
 
-		signer := parseSignerInfo(siData, hStore, hMsg, i, ps, offsets)
+		signer := parseSignerInfo(siData, hStore, hMsg, i, offsets)
 		signers = append(signers, signer)
 
 		// Track earliest timestamp for SigningTime
@@ -210,22 +209,22 @@ func enumerateSigners(path string) (FileSignature, error) {
 }
 
 // parseSignerInfo parses a single CMSG_SIGNER_INFO entry into a SignerInfo.
-func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, index int, ps int, off cmsgSignerInfoOffsets) SignerInfo {
+func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, index int, off cmsgSignerInfoOffsets) SignerInfo {
 	info := SignerInfo{IsValid: true}
 
 	// Read Issuer blob
 	issuerCB := readUint32At(data, off.IssuerCB)
-	issuerPB := readPtrAt(data, off.IssuerPB, ps)
+	issuerPB := readPtrAt(data, off.IssuerPB)
 
 	// Read Serial blob
 	serialCB := readUint32At(data, off.SerialCB)
-	serialPB := readPtrAt(data, off.SerialPB, ps)
+	serialPB := readPtrAt(data, off.SerialPB)
 
 	// Read HashAlgorithm OID pointer
-	hashOIDPtr := readPtrAt(data, off.HashOID, ps)
+	hashOIDPtr := readPtrAt(data, off.HashOID)
 
 	// Extract HashAlgo OID string
-	if hashOIDPtr != 0 {
+	if hashOIDPtr != nil {
 		info.HashOID = readAnsiString(unsafe.Pointer(hashOIDPtr), 64)
 		if name, ok := oidToHashAlgo[info.HashOID]; ok {
 			info.HashAlgo = name
@@ -234,11 +233,11 @@ func parseSignerInfo(data []byte, hStore windows.Handle, hMsg windows.Handle, in
 
 	// Build issuer and serial byte slices for cert matching
 	var issuerBytes, serialBytes []byte
-	if issuerPB != 0 && issuerCB > 0 {
-		issuerBytes = unsafe.Slice((*byte)(unsafe.Pointer(issuerPB)), int(issuerCB))
+	if issuerPB != nil && issuerCB > 0 {
+		issuerBytes = unsafe.Slice(issuerPB, int(issuerCB))
 	}
-	if serialPB != 0 && serialCB > 0 {
-		serialBytes = unsafe.Slice((*byte)(unsafe.Pointer(serialPB)), int(serialCB))
+	if serialPB != nil && serialCB > 0 {
+		serialBytes = unsafe.Slice(serialPB, int(serialCB))
 	}
 
 	// Find matching cert in store

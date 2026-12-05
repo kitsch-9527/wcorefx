@@ -1,3 +1,5 @@
+//go:build windows
+
 // Package directsys provides direct Windows syscall primitives.
 //
 // For syscalls with ≤4 parameters, Plan 9 assembly issues the SYSCALL
