@@ -4,6 +4,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 
@@ -293,7 +294,13 @@ func Config(name string) (ServiceInfo, error) {
 func queryConfig(h windows.Handle) (*queryServiceConfigW, error) {
 	// The first call asks for the size that the configuration needs.
 	var bytesNeeded uint32
-	_ = windows.QueryServiceConfig(h, nil, 0, &bytesNeeded)
+	if err := windows.QueryServiceConfig(h, nil, 0, &bytesNeeded); err != nil &&
+		!errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		return nil, fmt.Errorf("query the size of the configuration: %w", err)
+	}
+	if bytesNeeded == 0 {
+		return nil, errors.New("the service reports no configuration")
+	}
 
 	buf := make([]byte, bytesNeeded)
 	err := windows.QueryServiceConfig(

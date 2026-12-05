@@ -5,7 +5,6 @@ package pefile
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"os"
 	"syscall"
 	"unsafe"
@@ -141,15 +140,13 @@ func extractHICON(path string) (uintptr, error) {
 		1, // one icon
 		0,
 	)
-	if err != nil {
-		// ConvWin32: r1==0 且 GetLastError==0 时返回 EINVAL → 无图标
-		if errors.Is(err, syscall.EINVAL) {
-			return 0, nil
-		}
-		return 0, err
-	}
+	// A file without an icon makes the call return no icon, and Windows
+	// reports no error for it.
 	if nIcons == 0 || hIcon == 0 {
 		return 0, nil
+	}
+	if err != nil {
+		return 0, err
 	}
 	return hIcon, nil
 }

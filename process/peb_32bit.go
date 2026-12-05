@@ -5,7 +5,6 @@ package process
 import (
 	"errors"
 	"fmt"
-	"sync"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
@@ -16,47 +15,9 @@ import (
 // bitness. It reads a 64-bit process through the NtWow64 functions, which
 // exist in the ntdll of 64-bit Windows and not on 32-bit Windows.
 
-var (
-	ntWow64Once                      sync.Once
-	ntWow64QueryInformationProcess64 *windows.LazyProc
-	ntWow64ReadVirtualMemory64       *windows.LazyProc
-
-	errNoNtWow64 = errors.New("reading a 64-bit process needs 64-bit Windows")
-)
-
-// ntWow64Query returns the function that tells about a 64-bit process.
-func ntWow64Query() (*windows.LazyProc, error) {
-	ntWow64Once.Do(func() {
-		ntdll := windows.NewLazySystemDLL("ntdll.dll")
-		ntWow64QueryInformationProcess64 = ntdll.NewProc("NtWow64QueryInformationProcess64")
-		ntWow64ReadVirtualMemory64 = ntdll.NewProc("NtWow64ReadVirtualMemory64")
-	})
-	if err := ntWow64QueryInformationProcess64.Find(); err != nil {
-		return nil, fmt.Errorf("%w: %v", errNoNtWow64, err)
-	}
-	return ntWow64QueryInformationProcess64, nil
-}
-
-// ntWow64Read returns the function that reads the memory of a 64-bit
-// process.
-func ntWow64Read() (*windows.LazyProc, error) {
-	if _, err := ntWow64Query(); err != nil {
-		return nil, err
-	}
-	if err := ntWow64ReadVirtualMemory64.Find(); err != nil {
-		return nil, fmt.Errorf("%w: %v", errNoNtWow64, err)
-	}
-	return ntWow64ReadVirtualMemory64, nil
-}
-
-// ntStatus turns the status that an NT function returned into an error. A
-// negative status reports a failure.
-func ntStatus(status uintptr) error {
-	if int32(status) < 0 {
-		return windows.NTStatus(int32(status))
-	}
-	return nil
-}
+// errNoNtWow64 reports that this version of Windows cannot read a 64-bit
+// process from a 32-bit one.
+var errNoNtWow64 = errors.New("reading a 64-bit process needs 64-bit Windows")
 
 // processBasicInformation32 mirrors the PROCESS_BASIC_INFORMATION structure
 // as a 32-bit process has it.
@@ -91,20 +52,19 @@ func pebAddress32(handle windows.Handle) (uint64, error) {
 // pebAddress64 returns the address of the process environment block of the
 // 64-bit process that handle opens.
 func pebAddress64(handle windows.Handle) (uint64, error) {
-	query, err := ntWow64Query()
-	if err != nil {
-		return 0, err
-	}
 	var info processBasicInformation64
 	var returned uint32
-	status, _, _ := query.Call(
-		uintptr(handle),
-		uintptr(windows.ProcessBasicInformation),
-		uintptr(unsafe.Pointer(&info)),
-		uintptr(unsafe.Sizeof(info)),
-		uintptr(unsafe.Pointer(&returned)),
+	err := winapi.NtWow64QueryInformationProcess64(
+		handle,
+		windows.ProcessBasicInformation,
+		unsafe.Pointer(&info),
+		uint32(unsafe.Sizeof(info)),
+		&returned,
 	)
-	if err := ntStatus(status); err != nil {
+	if errors.Is(err, winapi.ErrUnsupported) {
+		return 0, fmt.Errorf("%w: %v", errNoNtWow64, err)
+	}
+	if err != nil {
 		return 0, err
 	}
 	if info.PebBaseAddress == 0 {
@@ -133,20 +93,17 @@ func readInto64(handle windows.Handle, address uint64, buffer []byte) (int, erro
 	if len(buffer) == 0 {
 		return 0, nil
 	}
-	read, err := ntWow64Read()
-	if err != nil {
-		return 0, err
-	}
 	var readSize uint64
-	// The 64-bit arguments of the function are pairs of 32-bit words.
-	status, _, _ := read.Call(
-		uintptr(handle),
-		uintptr(address&0xffffffff), uintptr(address>>32),
-		uintptr(unsafe.Pointer(&buffer[0])),
-		uintptr(len(buffer)), 0,
-		uintptr(unsafe.Pointer(&readSize)),
-	)
-	if err := ntStatus(status); err != nil {
+	if err := winapi.NtWow64ReadVirtualMemory64(
+		handle,
+		address,
+		unsafe.Pointer(&buffer[0]),
+		uint64(len(buffer)),
+		&readSize,
+	); err != nil {
+		if errors.Is(err, winapi.ErrUnsupported) {
+			return 0, fmt.Errorf("%w: %v", errNoNtWow64, err)
+		}
 		return int(readSize), err
 	}
 	return int(readSize), nil
