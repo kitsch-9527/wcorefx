@@ -150,9 +150,11 @@ func parseStats(buffer []byte) ([]Stat, error) {
 			return stats, nil
 		}
 		// A record takes at least the size of the structure. A shorter
-		// distance would lead back into the record or around in a circle.
-		if record.NextEntryOffset < uint32(size) {
-			return nil, fmt.Errorf("record at %d says that the next one starts only %d bytes behind it", offset, record.NextEntryOffset)
+		// distance would lead back into the record or around in a circle,
+		// and a distance that leaves the next record unaligned would make
+		// the read of its fields invalid.
+		if record.NextEntryOffset < uint32(size) || record.NextEntryOffset%uint32(unsafe.Alignof(systemProcessInfo{})) != 0 {
+			return nil, fmt.Errorf("record at %d says that the next one starts %d bytes behind it, which is not a record", offset, record.NextEntryOffset)
 		}
 		offset += int(record.NextEntryOffset)
 	}

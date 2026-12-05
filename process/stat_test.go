@@ -153,7 +153,8 @@ func TestParseStatsInvalid(t *testing.T) {
 		{"a buffer shorter than a record", int(size) - 1, 0, "does not fit"},
 		{"a last record that does not fit", 2 * int(size), size + 1, "does not fit"},
 		{"a distance beyond the buffer", 2 * int(size), 0x80000000, "does not fit"},
-		{"a distance shorter than a record", 3 * int(size), 1, "only 1 bytes"},
+		{"a distance shorter than a record", 3 * int(size), 1, "not a record"},
+		{"a distance that leaves a record unaligned", 3 * int(size), uint32(size) + 4, "not a record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
