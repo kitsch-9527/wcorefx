@@ -8,16 +8,16 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"golang.org/x/sys/windows/registry"
+	winreg "golang.org/x/sys/windows/registry"
 )
 
-// rootKeyFullName maps registry.Key back to the full root key name for .reg format
-var rootKeyFullName = map[registry.Key]string{
-	registry.CLASSES_ROOT:   "HKEY_CLASSES_ROOT",
-	registry.CURRENT_USER:   "HKEY_CURRENT_USER",
-	registry.LOCAL_MACHINE:  "HKEY_LOCAL_MACHINE",
-	registry.USERS:          "HKEY_USERS",
-	registry.CURRENT_CONFIG: "HKEY_CURRENT_CONFIG",
+// rootKeyFullName maps winreg.Key back to the full root key name for .reg format
+var rootKeyFullName = map[winreg.Key]string{
+	winreg.CLASSES_ROOT:   "HKEY_CLASSES_ROOT",
+	winreg.CURRENT_USER:   "HKEY_CURRENT_USER",
+	winreg.LOCAL_MACHINE:  "HKEY_LOCAL_MACHINE",
+	winreg.USERS:          "HKEY_USERS",
+	winreg.CURRENT_CONFIG: "HKEY_CURRENT_CONFIG",
 }
 
 // ExportToReg writes the key at path and its subkeys to w in the format of
@@ -43,7 +43,7 @@ func ExportToReg(p string, w io.Writer) error {
 	}
 
 	// The root key must exist.
-	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.QUERY_VALUE|winreg.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return fmt.Errorf("open key failed: %w", err)
 	}
@@ -62,8 +62,8 @@ func ExportToReg(p string, w io.Writer) error {
 }
 
 // exportKey writes a key and its subkeys.
-func exportKey(w io.Writer, rootKey registry.Key, subPath, fullPath string) error {
-	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE|registry.ENUMERATE_SUB_KEYS)
+func exportKey(w io.Writer, rootKey winreg.Key, subPath, fullPath string) error {
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.QUERY_VALUE|winreg.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return nil // a key that the caller may not read
 	}
@@ -104,7 +104,7 @@ func exportKey(w io.Writer, rootKey registry.Key, subPath, fullPath string) erro
 }
 
 // writeValue writes one value of a key.
-func writeValue(w io.Writer, k registry.Key, name string) error {
+func writeValue(w io.Writer, k winreg.Key, name string) error {
 	bufSize, valType, err := k.GetValue(name, nil)
 	if err != nil {
 		return err
@@ -127,38 +127,38 @@ func writeValue(w io.Writer, k registry.Key, name string) error {
 
 	var line string
 	switch valType {
-	case registry.SZ:
+	case winreg.SZ:
 		// The data is UTF-16 little-endian, and the format wants text.
 		s := decodeUTF16(buf)
 		line = fmt.Sprintf(`%s="%s"`+"\r\n", valueName, escapeRegString(s))
 
-	case registry.EXPAND_SZ:
+	case winreg.EXPAND_SZ:
 		// hex(2) writes the bytes themselves, in UTF-16 little-endian.
 		line = fmt.Sprintf("%s=hex(2):%s\r\n", valueName, hexEncode(buf))
 
-	case registry.DWORD:
+	case winreg.DWORD:
 		var v uint32
 		if len(buf) >= 4 {
 			v = uint32(buf[0]) | uint32(buf[1])<<8 | uint32(buf[2])<<16 | uint32(buf[3])<<24
 		}
 		line = fmt.Sprintf("%s=dword:%08X\r\n", valueName, v)
 
-	case registry.DWORD_BIG_ENDIAN:
+	case winreg.DWORD_BIG_ENDIAN:
 		line = fmt.Sprintf("%s=hex(5):%s\r\n", valueName, hexEncode(buf))
 
-	case registry.QWORD:
+	case winreg.QWORD:
 		line = fmt.Sprintf("%s=hex(b):%s\r\n", valueName, hexEncode(buf))
 
-	case registry.MULTI_SZ:
+	case winreg.MULTI_SZ:
 		line = fmt.Sprintf("%s=hex(7):%s\r\n", valueName, hexEncode(buf))
 
-	case registry.BINARY:
+	case winreg.BINARY:
 		line = fmt.Sprintf("%s=hex:%s\r\n", valueName, hexEncode(buf))
 
-	case registry.NONE:
+	case winreg.NONE:
 		line = fmt.Sprintf("%s=hex(0):%s\r\n", valueName, hexEncode(buf))
 
-	case registry.LINK:
+	case winreg.LINK:
 		line = fmt.Sprintf("%s=hex(6):%s\r\n", valueName, hexEncode(buf))
 
 	default:

@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
+	winreg "golang.org/x/sys/windows/registry"
 )
 
 // KEY_WOW64_64KEY selects the native view of the registry in a 32-bit
@@ -22,7 +22,7 @@ import (
 // 64-bit view, OR KEY_WOW64_64KEY into the desired access mask.
 //
 //	// A 32-bit process opens the 64-bit SOFTWARE key
-//	k, err := registry.OpenKeyWithFlags(path, registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
+//	k, err := registry.OpenKeyWithFlags(path, winreg.QUERY_VALUE|registry.KEY_WOW64_64KEY)
 //
 // On native 32-bit Windows these flags are ignored.
 const KEY_WOW64_64KEY = windows.KEY_WOW64_64KEY
@@ -38,27 +38,27 @@ type ValueInfo struct {
 	Value any
 }
 
-var rootKeyMap = map[string]registry.Key{
-	"HKEY_CLASSES_ROOT":   registry.CLASSES_ROOT,
-	"HKCR":                registry.CLASSES_ROOT,
-	"HKEY_CURRENT_USER":   registry.CURRENT_USER,
-	"HKCU":                registry.CURRENT_USER,
-	"HKEY_LOCAL_MACHINE":  registry.LOCAL_MACHINE,
-	"HKLM":                registry.LOCAL_MACHINE,
-	"HKEY_USERS":          registry.USERS,
-	"HKU":                 registry.USERS,
-	"HKEY_CURRENT_CONFIG": registry.CURRENT_CONFIG,
-	"HKCC":                registry.CURRENT_CONFIG,
+var rootKeyMap = map[string]winreg.Key{
+	"HKEY_CLASSES_ROOT":   winreg.CLASSES_ROOT,
+	"HKCR":                winreg.CLASSES_ROOT,
+	"HKEY_CURRENT_USER":   winreg.CURRENT_USER,
+	"HKCU":                winreg.CURRENT_USER,
+	"HKEY_LOCAL_MACHINE":  winreg.LOCAL_MACHINE,
+	"HKLM":                winreg.LOCAL_MACHINE,
+	"HKEY_USERS":          winreg.USERS,
+	"HKU":                 winreg.USERS,
+	"HKEY_CURRENT_CONFIG": winreg.CURRENT_CONFIG,
+	"HKCC":                winreg.CURRENT_CONFIG,
 }
 
 // ParsePath splits a registry path into the root key and the subkey, such
 // as "HKLM\Software\Foo" into LOCAL_MACHINE and "Software\Foo".
-func ParsePath(path string) (registry.Key, string, error) {
+func ParsePath(path string) (winreg.Key, string, error) {
 	return parsePath(path)
 }
 
 // parsePath splits the path into the root key and the subkey.
-func parsePath(path string) (registry.Key, string, error) {
+func parsePath(path string) (winreg.Key, string, error) {
 	parts := strings.SplitN(path, "\\", 2)
 	if len(parts) < 2 {
 		return 0, "", fmt.Errorf("invalid registry path: %s", path)
@@ -77,13 +77,13 @@ func parsePath(path string) (registry.Key, string, error) {
 // view of the registry. The caller closes the key.
 //
 //	k, err := registry.OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`,
-//		registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
-func OpenKeyWithFlags(p string, desiredAccess uint32) (registry.Key, error) {
+//		winreg.QUERY_VALUE|registry.KEY_WOW64_64KEY)
+func OpenKeyWithFlags(p string, desiredAccess uint32) (winreg.Key, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
 		return 0, err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, desiredAccess)
+	k, err := winreg.OpenKey(rootKey, subPath, desiredAccess)
 	if err != nil {
 		return 0, fmt.Errorf("open key failed: %w", err)
 	}
@@ -96,7 +96,7 @@ func CheckPath(p string) bool {
 	if err != nil {
 		return false
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.QUERY_VALUE)
 	if err != nil {
 		return false
 	}
@@ -110,7 +110,7 @@ func Value(p string, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.QUERY_VALUE)
 	if err != nil {
 		return "", err
 	}
@@ -128,7 +128,7 @@ func EnumValues(p string) ([]ValueInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.QUERY_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.QUERY_VALUE)
 	if err != nil {
 		return nil, fmt.Errorf("open key failed: %w", err)
 	}
@@ -150,22 +150,22 @@ func EnumValues(p string) ([]ValueInfo, error) {
 		vi.Type = typeName(valType)
 
 		switch valType {
-		case registry.SZ, registry.EXPAND_SZ:
+		case winreg.SZ, winreg.EXPAND_SZ:
 			s, _, err := k.GetStringValue(name)
 			if err == nil {
 				vi.Value = s
 			}
-		case registry.MULTI_SZ:
+		case winreg.MULTI_SZ:
 			strs, _, err := k.GetStringsValue(name)
 			if err == nil {
 				vi.Value = strings.Join(strs, ", ")
 			}
-		case registry.DWORD, registry.QWORD:
+		case winreg.DWORD, winreg.QWORD:
 			n, _, err := k.GetIntegerValue(name)
 			if err == nil {
 				vi.Value = fmt.Sprintf("%d (0x%X)", n, n)
 			}
-		case registry.BINARY:
+		case winreg.BINARY:
 			buf := make([]byte, bufSize)
 			n, _, err := k.GetValue(name, buf)
 			if err == nil {
@@ -189,7 +189,7 @@ func EnumSubKeys(p string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.ENUMERATE_SUB_KEYS)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return nil, fmt.Errorf("open key failed: %w", err)
 	}
@@ -208,7 +208,7 @@ func SetString(path, key, value string) error {
 	if err != nil {
 		return err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.SET_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("open key failed: %w", err)
 	}
@@ -222,7 +222,7 @@ func SetDWORD(path, key string, value uint32) error {
 	if err != nil {
 		return err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.SET_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("open key failed: %w", err)
 	}
@@ -236,7 +236,7 @@ func CreateKey(path string) error {
 	if err != nil {
 		return err
 	}
-	k, _, err := registry.CreateKey(rootKey, subPath, registry.SET_VALUE)
+	k, _, err := winreg.CreateKey(rootKey, subPath, winreg.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("create key failed: %w", err)
 	}
@@ -250,7 +250,7 @@ func DeleteKey(path string) error {
 	if err != nil {
 		return err
 	}
-	err = registry.DeleteKey(rootKey, subPath)
+	err = winreg.DeleteKey(rootKey, subPath)
 	if err != nil {
 		return fmt.Errorf("delete key failed: %w", err)
 	}
@@ -263,7 +263,7 @@ func DeleteValue(path, key string) error {
 	if err != nil {
 		return err
 	}
-	k, err := registry.OpenKey(rootKey, subPath, registry.SET_VALUE)
+	k, err := winreg.OpenKey(rootKey, subPath, winreg.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("open key failed: %w", err)
 	}
@@ -274,23 +274,23 @@ func DeleteValue(path, key string) error {
 // typeName returns the name of a type of registry value.
 func typeName(t uint32) string {
 	switch t {
-	case registry.NONE:
+	case winreg.NONE:
 		return "REG_NONE"
-	case registry.SZ:
+	case winreg.SZ:
 		return "REG_SZ"
-	case registry.EXPAND_SZ:
+	case winreg.EXPAND_SZ:
 		return "REG_EXPAND_SZ"
-	case registry.BINARY:
+	case winreg.BINARY:
 		return "REG_BINARY"
-	case registry.DWORD:
+	case winreg.DWORD:
 		return "REG_DWORD"
-	case registry.DWORD_BIG_ENDIAN:
+	case winreg.DWORD_BIG_ENDIAN:
 		return "REG_DWORD_BIG_ENDIAN"
-	case registry.LINK:
+	case winreg.LINK:
 		return "REG_LINK"
-	case registry.MULTI_SZ:
+	case winreg.MULTI_SZ:
 		return "REG_MULTI_SZ"
-	case registry.QWORD:
+	case winreg.QWORD:
 		return "REG_QWORD"
 	default:
 		return fmt.Sprintf("REG_0x%X", t)
