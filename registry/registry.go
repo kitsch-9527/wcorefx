@@ -81,7 +81,7 @@ func parsePath(path string) (winreg.Key, string, error) {
 // view of the registry. The caller closes the key.
 //
 //	k, err := registry.OpenKeyWithFlags(`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`,
-//		winreg.QUERY_VALUE|registry.KEY_WOW64_64KEY)
+//		registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
 func OpenKeyWithFlags(p string, desiredAccess uint32) (winreg.Key, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
