@@ -27,7 +27,7 @@ type NetIOCounters struct {
 type mibIfRow2 struct {
 	InterfaceLUID               uint64
 	InterfaceIndex              uint32
-	InterfaceGuid               [16]byte
+	InterfaceGUID               [16]byte
 	Alias                       [257]uint16
 	Description                 [257]uint16
 	PhysicalAddressLength       uint32
@@ -44,7 +44,7 @@ type mibIfRow2 struct {
 	OperStatus                  uint32
 	AdminStatus                 uint32
 	MediaConnectState           uint32
-	NetworkGuid                 [16]byte
+	NetworkGUID                 [16]byte
 	ConnectionType              uint32
 	_                           [4]byte
 	TransmitLinkSpeed           uint64

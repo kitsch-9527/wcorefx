@@ -9,7 +9,7 @@ type dnsRecord struct {
 	DataType   uint16
 	DataLength uint16
 	_          [4]byte
-	dwTtl      uint32
+	dwTTL      uint32
 	_          [4]byte
 }
 

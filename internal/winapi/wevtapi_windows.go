@@ -17,7 +17,7 @@ var (
 	procEvtFormatMessage         = NewProc("wevtapi.dll", "EvtFormatMessage")
 	procEvtNext                  = NewProc("wevtapi.dll", "EvtNext")
 	procEvtNextChannelPath       = NewProc("wevtapi.dll", "EvtNextChannelPath")
-	procEvtNextPublisherId       = NewProc("wevtapi.dll", "EvtNextPublisherId")
+	procEvtNextPublisherID       = NewProc("wevtapi.dll", "EvtNextPublisherID")
 	procEvtOpenChannelEnum       = NewProc("wevtapi.dll", "EvtOpenChannelEnum")
 	procEvtOpenLog               = NewProc("wevtapi.dll", "EvtOpenLog")
 	procEvtOpenPublisherEnum     = NewProc("wevtapi.dll", "EvtOpenPublisherEnum")
@@ -115,10 +115,10 @@ func EvtNextChannelPath(channelEnum Handle, bufferSize uint32, buffer *uint16, b
 	)
 }
 
-// EvtNextPublisherId reads the identifier of the next publisher from an
+// EvtNextPublisherID reads the identifier of the next publisher from an
 // enumeration.
-func EvtNextPublisherId(enumerator Handle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return procEvtNextPublisherId.Call(
+func EvtNextPublisherID(enumerator Handle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
+	return procEvtNextPublisherID.Call(
 		uintptr(enumerator),
 		uintptr(bufferSize),
 		uintptr(unsafe.Pointer(buffer)),

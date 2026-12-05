@@ -55,7 +55,7 @@ func Cache() ([]DNSEntry, error) {
 				Name: name,
 				Data: data,
 				Type: rec.DataType,
-				TTL:  rec.dwTtl,
+				TTL:  rec.dwTTL,
 			})
 
 			rec = rec.pNext

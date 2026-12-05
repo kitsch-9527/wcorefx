@@ -70,7 +70,7 @@ type KernelModuleInfo struct {
 	ImageSize uint32
 }
 
-// KernelModules returns all loaded kernel modules.
+// Modules returns the modules that the kernel has loaded.
 func Modules() ([]KernelModuleInfo, error) {
 	var returnLen uint32
 	err := ntQuerySystemInformation(systemModuleInformation, nil, 0, &returnLen)

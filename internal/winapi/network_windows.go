@@ -10,8 +10,8 @@ import "unsafe"
 
 var (
 	procGetIfEntry2            = NewProc("iphlpapi.dll", "GetIfEntry2")
-	procGetIpNetTable2         = NewProc("iphlpapi.dll", "GetIpNetTable2")
-	procGetIpForwardTable2     = NewProc("iphlpapi.dll", "GetIpForwardTable2")
+	procGetIPNetTable2         = NewProc("iphlpapi.dll", "GetIPNetTable2")
+	procGetIPForwardTable2     = NewProc("iphlpapi.dll", "GetIPForwardTable2")
 	procFreeMibTable           = NewProc("iphlpapi.dll", "FreeMibTable")
 	procFwpmEngineOpen         = NewProc("fwpuclnt.dll", "FwpmEngineOpen0")
 	procFwpmEngineClose        = NewProc("fwpuclnt.dll", "FwpmEngineClose0")
@@ -34,17 +34,17 @@ func GetIfEntry2(row unsafe.Pointer) error {
 	return nil
 }
 
-// GetIpNetTable2 fills table with the neighbours of the address family.
-func GetIpNetTable2(family uint32, table *unsafe.Pointer) error {
-	if err := procGetIpNetTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
+// GetIPNetTable2 fills table with the neighbours of the address family.
+func GetIPNetTable2(family uint32, table *unsafe.Pointer) error {
+	if err := procGetIPNetTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
 		return unsupported(err)
 	}
 	return nil
 }
 
-// GetIpForwardTable2 fills table with the routes of the address family.
-func GetIpForwardTable2(family uint32, table *unsafe.Pointer) error {
-	if err := procGetIpForwardTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
+// GetIPForwardTable2 fills table with the routes of the address family.
+func GetIPForwardTable2(family uint32, table *unsafe.Pointer) error {
+	if err := procGetIPForwardTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
 		return unsupported(err)
 	}
 	return nil

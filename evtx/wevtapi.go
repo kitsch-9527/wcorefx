@@ -1,5 +1,7 @@
 //go:build windows
 
+//lint:file-ignore ST1003 the names of the Windows API keep their spelling
+
 // Package evtx reads the event logs of Windows: the channels of the running
 // system, the .evtx files that a copy holds, and the records in them.
 package evtx
@@ -66,7 +68,7 @@ type EvtRenderFlag uint32
 
 const (
 	EvtRenderEventValues EvtRenderFlag = iota
-	EvtRenderEventXml
+	EvtRenderEventXML
 	EvtRenderBookmark
 )
 
@@ -90,8 +92,8 @@ const (
 	EvtFormatMessageKeyword
 	EvtFormatMessageChannel
 	EvtFormatMessageProvider
-	EvtFormatMessageId
-	EvtFormatMessageXml
+	EvtFormatMessageID
+	EvtFormatMessageXML
 )
 
 // EvtQueryFlag selects how EvtQuery reads the log.
@@ -130,7 +132,7 @@ type EvtSystemPropertyID uint32
 
 const (
 	EvtSystemProviderName EvtSystemPropertyID = iota
-	EvtSystemProviderGuid
+	EvtSystemProviderGUID
 	EvtSystemEventID
 	EvtSystemQualifiers
 	EvtSystemLevel
@@ -138,7 +140,7 @@ const (
 	EvtSystemOpcode
 	EvtSystemKeywords
 	EvtSystemTimeCreated
-	EvtSystemEventRecordId
+	EvtSystemEventRecordID
 	EvtSystemActivityID
 	EvtSystemRelatedActivityID
 	EvtSystemProcessID
@@ -147,7 +149,7 @@ const (
 	EvtSystemComputer
 	EvtSystemUserID
 	EvtSystemVersion
-	EvtSystemPropertyIdEND
+	EvtSystemPropertyIDEND
 )
 
 // EvtVariantType is the type of the value of an EVT_VARIANT.
@@ -168,7 +170,7 @@ const (
 	EvtVarTypeDouble    EvtVariantType = 11
 	EvtVarTypeBoolean   EvtVariantType = 12
 	EvtVarTypeBinary    EvtVariantType = 13
-	EvtVarTypeGuid      EvtVariantType = 14
+	EvtVarTypeGUID      EvtVariantType = 14
 	EvtVarTypeSizeT     EvtVariantType = 15
 	EvtVarTypeFileTime  EvtVariantType = 16
 	EvtVarTypeSysTime   EvtVariantType = 17
@@ -176,7 +178,7 @@ const (
 	EvtVarTypeHexInt32  EvtVariantType = 19
 	EvtVarTypeHexInt64  EvtVariantType = 20
 	EvtVarTypeEvtHandle EvtVariantType = 32
-	EvtVarTypeEvtXml    EvtVariantType = 35
+	EvtVarTypeEvtXML    EvtVariantType = 35
 	EvtVariantTypeMask  EvtVariantType = 0x7f
 	EvtVariantTypeArray EvtVariantType = 128
 )
@@ -200,7 +202,7 @@ func (v EvtVariant) ValueAsFloat64() float64 { return *(*float64)(unsafe.Pointer
 type EvtPublisherMetadataPropertyID uint32
 
 const (
-	EvtPublisherMetadataPublisherGuid EvtPublisherMetadataPropertyID = iota
+	EvtPublisherMetadataPublisherGUID EvtPublisherMetadataPropertyID = iota
 	EvtPublisherMetadataResourceFilePath
 	EvtPublisherMetadataParameterFilePath
 	EvtPublisherMetadataMessageFilePath
@@ -218,7 +220,7 @@ const (
 	EvtPublisherMetadataLevelMessageID
 	EvtPublisherMetadataTasks
 	EvtPublisherMetadataTaskName
-	EvtPublisherMetadataTaskEventGuid
+	EvtPublisherMetadataTaskEventGUID
 	EvtPublisherMetadataTaskValue
 	EvtPublisherMetadataTaskMessageID
 	EvtPublisherMetadataOpcodes
@@ -349,8 +351,8 @@ func evtNextChannelPath(channelEnum EvtHandle, bufferSize uint32, buffer *uint16
 	return winapi.EvtNextChannelPath(winapi.Handle(channelEnum), bufferSize, buffer, bufferUsed)
 }
 
-func evtNextPublisherId(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return winapi.EvtNextPublisherId(winapi.Handle(enumerator), bufferSize, buffer, bufferUsed)
+func evtNextPublisherID(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
+	return winapi.EvtNextPublisherID(winapi.Handle(enumerator), bufferSize, buffer, bufferUsed)
 }
 
 func evtOpenChannelEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
@@ -460,7 +462,7 @@ func EventHandles(subscription EvtHandle, maxHandles int) ([]EvtHandle, error) {
 // RenderEventXML writes the event as XML into out.
 func RenderEventXML(eventHandle EvtHandle, renderBuf []byte, out *ByteBuffer) error {
 	var bufferUsed, propertyCount uint32
-	err := evtRender(0, eventHandle, EvtRenderEventXml,
+	err := evtRender(0, eventHandle, EvtRenderEventXML,
 		uint32(len(renderBuf)), &renderBuf[0], &bufferUsed, &propertyCount)
 	if err == ERROR_INSUFFICIENT_BUFFER {
 		return &winapi.ErrInsufficientBuffer{Size: int(bufferUsed)}
@@ -513,12 +515,12 @@ func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32)
 	return evtOpenPublisherMetadata(session, p, nil, lang, 0)
 }
 
-// FormatMessageById returns the template of the message of an event, with
+// FormatMessageByID returns the template of the message of an event, with
 // its placeholders such as %1 and %2. It needs no event handle: the name of
 // the publisher and the identifier of the event lead to the message in the
 // metadata of the publisher. lang is the LCID of the language, such as 1033
 // for en-US.
-func FormatMessageById(publisherName string, eventID uint32, lang uint32) (string, error) {
+func FormatMessageByID(publisherName string, eventID uint32, lang uint32) (string, error) {
 	ph, err := OpenPublisherMetadata(0, publisherName, lang)
 	if err != nil {
 		return "", fmt.Errorf("OpenPublisherMetadata(%s, %d): %w", publisherName, lang, err)
@@ -527,7 +529,7 @@ func FormatMessageById(publisherName string, eventID uint32, lang uint32) (strin
 
 	// First call: get required buffer size
 	var bufferUsed uint32
-	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageId, 0, nil, &bufferUsed)
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageID, 0, nil, &bufferUsed)
 	if err != nil && err != ERROR_INSUFFICIENT_BUFFER {
 		return "", fmt.Errorf("EvtFormatMessage(%s, %d) size: %w", publisherName, eventID, err)
 	}
@@ -541,7 +543,7 @@ func FormatMessageById(publisherName string, eventID uint32, lang uint32) (strin
 	bufferUsed *= 2 // UTF-16 bytes
 	buffer := make([]byte, bufferUsed)
 	bufferUsed = 0
-	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageId,
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageID,
 		uint32(len(buffer)/2), &buffer[0], &bufferUsed)
 	if err != nil {
 		return "", fmt.Errorf("EvtFormatMessage(%s, %d): %w", publisherName, eventID, err)
@@ -612,7 +614,7 @@ func EvtVariantData(v EvtVariant, buf []byte) (any, error) {
 		return v.ValueAsFloat64(), nil
 	case EvtVarTypeBoolean:
 		return v.ValueAsUint8() != 0, nil
-	case EvtVarTypeGuid:
+	case EvtVarTypeGUID:
 		return readVariantGUID(v, buf)
 	case EvtVarTypeFileTime:
 		ft := (*windows.Filetime)(unsafe.Pointer(&v.Value))
@@ -668,7 +670,7 @@ func Publishers() ([]string, error) {
 	buf := make([]uint16, 1024)
 	for {
 		var used uint32
-		err := evtNextPublisherId(enumerator, uint32(len(buf)), &buf[0], &used)
+		err := evtNextPublisherID(enumerator, uint32(len(buf)), &buf[0], &used)
 		if err != nil {
 			if err == ERROR_NO_MORE_ITEMS {
 				break
@@ -677,7 +679,7 @@ func Publishers() ([]string, error) {
 				buf = make([]uint16, used)
 				continue
 			}
-			return nil, fmt.Errorf("EvtNextPublisherId: %w", err)
+			return nil, fmt.Errorf("EvtNextPublisherID: %w", err)
 		}
 		publishers = append(publishers, windows.UTF16ToString(buf))
 	}

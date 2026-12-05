@@ -1,5 +1,7 @@
 //go:build windows
 
+//lint:file-ignore ST1003 the names of the Windows API keep their spelling
+
 // Package registry reads and writes the registry of Windows.
 package registry
 
@@ -11,7 +13,8 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// WoW64 registry access flags for 32-bit processes on 64-bit Windows.
+// KEY_WOW64_64KEY selects the native view of the registry in a 32-bit
+// process on 64-bit Windows.
 //
 // When a 32-bit process accesses HKLM\SOFTWARE on 64-bit Windows, the
 // registry redirector transparently maps it to

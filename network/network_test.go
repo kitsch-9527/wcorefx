@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-func TestTcp4Endpoints(t *testing.T) {
-	rows, err := Tcp4Endpoints()
+func TestTCP4Endpoints(t *testing.T) {
+	rows, err := TCP4Endpoints()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,8 +23,8 @@ func TestTcp4Endpoints(t *testing.T) {
 	}
 }
 
-func TestTcp6Endpoints(t *testing.T) {
-	rows, err := Tcp6Endpoints()
+func TestTCP6Endpoints(t *testing.T) {
+	rows, err := TCP6Endpoints()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,12 +32,12 @@ func TestTcp6Endpoints(t *testing.T) {
 	for _, r := range rows {
 		t.Logf("  PID=%d State=%s Local=%s Scope=%d",
 			r.DwOwningPid, TCPState(r.DwState),
-			InetNtoa6(r.LocalAddr), r.LocalScopeId)
+			InetNtoa6(r.LocalAddr), r.LocalScopeID)
 	}
 }
 
-func TestUdp4Endpoints(t *testing.T) {
-	rows, err := Udp4Endpoints()
+func TestUDP4Endpoints(t *testing.T) {
+	rows, err := UDP4Endpoints()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +48,8 @@ func TestUdp4Endpoints(t *testing.T) {
 	}
 }
 
-func TestUdp6Endpoints(t *testing.T) {
-	rows, err := Udp6Endpoints()
+func TestUDP6Endpoints(t *testing.T) {
+	rows, err := UDP6Endpoints()
 	if err != nil {
 		t.Fatal(err)
 	}

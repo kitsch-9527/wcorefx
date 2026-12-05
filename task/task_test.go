@@ -22,7 +22,7 @@ const sampleTaskXML = `<?xml version="1.0" encoding="UTF-16"?>
   </Actions>
   <Principals>
     <Principal id="Author">
-      <UserId>SYSTEM</UserId>
+      <UserID>SYSTEM</UserID>
     </Principal>
   </Principals>
 </Task>`
@@ -67,7 +67,7 @@ const sampleTaskXMLUTF8 = `<?xml version="1.0" encoding="UTF-8"?>
   </Actions>
   <Principals>
     <Principal>
-      <UserId>LOCAL SERVICE</UserId>
+      <UserID>LOCAL SERVICE</UserID>
     </Principal>
   </Principals>
 </Task>`
@@ -89,8 +89,8 @@ func TestParseXML_Exec(t *testing.T) {
 	if task.Author != "Microsoft Corporation" {
 		t.Errorf("Author = %q, want %q", task.Author, "Microsoft Corporation")
 	}
-	if task.UserId != "SYSTEM" {
-		t.Errorf("UserId = %q, want %q", task.UserId, "SYSTEM")
+	if task.UserID != "SYSTEM" {
+		t.Errorf("UserID = %q, want %q", task.UserID, "SYSTEM")
 	}
 	if task.ComHandler {
 		t.Error("ComHandler = true, want false")
@@ -143,8 +143,8 @@ func TestParseXML_UTF8(t *testing.T) {
 	if task.Author != "Test User" {
 		t.Errorf("Author = %q", task.Author)
 	}
-	if task.UserId != "LOCAL SERVICE" {
-		t.Errorf("UserId = %q", task.UserId)
+	if task.UserID != "LOCAL SERVICE" {
+		t.Errorf("UserID = %q", task.UserID)
 	}
 }
 

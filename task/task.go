@@ -33,7 +33,7 @@ type TaskInfo struct {
 	// Author is the account that created the task.
 	Author string
 	// UserID is the account under which the task runs.
-	UserId string
+	UserID string
 	// ComHandler reports whether a COM object runs the task.
 	ComHandler bool
 	// Clsid is the identifier of the COM object, where the task uses one.
@@ -70,7 +70,7 @@ type taskXML struct {
 	} `xml:"Actions"`
 	Principals *struct {
 		Principal []struct {
-			UserId string `xml:"UserId"`
+			UserID string `xml:"UserID"`
 		} `xml:"Principal"`
 	} `xml:"Principals"`
 }
@@ -266,7 +266,7 @@ func parseTaskXMLBytes(data []byte) (*TaskInfo, error) {
 	}
 
 	if raw.Principals != nil && len(raw.Principals.Principal) > 0 {
-		t.UserId = raw.Principals.Principal[0].UserId
+		t.UserID = raw.Principals.Principal[0].UserID
 	}
 
 	return t, nil

@@ -189,7 +189,7 @@ type FwpmCallout0 struct {
 	ProviderKey  *windows.GUID
 	ProviderData FwpByteBlob
 	LayerKey     LayerID
-	CalloutId    uint32
+	CalloutID    uint32
 }
 
 // FwpmFilter0 mirrors the Win32 FWPM_FILTER0 structure.
@@ -216,7 +216,7 @@ type FwpmFilter0 struct {
 func (c *FwpmCallout0) ToGo() FwpmCallout {
 	return FwpmCallout{
 		CalloutKey:   c.CalloutKey,
-		CalloutId:    c.CalloutId,
+		CalloutID:    c.CalloutID,
 		Name:         windows.UTF16PtrToString(c.DisplayData.Name),
 		Description:  windows.UTF16PtrToString(c.DisplayData.Description),
 		Flags:        c.Flags,

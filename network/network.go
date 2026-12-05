@@ -1,5 +1,7 @@
 //go:build windows
 
+//lint:file-ignore ST1003 the names of the Windows API keep their spelling
+
 // Package network reads the endpoints, the interfaces and the neighbour
 // tables of the network of Windows, and the filters of its filter platform.
 package network
@@ -28,10 +30,10 @@ type MIB_TCPROW_OWNER_PID struct {
 // MIB_TCP6ROW_OWNER_PID is a TCP connection of IPv6 and the process that holds it.
 type MIB_TCP6ROW_OWNER_PID struct {
 	LocalAddr     [16]byte
-	LocalScopeId  uint32
+	LocalScopeID  uint32
 	LocalPort     uint32
 	RemoteAddr    [16]byte
-	RemoteScopeId uint32
+	RemoteScopeID uint32
 	RemotePort    uint32
 	DwState       uint32
 	DwOwningPid   uint32
@@ -47,7 +49,7 @@ type MIB_UDPROW_OWNER_PID struct {
 // MIB_UDP6ROW_OWNER_PID is a UDP endpoint of IPv6 and the process that holds it.
 type MIB_UDP6ROW_OWNER_PID struct {
 	LocalAddr    [16]byte
-	LocalScopeId uint32
+	LocalScopeID uint32
 	LocalPort    uint32
 	DwOwningPid  uint32
 }
@@ -154,7 +156,7 @@ func Ntohs(port uint32) uint16 {
 
 // CalloutInfo describes a callout of the filter platform.
 type CalloutInfo struct {
-	CalloutId   uint32
+	CalloutID   uint32
 	CalloutKey  windows.GUID
 	Name        string
 	Description string
@@ -169,7 +171,7 @@ type FwpmCallout struct {
 	ProviderKey  *windows.GUID
 	ProviderData FwpByteBlob
 	LayerKey     LayerID
-	CalloutId    uint32
+	CalloutID    uint32
 }
 
 // FwpmFilter holds a filter with its conditions and its action.
@@ -212,13 +214,13 @@ func readRows[T any](buffer []byte, numEntries uint32) ([]T, error) {
 	return rows, nil
 }
 
-// Tcp4Endpoints returns the TCP connections of IPv4.
-func Tcp4Endpoints() ([]MIB_TCPROW_OWNER_PID, error) {
+// TCP4Endpoints returns the TCP connections of IPv4.
+func TCP4Endpoints() ([]MIB_TCPROW_OWNER_PID, error) {
 	return tcpEndpoints(MIB_TCPROW_OWNER_PID{}, AF_INET, TCP_TABLE_OWNER_PID_ALL)
 }
 
-// Tcp6Endpoints returns the TCP connections of IPv6.
-func Tcp6Endpoints() ([]MIB_TCP6ROW_OWNER_PID, error) {
+// TCP6Endpoints returns the TCP connections of IPv6.
+func TCP6Endpoints() ([]MIB_TCP6ROW_OWNER_PID, error) {
 	return tcpEndpoints(MIB_TCP6ROW_OWNER_PID{}, AF_INET6, TCP_TABLE_OWNER_PID_ALL)
 }
 
@@ -247,13 +249,13 @@ func tcpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 	return readRows[T](buf, binary.LittleEndian.Uint32(buf[:4]))
 }
 
-// Udp4Endpoints returns the UDP endpoints of IPv4.
-func Udp4Endpoints() ([]MIB_UDPROW_OWNER_PID, error) {
+// UDP4Endpoints returns the UDP endpoints of IPv4.
+func UDP4Endpoints() ([]MIB_UDPROW_OWNER_PID, error) {
 	return udpEndpoints(MIB_UDPROW_OWNER_PID{}, AF_INET, UDP_TABLE_OWNER_PID)
 }
 
-// Udp6Endpoints returns the UDP endpoints of IPv6.
-func Udp6Endpoints() ([]MIB_UDP6ROW_OWNER_PID, error) {
+// UDP6Endpoints returns the UDP endpoints of IPv6.
+func UDP6Endpoints() ([]MIB_UDP6ROW_OWNER_PID, error) {
 	return udpEndpoints(MIB_UDP6ROW_OWNER_PID{}, AF_INET6, UDP_TABLE_OWNER_PID)
 }
 
@@ -377,9 +379,9 @@ func Interfaces() ([]InterfaceInfo, error) {
 // ARP returns the entries of the table that maps addresses to hardware.
 func ARP() ([]ARPEntry, error) {
 	var table unsafe.Pointer
-	err := winapi.GetIpNetTable2(windows.AF_UNSPEC, &table)
+	err := winapi.GetIPNetTable2(windows.AF_UNSPEC, &table)
 	if err != nil {
-		return nil, fmt.Errorf("GetIpNetTable2: %w", err)
+		return nil, fmt.Errorf("GetIPNetTable2: %w", err)
 	}
 	defer winapi.FreeMibTable(table)
 
@@ -428,9 +430,9 @@ func ARP() ([]ARPEntry, error) {
 // Route returns the entries of the routing table.
 func Route() ([]RouteEntry, error) {
 	var table unsafe.Pointer
-	err := winapi.GetIpForwardTable2(windows.AF_UNSPEC, &table)
+	err := winapi.GetIPForwardTable2(windows.AF_UNSPEC, &table)
 	if err != nil {
-		return nil, fmt.Errorf("GetIpForwardTable2: %w", err)
+		return nil, fmt.Errorf("GetIPForwardTable2: %w", err)
 	}
 	defer winapi.FreeMibTable(table)
 

@@ -1,5 +1,7 @@
 //go:build windows
 
+//lint:file-ignore ST1003 the names of the Windows API keep their spelling
+
 package security
 
 import (
