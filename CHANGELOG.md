@@ -80,12 +80,26 @@ dns, task, timeline/usb, wmi
   no API change
 ```
 
+### Changed — build
+
+- The module declares Go 1.20 and requires `golang.org/x/sys` v0.30.0, the
+  last release of that module whose `go.mod` accepts Go 1.20. The Go 1.20
+  toolchain of Windows XP builds the tree as it is, without the patched copy
+  of `golang.org/x/sys` that the earlier builds needed.
+
+### Changed — versioning
+
+- `go.mod` retracts v0.0.1, v0.1.0-dev.1 and v0.1.0-dev.2, so the Go module
+  proxy reports them as retracted as well as this file does.
+
 ### Added
 
 - `ErrUnsupported` in the packages whose calls need a version of Windows
   (`process`, `evtx`, `network`, `timeline/bam`, `timeline/amcache`), and
   `evtx.ErrNoMoreItems` for the end of an event enumeration. Callers compare
   them with `errors.Is`.
+- `ErrUnsupported` in `timeline/srum` and `timeline/shimcache` for the calls
+  that are not implemented yet.
 - `docs/code-style.md`, `CONTRIBUTING.md`, `SECURITY.md` and
   `docs/signature-design.md`.
 - Continuous integration on Windows for 386 and amd64, with the race

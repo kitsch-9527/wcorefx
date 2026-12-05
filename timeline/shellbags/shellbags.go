@@ -2,8 +2,9 @@
 
 // Package shellbags parses Shellbags (BagMRU) registry entries from
 // HKCU\Software\Microsoft\Windows\Shell\BagMRU. These entries record
-// folder view settings and navigation history, providing insight into
-// directories and files the user has browsed via Explorer.
+// folder view settings and navigation history. The package reports the slot
+// path that the BagMRU keys form and the timestamps that it can read; it does
+// not decode the shell item identifiers into file system paths yet.
 package shellbags
 
 import (
@@ -18,6 +19,9 @@ import (
 
 // Entry represents a single shellbag entry from the BagMRU registry key.
 type Entry struct {
+	// Path is the path of the BagMRU subkeys, such as `0\1\2`, not the path
+	// of a file system folder. The package does not decode the shell item
+	// identifiers yet.
 	Path     string    `json:"path"`
 	Modified time.Time `json:"modified"`
 	Created  time.Time `json:"created"`

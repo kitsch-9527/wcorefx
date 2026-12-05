@@ -9,6 +9,7 @@ package shimcache
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"time"
 	"unicode/utf16"
@@ -16,6 +17,10 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
+
+// ErrUnsupported reports that the package cannot read the input.
+// ParseFromHive reports it until the package parses offline hives.
+var ErrUnsupported = errors.New("offline hive parsing is not implemented")
 
 // Entry represents a single Shimcache record.
 type Entry struct {
@@ -67,9 +72,9 @@ func ParseFromSystem() ([]Entry, error) {
 }
 
 // ParseFromHive parses Shimcache entries from an offline SYSTEM registry hive.
-// Not yet implemented.
+// The package does not parse hives yet; it reports ErrUnsupported.
 func ParseFromHive(hivePath string) ([]Entry, error) {
-	return nil, fmt.Errorf("offline hive parsing not yet implemented")
+	return nil, fmt.Errorf("parse %s: %w", hivePath, ErrUnsupported)
 }
 
 // parseBlob determines the Shimcache format from the raw binary blob and

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/kitsch-9527/wcorefx/file"
 	"golang.org/x/sys/windows"
 )
 
@@ -76,12 +77,16 @@ type taskXML struct {
 }
 
 // taskDir returns the directory in which Windows keeps the tasks.
+//
+// A 32-bit process on 64-bit Windows sees SysWOW64 when it opens
+// C:\Windows\System32, and the tasks are not there. NormalizePath replaces
+// System32 with Sysnative, which the process reads without redirection.
 func taskDir() (string, error) {
 	winDir, err := windows.GetWindowsDirectory()
 	if err != nil {
 		return "", fmt.Errorf("GetWindowsDirectory failed: %w", err)
 	}
-	return winDir + "\\System32\\Tasks", nil
+	return file.NormalizePath(winDir + "\\System32\\Tasks"), nil
 }
 
 // List returns the scheduled tasks of the system.
@@ -128,7 +133,7 @@ func ListFrom(dir string) ([]TaskInfo, error) {
 
 // ListWithTimes returns the scheduled tasks with the times at which they ran
 // last and run next. It reads the tasks like List and asks schtasks for the
-// times, which costs a process for each task.
+// times, which costs one process for the whole list.
 func ListWithTimes() ([]TaskInfo, error) {
 	tasks, err := List()
 	if err != nil {

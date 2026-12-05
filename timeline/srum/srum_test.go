@@ -2,14 +2,14 @@
 
 package srum
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
-	db, err := Parse(`C:\Windows\System32\sru\SRUDB.dat`)
-	if err != nil {
-		t.Skipf("SRUDB.dat not accessible: %v", err)
+	_, err := Parse(`C:\Windows\System32\sru\SRUDB.dat`)
+	if !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("Parse() error = %v, want ErrUnsupported", err)
 	}
-	t.Logf("Network usages: %d", len(db.NetworkUsages))
-	t.Logf("Energy usages: %d", len(db.EnergyUsages))
-	t.Logf("App usages: %d", len(db.AppUsages))
 }

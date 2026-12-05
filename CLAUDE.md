@@ -81,14 +81,13 @@ CI builds and tests both targets with the official Go toolchain declared in `go.
 
 ### XP compatibility
 
-The source stays at the level of language and standard library of Go 1.20 so that it also
-compiles with the community `go1.20-nt51` toolchain from
-[BieHDC/go-backports](https://github.com/BieHDC/go-backports).
+The source stays at the level of language and standard library of Go 1.20, and `go.mod`
+declares Go 1.20. The module requires `golang.org/x/sys` v0.30.0, the last release of that
+module whose `go.mod` accepts Go 1.20, so the community `go1.20-nt51` toolchain from
+[BieHDC/go-backports](https://github.com/BieHDC/go-backports) builds the tree as it is.
 
 CI builds, vets and compiles the tests with the official Go 1.20.14 for 386 and amd64
-(job `go120`). Go 1.20 refuses to compile a module that declares a newer Go version, and
-`golang.org/x/sys` declares Go 1.24, so the job lowers the declaration in a copy of it. A
-toolchain that does not do the same cannot build this module without that change.
+(job `go120`).
 
 CI does not run the community toolchain and runs no tests on XP; running on XP is verified by
 hand.

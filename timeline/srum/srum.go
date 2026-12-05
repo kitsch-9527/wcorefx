@@ -3,15 +3,19 @@
 // Package srum parses the System Resource Usage Monitor (SRUM) database
 // (SRUDB.dat). SRUM records network, energy, and application usage per process.
 //
-// SRUM was introduced in Windows 8. On Windows 7 and earlier, Parse returns
-// an error indicating the minimum required version.
-// Full ESE database parsing is not yet implemented.
+// SRUM was introduced in Windows 8. The package does not include an ESE
+// database parser yet, so Parse reports ErrUnsupported.
 package srum
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrUnsupported reports that the package cannot parse the SRUM database.
+// Parse always reports it until an ESE parser exists.
+var ErrUnsupported = errors.New("parsing the SRUM database is not implemented")
 
 // NetworkUsage represents a single SRUM network usage record.
 type NetworkUsage struct {
@@ -46,8 +50,8 @@ type DB struct {
 }
 
 // Parse attempts to parse the SRUDB.dat ESE database at dbPath.
-// Full parsing requires an ESE database engine; this is a stub returning
-// an informative error.
+// Full parsing requires an ESE database engine, which the package does not
+// have; it reports ErrUnsupported.
 func Parse(dbPath string) (*DB, error) {
-	return nil, fmt.Errorf("SRUM (SRUDB.dat) parsing requires Windows 8+ and an ESE database engine")
+	return nil, fmt.Errorf("parse %s: %w", dbPath, ErrUnsupported)
 }

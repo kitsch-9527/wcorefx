@@ -21,15 +21,18 @@ Run the checks that CI runs:
 
 ```bash
 gofmt -l .                                     # must print nothing
-go mod tidy -diff                              # must print nothing
+go mod tidy && git diff --exit-code go.mod go.sum  # the module must be tidy
 GOOS=windows GOARCH=386 go vet ./...
 GOOS=windows GOARCH=amd64 go vet ./...
-GOOS=windows go generate ./... && git diff --exit-code  # generated code must be current
+GOOS=windows go generate ./... && git diff --exit-code  # needs a toolchain newer than Go 1.20
 staticcheck ./...
 ```
 
 CI also builds everything with Go 1.20.14, the Go version of the Windows XP
-toolchain; see [docs/code-style.md](docs/code-style.md#1-toolchain-and-automation).
+toolchain; the module and `golang.org/x/sys` declare Go 1.20, so it builds the
+tree as it is. The generator pinned in `internal/winapi/mksyscall.go` needs a
+newer toolchain than Go 1.20; the generated file is committed, so a Go 1.20
+build does not run it. See [docs/code-style.md](docs/code-style.md#1-toolchain-and-automation).
 
 [staticcheck](https://staticcheck.dev) is installed with
 `go install honnef.co/go/tools/cmd/staticcheck@latest`.

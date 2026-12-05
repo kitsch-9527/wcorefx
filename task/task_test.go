@@ -3,7 +3,11 @@
 package task
 
 import (
+	"errors"
+	"os"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 const sampleTaskXML = `<?xml version="1.0" encoding="UTF-16"?>
@@ -170,17 +174,28 @@ func TestTaskDir(t *testing.T) {
 	if dir == "" {
 		t.Fatal("taskDir() returned empty")
 	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat %s: %v", dir, err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("%s is not a directory", dir)
+	}
 	t.Logf("Task directory: %s", dir)
 }
 
 func TestList(t *testing.T) {
 	tasks, err := List()
 	if err != nil {
-		// Tasks directory might be inaccessible in some environments
-		t.Skipf("List() failed (may require elevation): %v", err)
+		// The directory is readable without elevation on the systems that
+		// this library supports; only a denied access may skip the test.
+		if errors.Is(err, os.ErrPermission) || errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			t.Skipf("List() needs access to the task directory: %v", err)
+		}
+		t.Fatalf("List() failed: %v", err)
 	}
 	if len(tasks) == 0 {
-		t.Log("List() returned empty (no tasks found)")
+		t.Error("List() returned no tasks")
 		return
 	}
 	t.Logf("Found %d tasks", len(tasks))
