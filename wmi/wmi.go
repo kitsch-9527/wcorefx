@@ -124,6 +124,13 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 	if s.closed {
 		return nil, errors.New("the session is closed")
 	}
+	// A goroutine can run on another thread than the one that Connect
+	// initialized, and COM belongs to the thread. The apartment of the
+	// session is the multithreaded one, in which a thread that joins it can
+	// call the objects of the others.
+	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && !comInitialized(err) {
+		return nil, fmt.Errorf("initialize COM on the thread of the query: %w", err)
+	}
 
 	resultVar, err := oleutil.CallMethod(s.service, "ExecQuery", wql)
 	if err != nil {
