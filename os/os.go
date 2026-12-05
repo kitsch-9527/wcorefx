@@ -47,7 +47,8 @@ type DriveInfo struct {
 }
 
 // Is64 返回操作系统是否为64位
-//   返回 - 64位返回true，否则返回false
+//
+//	返回 - 64位返回true，否则返回false
 func Is64() bool {
 	info := getNativeSystemInfo()
 	return info.wProcessorArchitecture == 9 || info.wProcessorArchitecture == 12
@@ -55,34 +56,39 @@ func Is64() bool {
 }
 
 // IsVistaUpper 返回操作系统版本是否为Vista或更高版本（主版本号>=6）
-//   返回 - Vista或更高版本返回true，否则返回false
+//
+//	返回 - Vista或更高版本返回true，否则返回false
 func IsVistaUpper() bool {
 	return MajorVersion() >= 6
 }
 
 // MajorVersion 返回操作系统内核主版本号
-//   返回 - 主版本号
+//
+//	返回 - 主版本号
 func MajorVersion() uint32 {
 	major, _, _ := rtlGetNtVersionNumbers()
 	return major
 }
 
 // MinorVersion 返回操作系统内核副版本号
-//   返回 - 副版本号
+//
+//	返回 - 副版本号
 func MinorVersion() uint32 {
 	_, minor, _ := rtlGetNtVersionNumbers()
 	return minor
 }
 
 // BuildNumber 返回操作系统内核构建号
-//   返回 - 内核构建号
+//
+//	返回 - 内核构建号
 func BuildNumber() uint32 {
 	_, _, build := rtlGetNtVersionNumbers()
 	return build
 }
 
 // ReleaseID 返回Windows发行版本标识符（如"22H2"）
-//   返回 - 发行版本标识符，未知版本返回空字符串
+//
+//	返回 - 发行版本标识符，未知版本返回空字符串
 func ReleaseID() string {
 	pairs := map[uint32]string{
 		10240: "1507",
@@ -111,7 +117,8 @@ func ReleaseID() string {
 }
 
 // VersionInfo 返回人类可读的Windows版本字符串
-//   返回 - 人类可读的版本字符串（如"Windows 10"、"Windows 11"）
+//
+//	返回 - 人类可读的版本字符串（如"Windows 10"、"Windows 11"）
 func VersionInfo() string {
 	major := MajorVersion()
 	minor := MinorVersion()
@@ -140,20 +147,23 @@ func VersionInfo() string {
 }
 
 // CPUCount 返回CPU处理器数量
-//   返回 - 逻辑处理器数量
+//
+//	返回 - 逻辑处理器数量
 func CPUCount() uint32 {
 	info := getNativeSystemInfo()
 	return info.dwNumberOfProcessors
 }
 
 // TickCount 返回系统运行时间（毫秒）
-//   返回 - 自系统启动以来的毫秒数
+//
+//	返回 - 自系统启动以来的毫秒数
 func TickCount() uint64 {
 	return getTickCount64()
 }
 
 // StartupTime 返回系统启动时间
-//   返回 - 系统启动的时间点
+//
+//	返回 - 系统启动的时间点
 func StartupTime() time.Time {
 	now := time.Now()
 	uptime := time.Duration(TickCount()) * time.Millisecond
@@ -161,8 +171,9 @@ func StartupTime() time.Time {
 }
 
 // NetBiosName 返回NetBIOS计算机名
-//   返回 - NetBIOS计算机名
-//   返回 - 错误信息
+//
+//	返回 - NetBIOS计算机名
+//	返回 - 错误信息
 func NetBiosName() (string, error) {
 	var buf [windows.MAX_COMPUTERNAME_LENGTH + 1]uint16
 	size := uint32(len(buf))
@@ -174,8 +185,9 @@ func NetBiosName() (string, error) {
 }
 
 // HostName 返回DNS主机名
-//   返回 - DNS主机名
-//   返回 - 错误信息
+//
+//	返回 - DNS主机名
+//	返回 - 错误信息
 func HostName() (string, error) {
 	n, err := os.Hostname()
 	if err != nil {
@@ -185,8 +197,9 @@ func HostName() (string, error) {
 }
 
 // UserName 返回当前用户名
-//   返回 - 当前用户名（格式：域名\用户名）
-//   返回 - 错误信息
+//
+//	返回 - 当前用户名（格式：域名\用户名）
+//	返回 - 错误信息
 func UserName() (string, error) {
 	var size uint32
 	// First call to get buffer size
@@ -209,16 +222,18 @@ func UserName() (string, error) {
 
 // SessionUserName 返回指定会话ID的用户名
 // Use ^uint32(0) (WTS_CURRENT_SESSION) for the current session.
-//   sessionID - 会话ID，使用^uint32(0)表示当前会话
-//   返回 - 用户名
-//   返回 - 错误信息
+//
+//	sessionID - 会话ID，使用^uint32(0)表示当前会话
+//	返回 - 用户名
+//	返回 - 错误信息
 func SessionUserName(sessionID uint32) (string, error) {
 	return wtsQuerySessionInformation(sessionID)
 }
 
 // WinDir 返回Windows目录（如C:\Windows）
-//   返回 - Windows目录路径
-//   返回 - 错误信息
+//
+//	返回 - Windows目录路径
+//	返回 - 错误信息
 func WinDir() (string, error) {
 	n, err := windows.GetWindowsDirectory()
 	if err != nil {
@@ -229,8 +244,9 @@ func WinDir() (string, error) {
 
 // SystemDir 返回系统目录（32位）
 // On 64-bit systems, this returns Syswow64Dir; on 32-bit, System32Dir.
-//   返回 - 系统目录路径
-//   返回 - 错误信息
+//
+//	返回 - 系统目录路径
+//	返回 - 错误信息
 func SystemDir() (string, error) {
 	if Is64() {
 		return Syswow64Dir()
@@ -239,8 +255,9 @@ func SystemDir() (string, error) {
 }
 
 // System32Dir 返回System32目录
-//   返回 - System32目录路径
-//   返回 - 错误信息
+//
+//	返回 - System32目录路径
+//	返回 - 错误信息
 func System32Dir() (string, error) {
 	winDir, err := WinDir()
 	if err != nil {
@@ -250,8 +267,9 @@ func System32Dir() (string, error) {
 }
 
 // Syswow64Dir 返回SysWOW64目录
-//   返回 - SysWOW64目录路径
-//   返回 - 错误信息
+//
+//	返回 - SysWOW64目录路径
+//	返回 - 错误信息
 func Syswow64Dir() (string, error) {
 	winDir, err := WinDir()
 	if err != nil {
@@ -261,14 +279,16 @@ func Syswow64Dir() (string, error) {
 }
 
 // Getenv 获取环境变量值（支持环境变量扩展）
-//   name - 环境变量名
-//   返回 - 扩展后的环境变量值
+//
+//	name - 环境变量名
+//	返回 - 扩展后的环境变量值
 func Getenv(name string) string {
 	return os.ExpandEnv(os.Getenv(name))
 }
 
 // Environ 返回所有环境变量映射
-//   返回 - 环境变量名到值的映射
+//
+//	返回 - 环境变量名到值的映射
 func Environ() map[string]string {
 	env := os.Environ()
 	m := make(map[string]string, len(env))
@@ -281,8 +301,9 @@ func Environ() map[string]string {
 }
 
 // DosErrorMsg 返回Windows错误码对应的错误信息
-//   errCode - Windows错误码
-//   返回 - 对应的错误描述信息
+//
+//	errCode - Windows错误码
+//	返回 - 对应的错误描述信息
 func DosErrorMsg(errCode uint32) string {
 	flags := uint32(windows.FORMAT_MESSAGE_FROM_SYSTEM | windows.FORMAT_MESSAGE_IGNORE_INSERTS)
 	var buf [512]uint16
@@ -296,20 +317,23 @@ func DosErrorMsg(errCode uint32) string {
 }
 
 // Reboot 重启系统
-//   返回 - 错误信息
+//
+//	返回 - 错误信息
 func Reboot() error {
 	return exitWindowsEx(0x00000006, 0) // EWX_REBOOT
 }
 
 // Poweroff 关闭系统
-//   返回 - 错误信息
+//
+//	返回 - 错误信息
 func Poweroff() error {
 	return exitWindowsEx(0x00000008, 0) // EWX_POWEROFF
 }
 
 // Memory 返回系统物理内存和虚拟内存信息
-//   返回 - 系统内存信息
-//   返回 - 错误信息
+//
+//	返回 - 系统内存信息
+//	返回 - 错误信息
 func Memory() (MemoryInfo, error) {
 	ms, err := globalMemoryStatusEx()
 	if err != nil {
@@ -327,8 +351,9 @@ func Memory() (MemoryInfo, error) {
 }
 
 // CPUModel 返回 CPU 型号名称
-//   返回 - CPU 型号名称（如 "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz"）
-//   返回 - 错误信息
+//
+//	返回 - CPU 型号名称（如 "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz"）
+//	返回 - 错误信息
 func CPUModel() (string, error) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
 		`HARDWARE\DESCRIPTION\System\CentralProcessor\0`,
@@ -346,8 +371,9 @@ func CPUModel() (string, error) {
 }
 
 // Drives 返回所有逻辑驱动器信息（类型、总空间、可用空间）
-//   返回 - 逻辑驱动器信息列表
-//   返回 - 错误信息
+//
+//	返回 - 逻辑驱动器信息列表
+//	返回 - 错误信息
 func Drives() ([]DriveInfo, error) {
 	buf := make([]uint16, 256)
 	n, err := windows.GetLogicalDriveStrings(uint32(len(buf)), &buf[0])

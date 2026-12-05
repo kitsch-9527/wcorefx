@@ -65,7 +65,7 @@ func getFinalPathName(h windows.Handle) (string, error) {
 	if r1 > bufSize {
 		bufSize = r1
 		buf = make([]uint16, bufSize)
-			r1, err = winapi.ProcGetFinalPathNameByHandleW.CallRet(
+		r1, err = winapi.ProcGetFinalPathNameByHandleW.CallRet(
 			uintptr(h),
 			uintptr(unsafe.Pointer(&buf[0])),
 			bufSize,

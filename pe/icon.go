@@ -285,25 +285,25 @@ func buildICO(w, h int, xorData, andData []byte) []byte {
 	} else {
 		buf.WriteByte(byte(h))
 	}
-	buf.WriteByte(0) // colorCount (0 = >= 256)
-	buf.WriteByte(0) // reserved
-	binary.Write(buf, binary.LittleEndian, uint16(1))  // planes
-	binary.Write(buf, binary.LittleEndian, uint16(32)) // bitCount
-	binary.Write(buf, binary.LittleEndian, dataSize)   // sizeInBytes
+	buf.WriteByte(0)                                           // colorCount (0 = >= 256)
+	buf.WriteByte(0)                                           // reserved
+	binary.Write(buf, binary.LittleEndian, uint16(1))          // planes
+	binary.Write(buf, binary.LittleEndian, uint16(32))         // bitCount
+	binary.Write(buf, binary.LittleEndian, dataSize)           // sizeInBytes
 	binary.Write(buf, binary.LittleEndian, uint32(dataOffset)) // imageOffset
 
 	// ── BITMAPINFOHEADER inside image data ───────────────────────────────
-	binary.Write(buf, binary.LittleEndian, uint32(40))                               // biSize
-	binary.Write(buf, binary.LittleEndian, int32(w))                                 // biWidth
-	binary.Write(buf, binary.LittleEndian, int32(h*2))                               // biHeight (ICO: height*2)
-	binary.Write(buf, binary.LittleEndian, uint16(1))                                // biPlanes
-	binary.Write(buf, binary.LittleEndian, uint16(32))                               // biBitCount
-	binary.Write(buf, binary.LittleEndian, uint32(0))                                // biCompression (BI_RGB)
-	binary.Write(buf, binary.LittleEndian, uint32(len(xorData)+len(andData)))        // biSizeImage
-	binary.Write(buf, binary.LittleEndian, int32(0))                                 // biXPelsPerMeter
-	binary.Write(buf, binary.LittleEndian, int32(0))                                 // biYPelsPerMeter
-	binary.Write(buf, binary.LittleEndian, uint32(0))                                // biClrUsed
-	binary.Write(buf, binary.LittleEndian, uint32(0))                                // biClrImportant
+	binary.Write(buf, binary.LittleEndian, uint32(40))                        // biSize
+	binary.Write(buf, binary.LittleEndian, int32(w))                          // biWidth
+	binary.Write(buf, binary.LittleEndian, int32(h*2))                        // biHeight (ICO: height*2)
+	binary.Write(buf, binary.LittleEndian, uint16(1))                         // biPlanes
+	binary.Write(buf, binary.LittleEndian, uint16(32))                        // biBitCount
+	binary.Write(buf, binary.LittleEndian, uint32(0))                         // biCompression (BI_RGB)
+	binary.Write(buf, binary.LittleEndian, uint32(len(xorData)+len(andData))) // biSizeImage
+	binary.Write(buf, binary.LittleEndian, int32(0))                          // biXPelsPerMeter
+	binary.Write(buf, binary.LittleEndian, int32(0))                          // biYPelsPerMeter
+	binary.Write(buf, binary.LittleEndian, uint32(0))                         // biClrUsed
+	binary.Write(buf, binary.LittleEndian, uint32(0))                         // biClrImportant
 
 	// ── 像素数据 ──────────────────────────────────────────────────────────
 	buf.Write(xorData) // XOR 位图

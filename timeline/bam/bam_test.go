@@ -23,9 +23,9 @@ func TestParseFromSystem(t *testing.T) {
 func TestParseEntry_Valid(t *testing.T) {
 	// Simulate a 32-byte BAM entry with PID=1234, timestamp=0x01d2f1e0a0b0c0d0
 	data := make([]byte, 32)
-	binary.LittleEndian.PutUint32(data[0:4], 1234)         // PID
-	binary.LittleEndian.PutUint32(data[4:8], 0xa0b0c0d0)   // Timestamp Low
-	binary.LittleEndian.PutUint32(data[8:12], 0x01d2f1e0)  // Timestamp High
+	binary.LittleEndian.PutUint32(data[0:4], 1234)        // PID
+	binary.LittleEndian.PutUint32(data[4:8], 0xa0b0c0d0)  // Timestamp Low
+	binary.LittleEndian.PutUint32(data[8:12], 0x01d2f1e0) // Timestamp High
 
 	entry := parseEntry(data, "valname1", "S-1-5-21-12345-67890-11111-1000")
 	if entry.PID != 1234 {

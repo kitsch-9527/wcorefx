@@ -29,8 +29,8 @@ type Storage struct {
 }
 
 const (
-	usbEnumPath   = `SYSTEM\CurrentControlSet\Enum\USB`
-	usbStorPath   = `SYSTEM\CurrentControlSet\Enum\USBSTOR`
+	usbEnumPath = `SYSTEM\CurrentControlSet\Enum\USB`
+	usbStorPath = `SYSTEM\CurrentControlSet\Enum\USBSTOR`
 )
 
 // EnumDevices enumerates all USB devices from the registry.

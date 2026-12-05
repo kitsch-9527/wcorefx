@@ -10,7 +10,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-
 const localeNameMaxLength = 85
 
 // Processor architecture values for SYSTEM_INFO.wProcessorArchitecture.

@@ -53,8 +53,8 @@ func TestParseWin7_Valid(t *testing.T) {
 	}
 
 	want := []struct {
-		path       string
-		low, high  uint32
+		path      string
+		low, high uint32
 	}{
 		{`C:\Windows\System32\calc.exe`, 0x0a0b0c0d, 0x01d2f1e2},
 		{`C:\Program Files\TestApp.exe`, 0x0a0b0c0e, 0x01d2f1e3},

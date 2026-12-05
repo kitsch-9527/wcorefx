@@ -7,9 +7,10 @@ import (
 )
 
 // FormatSIDAttributes 格式化 SID 属性标志为可读字符串。
-//   label    - SID 类型标签（如 "group"、"alias" 等），用于上下文标识。
-//   sidsAttr - SID 属性标志位组合。
-//   返回 - 格式化后的 SID 属性字符串，如 "g:[M DE   ]"。
+//
+//	label    - SID 类型标签（如 "group"、"alias" 等），用于上下文标识。
+//	sidsAttr - SID 属性标志位组合。
+//	返回 - 格式化后的 SID 属性字符串，如 "g:[M DE   ]"。
 func FormatSIDAttributes(label string, sidsAttr uint32) string {
 	// 检查每个标志位并确定对应的字符
 	c1 := ' '
@@ -50,15 +51,17 @@ func FormatSIDAttributes(label string, sidsAttr uint32) string {
 }
 
 // FormatPrivilegeStatus 格式化权限属性标志为可读字符串。
-//   privAttr - 权限属性标志位。
-//   返回 - 格式化后的权限状态字符串，如 "P:[ DE  ]"。
+//
+//	privAttr - 权限属性标志位。
+//	返回 - 格式化后的权限状态字符串，如 "P:[ DE  ]"。
 func FormatPrivilegeStatus(privAttr PrivilegeAttributes) string {
 	return privAttr.String()
 }
 
 // FormatJoinStatus 格式化域加入状态为可读字符串。
-//   s - 要格式化的域加入状态枚举值。
-//   返回 - 对应的可读状态描述字符串。
+//
+//	s - 要格式化的域加入状态枚举值。
+//	返回 - 对应的可读状态描述字符串。
 func FormatJoinStatus(s NETSETUP_JOIN_STATUS) string {
 	switch s {
 	case NetSetupUnknownStatus:

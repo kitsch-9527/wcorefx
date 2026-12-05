@@ -28,11 +28,11 @@ func TestScanRegions64_FirstRegionReadable(t *testing.T) {
 	var firstRegion *MemoryRegion64
 	err := scanRegions64(pid, func(region MemoryRegion64) (bool, error) {
 		firstRegion = &MemoryRegion64{
-			BaseAddress:       region.BaseAddress,
-			RegionSize:        region.RegionSize,
-			Protect:           region.Protect,
-			State:             region.State,
-			Type:              region.Type,
+			BaseAddress: region.BaseAddress,
+			RegionSize:  region.RegionSize,
+			Protect:     region.Protect,
+			State:       region.State,
+			Type:        region.Type,
 		}
 		return false, nil
 	})

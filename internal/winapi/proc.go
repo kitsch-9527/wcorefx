@@ -12,10 +12,10 @@ import (
 type Convention int
 
 const (
-	ConvWin32        Convention = iota // r1 == 0 signals error, use GetLastError()
-	ConvErrnoReturn                     // r1 is the error code (0 = success)
-	ConvNTSTATUS                        // int32(r1) < 0 signals error
-	ConvHandleRet                       // r1 == INVALID_HANDLE_VALUE (^uintptr(0)) signals error, use GetLastError()
+	ConvWin32       Convention = iota // r1 == 0 signals error, use GetLastError()
+	ConvErrnoReturn                   // r1 is the error code (0 = success)
+	ConvNTSTATUS                      // int32(r1) < 0 signals error
+	ConvHandleRet                     // r1 == INVALID_HANDLE_VALUE (^uintptr(0)) signals error, use GetLastError()
 )
 
 // Proc wraps a Windows DLL procedure, deferring DLL loading until the first

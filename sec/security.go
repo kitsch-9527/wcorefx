@@ -62,7 +62,7 @@ type SIDAccount struct {
 	// Attributes SID 属性标志位，格式如 "g:[M DE   ]"。
 	Attributes string
 	// Name 账户名，格式 "DOMAIN\username"。
-	Name       string
+	Name string
 }
 
 // PrivilegeDetail 表示权限名称及其属性标志。
@@ -86,14 +86,16 @@ type Domain struct {
 	// Server 域服务器名称。
 	Server string
 	// Name 域名。
-	Name   string
+	Name string
 	// Status 域加入状态。
 	Status string
 }
 
 // EnableDebugPrivilege 启用 SeDebugPrivilege，useNative 为 true 时使用 ntdll RtlAdjustPrivilege，否则使用标准 AdjustTokenPrivileges。
-//   useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
-//   返回 - 操作成功返回 true，否则返回 false。
+//
+//	useNative - true 时使用 ntdll 原生 API，false 时使用标准 Windows API。
+//	返回 - 操作成功返回 true，否则返回 false。
+//
 // EnableDebugPrivilegeWin32 使用标准 AdjustTokenPrivileges API 启用 SeDebugPrivilege。
 func EnableDebugPrivilegeWin32() bool {
 	return EnablePrivilege(debugName, 0)
@@ -115,9 +117,10 @@ func DisableDebugPrivilegeNative() bool {
 }
 
 // EnablePrivilege 启用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。
-//   name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
-//   number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
-//   返回 - 操作成功返回 true，否则返回 false。
+//
+//	name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
+//	number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
+//	返回 - 操作成功返回 true，否则返回 false。
 func EnablePrivilege(name string, number int) bool {
 	if name != "" {
 		err := adjustPrivilegeByAPI(name, privilegeEnable)
@@ -134,9 +137,10 @@ func EnablePrivilege(name string, number int) bool {
 }
 
 // DisablePrivilege 禁用指定权限，name 非空时使用 AdjustTokenPrivileges，否则使用 ntdll RtlAdjustPrivilege。
-//   name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
-//   number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
-//   返回 - 操作成功返回 true，否则返回 false。
+//
+//	name   - 权限名称（如 "SeDebugPrivilege"），非空时使用标准 API。
+//	number - 权限编号，当 name 为空时通过 ntdll 原生 API 使用此编号。
+//	返回 - 操作成功返回 true，否则返回 false。
 func DisablePrivilege(name string, number int) bool {
 	if name != "" {
 		err := adjustPrivilegeByAPI(name, privilegeDisable)
@@ -206,8 +210,9 @@ func adjustPrivilegeByNative(privNumber uint32, op privilegeOperate) error {
 }
 
 // IsAdmin 检查当前进程是否以管理员权限运行。
-//   返回1 - 当前进程是否以管理员权限运行。
-//   返回2 - 操作失败时返回错误信息。
+//
+//	返回1 - 当前进程是否以管理员权限运行。
+//	返回2 - 操作失败时返回错误信息。
 func IsAdmin() (bool, error) {
 	ntAuthority := windows.SECURITY_NT_AUTHORITY
 	var adminGroup *windows.SID
@@ -228,9 +233,10 @@ func IsAdmin() (bool, error) {
 }
 
 // TokenElevation 返回指定进程句柄的令牌提升状态。
-//   procH - 目标进程句柄。
-//   返回1 - ElevationInfo 包含令牌提升状态信息。
-//   返回2 - 操作失败时返回错误信息。
+//
+//	procH - 目标进程句柄。
+//	返回1 - ElevationInfo 包含令牌提升状态信息。
+//	返回2 - 操作失败时返回错误信息。
 func TokenElevation(procH windows.Handle) (ElevationInfo, error) {
 	var (
 		tokenH    windows.Token
@@ -267,10 +273,11 @@ func TokenElevation(procH windows.Handle) (ElevationInfo, error) {
 }
 
 // GetTokenAccountSIDs 将 SID 列表解析为人类可读的账户名称。
-//   userType - SID 类型标签，用于格式化 SID 属性。
-//   count    - SID 结构的数量。
-//   sids     - SID 属性数组的指针。
-//   返回 - 解析后的 SIDAccount 切片，失败时返回错误。
+//
+//	userType - SID 类型标签，用于格式化 SID 属性。
+//	count    - SID 结构的数量。
+//	sids     - SID 属性数组的指针。
+//	返回 - 解析后的 SIDAccount 切片，失败时返回错误。
 func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttributes) ([]SIDAccount, error) {
 	pList := make([]SIDAccount, count)
 	for i := 0; i < int(count); i++ {
@@ -288,10 +295,11 @@ func GetTokenAccountSIDs(userType string, count uint32, sids *windows.SIDAndAttr
 }
 
 // LookupSIDAccount 查找指定 SID 对应的域名和账户名。
-//   sid - 要查找的安全标识符（SID）。
-//   返回1 - 域名。
-//   返回2 - 账户名。
-//   返回3 - 操作失败时返回错误信息。
+//
+//	sid - 要查找的安全标识符（SID）。
+//	返回1 - 域名。
+//	返回2 - 账户名。
+//	返回3 - 操作失败时返回错误信息。
 func LookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
 	return winapi.LookupSIDAccount(sid)
 }
@@ -377,7 +385,8 @@ func LookupPrivilegeNameByLUID(luid windows.LUID) (string, error) {
 }
 
 // GetDomainJoinInfo 检索本地计算机的域加入状态。
-//   返回 - Domain 包含服务器、域名和加入状态信息，失败时返回错误。
+//
+//	返回 - Domain 包含服务器、域名和加入状态信息，失败时返回错误。
 func GetDomainJoinInfo() (Domain, error) {
 	var (
 		server     uint16

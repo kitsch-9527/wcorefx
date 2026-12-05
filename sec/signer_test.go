@@ -130,4 +130,3 @@ func TestFileSignature_ZeroValues(t *testing.T) {
 		t.Errorf("zero SigningTime should be empty, got %q", fs.SigningTime)
 	}
 }
-

@@ -11,8 +11,8 @@ import (
 
 // ImageDosHeader represents the IMAGE_DOS_HEADER structure (first 64 bytes).
 type ImageDosHeader struct {
-	EMagic uint16 // "MZ" = 0x5A4D
-	_      [58]byte
+	EMagic  uint16 // "MZ" = 0x5A4D
+	_       [58]byte
 	ELfanew int32 // file offset to PE signature
 }
 

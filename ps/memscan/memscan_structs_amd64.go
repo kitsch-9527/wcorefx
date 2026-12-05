@@ -4,13 +4,13 @@ package memscan
 
 // _OBJECT_ATTRIBUTES for 64-bit: has padding fields to match 64-bit alignment.
 type _OBJECT_ATTRIBUTES struct {
-	Length                uint32
-	_                     uint32 // padding
-	RootDirectory         uintptr
-	ObjectName            uintptr
-	Attributes            uint32
-	_                     uint32 // padding
-	SecurityDescriptor    uintptr
+	Length                   uint32
+	_                        uint32 // padding
+	RootDirectory            uintptr
+	ObjectName               uintptr
+	Attributes               uint32
+	_                        uint32 // padding
+	SecurityDescriptor       uintptr
 	SecurityQualityOfService uintptr
 }
 

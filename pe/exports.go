@@ -173,4 +173,3 @@ func (pe *PEFile) readStringAtRVA(rva uint32) (string, error) {
 	}
 	return string(buf), nil
 }
-

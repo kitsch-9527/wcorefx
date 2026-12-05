@@ -29,17 +29,17 @@ type InfoType string
 
 const (
 	// FileDescription 文件描述信息。
-	FileDescription  InfoType = "FileDescription"
+	FileDescription InfoType = "FileDescription"
 	// CompanyName 公司名称信息。
-	CompanyName      InfoType = "CompanyName"
+	CompanyName InfoType = "CompanyName"
 	// OriginalFileName 原始文件名信息。
 	OriginalFileName InfoType = "OriginalFileName"
 	// LegalCopyright 法律版权信息。
-	LegalCopyright   InfoType = "LegalCopyright"
+	LegalCopyright InfoType = "LegalCopyright"
 	// ProductName 产品名称信息。
-	ProductName      InfoType = "ProductName"
+	ProductName InfoType = "ProductName"
 	// ProductVersion 产品版本信息。
-	ProductVersion   InfoType = "ProductVersion"
+	ProductVersion InfoType = "ProductVersion"
 )
 
 // DirEntry 表示目录条目信息
@@ -57,9 +57,10 @@ type DirEntry struct {
 }
 
 // ListDir 列出指定目录下的所有条目
-//   path - 目录路径
-//   返回 - 目录条目列表
-//   返回 - 错误信息
+//
+//	path - 目录路径
+//	返回 - 目录条目列表
+//	返回 - 错误信息
 func ListDir(path string) ([]DirEntry, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {
@@ -83,8 +84,9 @@ func ListDir(path string) ([]DirEntry, error) {
 }
 
 // CreateTime 返回指定文件的创建时间戳（Unix 时间戳）。
-//   path - 目标文件路径。
-//   返回 - Unix 时间戳（秒），失败时返回错误。
+//
+//	path - 目标文件路径。
+//	返回 - Unix 时间戳（秒），失败时返回错误。
 func CreateTime(path string) (int64, error) {
 	var creationTime windows.Filetime
 	err := getFileTime(path, &creationTime, nil, nil)
@@ -95,8 +97,9 @@ func CreateTime(path string) (int64, error) {
 }
 
 // AccessTime 返回指定文件的最后访问时间戳（Unix 时间戳）。
-//   path - 目标文件路径。
-//   返回 - Unix 时间戳（秒），失败时返回错误。
+//
+//	path - 目标文件路径。
+//	返回 - Unix 时间戳（秒），失败时返回错误。
 func AccessTime(path string) (int64, error) {
 	var lastAccessTime windows.Filetime
 	err := getFileTime(path, nil, &lastAccessTime, nil)
@@ -107,8 +110,9 @@ func AccessTime(path string) (int64, error) {
 }
 
 // ModifyTime 返回指定文件的最后修改时间戳（Unix 时间戳）。
-//   path - 目标文件路径。
-//   返回 - Unix 时间戳（秒），失败时返回错误。
+//
+//	path - 目标文件路径。
+//	返回 - Unix 时间戳（秒），失败时返回错误。
 func ModifyTime(path string) (int64, error) {
 	var lastWriteTime windows.Filetime
 	err := getFileTime(path, nil, nil, &lastWriteTime)
@@ -204,10 +208,11 @@ func CopyCreationTime(src, dst string) error {
 }
 
 // Info 从文件中检索指定的版本信息字段。
-//   path           - 目标文件路径。
-//   infoType       - 要检索的版本信息类型（如 FileDescription、ProductName 等）。
-//   subTranslation - 可选的语言/代码页翻译字符串指针（nil 表示自动检测）。
-//   返回 - 查询到的版本信息字符串，失败时返回错误。
+//
+//	path           - 目标文件路径。
+//	infoType       - 要检索的版本信息类型（如 FileDescription、ProductName 等）。
+//	subTranslation - 可选的语言/代码页翻译字符串指针（nil 表示自动检测）。
+//	返回 - 查询到的版本信息字符串，失败时返回错误。
 func Info(path string, infoType InfoType, subTranslation *string) (string, error) {
 	versionInfoMu.Lock()
 	defer versionInfoMu.Unlock()
@@ -341,8 +346,9 @@ type VolumeInfo struct {
 }
 
 // Volumes 返回所有逻辑卷信息
-//	 返回 - 逻辑卷信息列表
-//	 返回 - 错误信息
+//
+//	返回 - 逻辑卷信息列表
+//	返回 - 错误信息
 func Volumes() ([]VolumeInfo, error) {
 	drives, err := windows.GetLogicalDrives()
 	if err != nil {
@@ -412,8 +418,9 @@ func (v FileVersion) String() string {
 }
 
 // VersionInfo 返回文件的四段式版本号。
-//   path - 目标文件路径。
-//   返回 - 版本号结构体，失败时返回错误。
+//
+//	path - 目标文件路径。
+//	返回 - 版本号结构体，失败时返回错误。
 func VersionInfo(path string) (FileVersion, error) {
 	versionInfo, err := getResourceVersionInfo(path)
 	if err != nil {
@@ -444,8 +451,9 @@ func VersionInfo(path string) (FileVersion, error) {
 }
 
 // Sha1 返回指定文件的 SHA1 哈希值（十六进制小写字符串）。
-//   path - 目标文件路径。
-//   返回 - 40 字符的 SHA1 十六进制字符串，失败时返回错误。
+//
+//	path - 目标文件路径。
+//	返回 - 40 字符的 SHA1 十六进制字符串，失败时返回错误。
 func Sha1(path string) (string, error) {
 	path = normalizePath(path)
 	f, err := os.Open(path)

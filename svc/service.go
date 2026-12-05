@@ -277,8 +277,8 @@ func Config(name string) (ServiceInfo, error) {
 	}
 
 	si := ServiceInfo{
-		Name:      name,
-		StartType: startTypeString(config.StartType),
+		Name:        name,
+		StartType:   startTypeString(config.StartType),
 		ServiceType: serviceTypeString(config.ServiceType),
 	}
 	if config.BinaryPathName != nil {

@@ -65,8 +65,8 @@ func TestExtractIconBytes_32x32Dimensions(t *testing.T) {
 	if len(data) < 22 {
 		t.Fatal("ICO data too short")
 	}
-	w := data[6]  // ICONDIRENTRY.Width
-	h := data[7]  // ICONDIRENTRY.Height
+	w := data[6] // ICONDIRENTRY.Width
+	h := data[7] // ICONDIRENTRY.Height
 	if w == 0 && h == 0 {
 		// 0 means 256x256 — valid but not what we requested (32x32)
 		// Just log it
@@ -76,4 +76,3 @@ func TestExtractIconBytes_32x32Dimensions(t *testing.T) {
 		// Don't fail — PrivateExtractIconsW may return closest match
 	}
 }
-

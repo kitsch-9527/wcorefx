@@ -5,11 +5,11 @@ package memscan
 // _OBJECT_ATTRIBUTES for 32-bit: no padding between fields.
 // ULONG_PTR = 4 bytes, so fields are packed without 4-byte gaps.
 type _OBJECT_ATTRIBUTES struct {
-	Length                uint32
-	RootDirectory         uintptr // 4 bytes on 386
-	ObjectName            uintptr // 4 bytes on 386
-	Attributes            uint32
-	SecurityDescriptor    uintptr // 4 bytes on 386
+	Length                   uint32
+	RootDirectory            uintptr // 4 bytes on 386
+	ObjectName               uintptr // 4 bytes on 386
+	Attributes               uint32
+	SecurityDescriptor       uintptr // 4 bytes on 386
 	SecurityQualityOfService uintptr // 4 bytes on 386
 }
 

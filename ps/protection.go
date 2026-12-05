@@ -14,15 +14,15 @@ import (
 type ProcessProtectionSigner uint8
 
 const (
-	SignerNone          ProcessProtectionSigner = 0
-	SignerAuthenticode  ProcessProtectionSigner = 1
-	SignerCodeGen       ProcessProtectionSigner = 2
-	SignerAntimalware   ProcessProtectionSigner = 3
-	SignerLsa           ProcessProtectionSigner = 4
-	SignerWindows       ProcessProtectionSigner = 5
-	SignerWinTcb        ProcessProtectionSigner = 6
-	SignerWinSystem     ProcessProtectionSigner = 7
-	SignerApp           ProcessProtectionSigner = 8
+	SignerNone         ProcessProtectionSigner = 0
+	SignerAuthenticode ProcessProtectionSigner = 1
+	SignerCodeGen      ProcessProtectionSigner = 2
+	SignerAntimalware  ProcessProtectionSigner = 3
+	SignerLsa          ProcessProtectionSigner = 4
+	SignerWindows      ProcessProtectionSigner = 5
+	SignerWinTcb       ProcessProtectionSigner = 6
+	SignerWinSystem    ProcessProtectionSigner = 7
+	SignerApp          ProcessProtectionSigner = 8
 )
 
 // ProcessProtection describes the protection level of a process (PPL).

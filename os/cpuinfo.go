@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	relationProcessorCore    = 0
-	allProcessorGroups  = 0xffff // ALL_PROCESSOR_GROUPS for GetActiveProcessorCount
+	relationProcessorCore = 0
+	allProcessorGroups    = 0xffff // ALL_PROCESSOR_GROUPS for GetActiveProcessorCount
 )
 
 // CPUInfo holds processor information.

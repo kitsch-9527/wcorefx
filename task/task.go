@@ -51,7 +51,7 @@ type TaskInfo struct {
 type taskXML struct {
 	RegistrationInfo *struct {
 		Author      string `xml:"Author"`
-			Description string `xml:"Description"`
+		Description string `xml:"Description"`
 	} `xml:"RegistrationInfo"`
 	Settings *struct {
 		Enabled string `xml:"Enabled"`
@@ -82,8 +82,9 @@ func taskDir() (string, error) {
 }
 
 // List 枚举所有计划任务
-//   返回 - 计划任务信息列表
-//   返回 - 错误信息
+//
+//	返回 - 计划任务信息列表
+//	返回 - 错误信息
 func List() ([]TaskInfo, error) {
 	dir, err := taskDir()
 	if err != nil {
@@ -93,9 +94,10 @@ func List() ([]TaskInfo, error) {
 }
 
 // ListFrom 枚举指定目录下的所有计划任务
-//   dir - 任务文件目录路径
-//   返回 - 计划任务信息列表
-//   返回 - 错误信息
+//
+//	dir - 任务文件目录路径
+//	返回 - 计划任务信息列表
+//	返回 - 错误信息
 func ListFrom(dir string) ([]TaskInfo, error) {
 	fi, err := os.Stat(dir)
 	if err != nil {
@@ -210,9 +212,10 @@ func normalizeName(root, path string) string {
 }
 
 // ParseXML 解析任务XML内容并返回任务信息
-//   data - 任务XML数据（UTF-8或UTF-16均可）
-//   返回 - 解析后的任务信息
-//   返回 - 错误信息
+//
+//	data - 任务XML数据（UTF-8或UTF-16均可）
+//	返回 - 解析后的任务信息
+//	返回 - 错误信息
 func ParseXML(data []byte) (*TaskInfo, error) {
 	return parseTaskXMLBytes(data)
 }

@@ -15,14 +15,14 @@ const (
 
 type systemModuleInfoEntry struct {
 	Reserved1       [2]uint64
-	ImageBase      uint64
-	ImageSize      uint32
-	Flags          uint32
-	LoadCount      uint16
-	LoadOrderIndex uint16
-	InitOrderIndex uint16
+	ImageBase       uint64
+	ImageSize       uint32
+	Flags           uint32
+	LoadCount       uint16
+	LoadOrderIndex  uint16
+	InitOrderIndex  uint16
 	InitOrderOffset uint16
-	FullPathName   [256]byte
+	FullPathName    [256]byte
 }
 
 type systemModuleInfo struct {

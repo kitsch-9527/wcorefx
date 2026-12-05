@@ -29,8 +29,8 @@ type Info struct {
 const (
 	sccaMagic = "\x53\x43\x43\x41" // "SCCA"
 
-	pf30Version = 0x1A // Windows 10+
-	pf10Version = 0x17 // Windows 8
+	pf30Version   = 0x1A // Windows 10+
+	pf10Version   = 0x17 // Windows 8
 	pf10v2Version = 0x1C // Windows 8.1
 )
 

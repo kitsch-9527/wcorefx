@@ -41,18 +41,18 @@ type FileSignature struct {
 // ── OID→HashAlgo 映射 ─────────────────────────────────────────────────────
 
 var oidToHashAlgo = map[string]string{
-	"1.3.14.3.2.26":               "sha1",
-	"1.3.14.3.2.29":               "sha1",
-	"2.16.840.1.101.3.4.2.1":     "sha256",
-	"2.16.840.1.101.3.4.2.2":     "sha384",
-	"2.16.840.1.101.3.4.2.3":     "sha512",
-	"2.16.840.1.101.3.4.2.4":     "sha224",
-	"1.2.840.113549.2.5":         "md5",
-	"1.2.840.113549.2.7":         "md5",
-	"1.2.840.10040.4.3":          "sha1",
-	"1.2.840.10045.4.3.2":        "sha256",
-	"1.2.840.10045.4.3.3":        "sha384",
-	"1.2.840.10045.4.3.4":        "sha512",
+	"1.3.14.3.2.26":          "sha1",
+	"1.3.14.3.2.29":          "sha1",
+	"2.16.840.1.101.3.4.2.1": "sha256",
+	"2.16.840.1.101.3.4.2.2": "sha384",
+	"2.16.840.1.101.3.4.2.3": "sha512",
+	"2.16.840.1.101.3.4.2.4": "sha224",
+	"1.2.840.113549.2.5":     "md5",
+	"1.2.840.113549.2.7":     "md5",
+	"1.2.840.10040.4.3":      "sha1",
+	"1.2.840.10045.4.3.2":    "sha256",
+	"1.2.840.10045.4.3.3":    "sha384",
+	"1.2.840.10045.4.3.4":    "sha512",
 }
 
 // ── Public API ────────────────────────────────────────────────────────────
@@ -98,14 +98,14 @@ func pointerByteSize() int {
 // cmsgSignerInfoOffsets precomputes byte offsets of CMSG_SIGNER_INFO fields
 // for a given pointer size.
 type cmsgSignerInfoOffsets struct {
-	IssuerCB     int
-	IssuerPB     int
-	SerialCB     int
-	SerialPB     int
-	HashOID      int
-	UnauthCAttr  int
-	UnauthRAttr  int
-	Size         int
+	IssuerCB    int
+	IssuerPB    int
+	SerialCB    int
+	SerialPB    int
+	HashOID     int
+	UnauthCAttr int
+	UnauthRAttr int
+	Size        int
 }
 
 func signerInfoOffsets(ps int) cmsgSignerInfoOffsets {

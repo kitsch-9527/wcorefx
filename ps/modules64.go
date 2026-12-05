@@ -160,9 +160,9 @@ func modules64(pid uint32) ([]ModuleInfo, error) {
 // queryPebAddress64 retrieves the 64-bit PEB base address via NtWow64QueryInformationProcess64.
 func queryPebAddress64(h syscall.Handle) (uint64, error) {
 	var pbi64 struct {
-		Reserved1       uint64
-		PebBaseAddress  uint64
-		Reserved2       [4]uint64
+		Reserved1      uint64
+		PebBaseAddress uint64
+		Reserved2      [4]uint64
 	}
 	err := callNtWow64QueryInfo(h, unsafe.Pointer(&pbi64), uint32(unsafe.Sizeof(pbi64)))
 	if err != nil {

@@ -29,7 +29,7 @@ const (
 type Severity int
 
 const (
-	SevInfo     Severity = iota
+	SevInfo Severity = iota
 	SevLow
 	SevMedium
 	SevHigh
@@ -80,13 +80,13 @@ type ShellcodeInfo struct {
 
 // PermissionIssue describes a detected memory permission anomaly.
 type PermissionIssue struct {
-	ProcessID        uint32
-	BaseAddress      uintptr
-	RegionSize       uintptr
-	ExpectedProtect  uint32
-	ActualProtect    uint32
-	IssueType        string
-	Severity         Severity
+	ProcessID       uint32
+	BaseAddress     uintptr
+	RegionSize      uintptr
+	ExpectedProtect uint32
+	ActualProtect   uint32
+	IssueType       string
+	Severity        Severity
 }
 
 // ScannerOption configures a ProcessScanner.
@@ -164,7 +164,7 @@ type ProcessScanner struct {
 // scanAllRegions enumerates all committed memory regions using direct syscalls.
 func (s *ProcessScanner) scanAllRegions() error {
 	addr := uintptr(0x10000) // user space minimum
-		maxAddr := defaultMaxAddr
+	maxAddr := defaultMaxAddr
 
 	for {
 		var mbi _MEMORY_BASIC_INFORMATION
@@ -275,13 +275,13 @@ func (s *ProcessScanner) AuditPermissions(ctx context.Context) ([]PermissionIssu
 			// Only flag if the change added execute permission
 			if !allocProt.HasExecute() && prot.HasExecute() {
 				issues = append(issues, PermissionIssue{
-					ProcessID:        s.pid,
-					BaseAddress:      r.BaseAddress,
-					RegionSize:       r.RegionSize,
-					ExpectedProtect:  r.AllocationProtect,
-					ActualProtect:    r.Protect,
-					IssueType:        "protect_escalation",
-					Severity:         SevCritical,
+					ProcessID:       s.pid,
+					BaseAddress:     r.BaseAddress,
+					RegionSize:      r.RegionSize,
+					ExpectedProtect: r.AllocationProtect,
+					ActualProtect:   r.Protect,
+					IssueType:       "protect_escalation",
+					Severity:        SevCritical,
 				})
 			}
 		}

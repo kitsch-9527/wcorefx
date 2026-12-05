@@ -16,14 +16,14 @@ import (
 )
 
 const (
-	waitTimeout  uint32 = 0x00000102
-	waitObject0  uint32 = 0x00000000
+	waitTimeout uint32 = 0x00000102
+	waitObject0 uint32 = 0x00000000
 )
 
 // kernel32 function addresses for remote thread execution.
 // Lazily resolved via LoadLibrary+GetProcAddress (no x/sys/windows dependency).
 var (
-	kernel32Once   sync.Once
+	kernel32Once     sync.Once
 	loadLibraryWAddr uintptr
 	freeLibraryAddr  uintptr
 )

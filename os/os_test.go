@@ -301,11 +301,11 @@ func TestDosErrorMsg(t *testing.T) {
 		code  uint32
 		known bool
 	}{
-		{code: 0, known: true},          // ERROR_SUCCESS
-		{code: 2, known: true},          // ERROR_FILE_NOT_FOUND
-		{code: 5, known: true},          // ERROR_ACCESS_DENIED
-		{code: 87, known: true},         // ERROR_INVALID_PARAMETER
-		{code: 999999, known: false},    // unknown code
+		{code: 0, known: true},       // ERROR_SUCCESS
+		{code: 2, known: true},       // ERROR_FILE_NOT_FOUND
+		{code: 5, known: true},       // ERROR_ACCESS_DENIED
+		{code: 87, known: true},      // ERROR_INVALID_PARAMETER
+		{code: 999999, known: false}, // unknown code
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprintf("code_%d", tt.code), func(t *testing.T) {

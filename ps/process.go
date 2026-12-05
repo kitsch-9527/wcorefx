@@ -16,10 +16,10 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 )
 
-
 // List 返回所有正在运行的进程列表
-//   返回 - 进程条目列表
-//   返回 - 错误信息
+//
+//	返回 - 进程条目列表
+//	返回 - 错误信息
 func List() ([]windows.ProcessEntry32, error) {
 	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
@@ -46,9 +46,10 @@ func List() ([]windows.ProcessEntry32, error) {
 }
 
 // Find 根据可执行文件名（模糊匹配）查找进程
-//   name - 可执行文件名（支持模糊匹配）
-//   返回 - 匹配的进程条目列表
-//   返回 - 错误信息
+//
+//	name - 可执行文件名（支持模糊匹配）
+//	返回 - 匹配的进程条目列表
+//	返回 - 错误信息
 func Find(name string) ([]windows.ProcessEntry32, error) {
 	procs, err := List()
 	if err != nil {
@@ -95,9 +96,10 @@ func getBasicInfo(h windows.Handle) (windows.PROCESS_BASIC_INFORMATION, error) {
 }
 
 // CommandLine 返回指定PID进程的命令行参数
-//   pid - 进程ID
-//   返回 - 命令行参数字符串
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 命令行参数字符串
+//	返回 - 错误信息
 func CommandLine(pid uint32) (string, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, pid)
 	if err != nil {
@@ -137,9 +139,10 @@ func CommandLine(pid uint32) (string, error) {
 }
 
 // MemoryInfo 返回指定PID进程的内存计数器信息
-//   pid - 进程ID
-//   返回 - 进程内存计数器信息
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 进程内存计数器信息
+//	返回 - 错误信息
 func MemoryInfo(pid uint32) (nttypes.ProcessMemoryCounters, error) {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
@@ -150,9 +153,10 @@ func MemoryInfo(pid uint32) (nttypes.ProcessMemoryCounters, error) {
 }
 
 // HandleCount 返回指定PID进程的句柄数量
-//   pid - 进程ID
-//   返回 - 当前句柄数
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 当前句柄数
+//	返回 - 错误信息
 func HandleCount(pid uint32) (uint32, error) {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
@@ -168,9 +172,10 @@ func HandleCount(pid uint32) (uint32, error) {
 }
 
 // Times 返回指定PID进程的时间信息
-//   pid - 进程ID
-//   返回 - 进程时间信息（创建时间、退出时间、内核态时间、用户态时间）
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 进程时间信息（创建时间、退出时间、内核态时间、用户态时间）
+//	返回 - 错误信息
 func Times(pid uint32) (ProcessTimes, error) {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
@@ -192,9 +197,10 @@ func Times(pid uint32) (ProcessTimes, error) {
 }
 
 // Path 返回指定PID进程的可执行文件路径
-//   pid - 进程ID
-//   返回 - 可执行文件完整路径
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 可执行文件完整路径
+//	返回 - 错误信息
 func Path(pid uint32) (string, error) {
 	if pid == 0 {
 		return "System Idle Process", nil
@@ -227,10 +233,11 @@ func Path(pid uint32) (string, error) {
 }
 
 // User 返回指定PID进程所属的域\用户名
-//   pid - 进程ID
-//   返回 - 域名
-//   返回 - 用户名
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 域名
+//	返回 - 用户名
+//	返回 - 错误信息
 func User(pid uint32) (domain, username string, err error) {
 	token, err := openToken(pid)
 	if err != nil {
@@ -260,8 +267,9 @@ func lookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
 }
 
 // IsTerminated 检查指定PID的进程是否已终止
-//   pid - 进程ID
-//   返回 - 已终止返回true，否则返回false
+//
+//	pid - 进程ID
+//	返回 - 已终止返回true，否则返回false
 func IsTerminated(pid uint32) bool {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
@@ -277,8 +285,9 @@ func IsTerminated(pid uint32) bool {
 }
 
 // ParentID 返回指定PID进程的父进程ID
-//   pid - 进程ID
-//   返回 - 父进程ID，获取失败返回0
+//
+//	pid - 进程ID
+//	返回 - 父进程ID，获取失败返回0
 func ParentID(pid uint32) uint32 {
 	h, err := openWithMinimalAccess(pid)
 	if err != nil {
@@ -294,9 +303,10 @@ func ParentID(pid uint32) uint32 {
 }
 
 // SessionID 返回指定PID进程的会话ID
-//   pid - 进程ID
-//   返回 - 会话ID
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 会话ID
+//	返回 - 错误信息
 func SessionID(pid uint32) (uint32, error) {
 	var sessionID uint32
 	err := windows.ProcessIdToSessionId(pid, &sessionID)
@@ -325,9 +335,10 @@ func Exists(pid uint32) (bool, error) {
 }
 
 // Modules 返回指定PID进程加载的模块列表
-//   pid - 进程ID
-//   返回 - 已加载模块信息列表
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 已加载模块信息列表
+//	返回 - 错误信息
 func Modules(pid uint32) ([]ModuleInfo, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, pid)
 	if err != nil {
@@ -387,9 +398,10 @@ func Modules(pid uint32) ([]ModuleInfo, error) {
 }
 
 // FindByPath 根据可执行文件路径查找进程PID（不区分大小写）
-//   path - 可执行文件完整路径
-//   返回 - 匹配的PID列表
-//   返回 - 错误信息
+//
+//	path - 可执行文件完整路径
+//	返回 - 匹配的PID列表
+//	返回 - 错误信息
 func FindByPath(path string) ([]uint32, error) {
 	procs, err := List()
 	if err != nil {

@@ -10,9 +10,10 @@ import (
 )
 
 // Threads 返回指定进程的所有线程
-//   pid - 进程ID
-//   返回 - 线程信息列表
-//   返回 - 错误信息
+//
+//	pid - 进程ID
+//	返回 - 线程信息列表
+//	返回 - 错误信息
 func Threads(pid uint32) ([]ThreadInfo, error) {
 	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, pid)
 	if err != nil {
@@ -31,9 +32,9 @@ func Threads(pid uint32) ([]ThreadInfo, error) {
 	for {
 		if te.OwnerProcessID == pid {
 			threads = append(threads, ThreadInfo{
-				ID:           te.ThreadID,
-				OwnerPID:     te.OwnerProcessID,
-				BasePri: te.BasePri,
+				ID:       te.ThreadID,
+				OwnerPID: te.OwnerProcessID,
+				BasePri:  te.BasePri,
 			})
 		}
 		err = windows.Thread32Next(h, &te)

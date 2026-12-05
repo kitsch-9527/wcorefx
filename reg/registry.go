@@ -90,8 +90,9 @@ func OpenKeyWithFlags(p string, desiredAccess uint32) (registry.Key, error) {
 }
 
 // CheckPath 检查注册表路径是否存在
-//   p - 完整的注册表路径（如HKLM\Software\Microsoft）
-//   返回 - 路径存在返回true，否则返回false
+//
+//	p - 完整的注册表路径（如HKLM\Software\Microsoft）
+//	返回 - 路径存在返回true，否则返回false
 func CheckPath(p string) bool {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -106,10 +107,11 @@ func CheckPath(p string) bool {
 }
 
 // GetValue 获取注册表字符串值
-//   p - 完整的注册表路径
-//   key - 注册表项名称
-//   返回 - 字符串值
-//   返回 - 错误信息
+//
+//	p - 完整的注册表路径
+//	key - 注册表项名称
+//	返回 - 字符串值
+//	返回 - 错误信息
 func GetValue(p string, key string) (string, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -128,9 +130,10 @@ func GetValue(p string, key string) (string, error) {
 }
 
 // EnumValues 枚举指定注册表路径下的所有值
-//   p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
-//   返回 - 值信息列表
-//   返回 - 错误信息
+//
+//	p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
+//	返回 - 值信息列表
+//	返回 - 错误信息
 func EnumValues(p string) ([]ValueInfo, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -192,9 +195,10 @@ func EnumValues(p string) ([]ValueInfo, error) {
 }
 
 // EnumSubKeys 枚举指定注册表路径下的所有子键
-//   p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
-//   返回 - 子键名称列表
-//   返回 - 错误信息
+//
+//	p - 完整的注册表路径（如 HKLM\Software\Microsoft\Windows\CurrentVersion\Run）
+//	返回 - 子键名称列表
+//	返回 - 错误信息
 func EnumSubKeys(p string) ([]string, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
@@ -214,10 +218,11 @@ func EnumSubKeys(p string) ([]string, error) {
 }
 
 // SetString 设置注册表字符串值 (REG_SZ)。
-//   path  - 完整的注册表路径（如 HKLM\Software\MyKey）
-//   key   - 值名称
-//   value - 要设置的字符串值
-//   返回 - 错误信息
+//
+//	path  - 完整的注册表路径（如 HKLM\Software\MyKey）
+//	key   - 值名称
+//	value - 要设置的字符串值
+//	返回 - 错误信息
 func SetString(path, key, value string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -232,10 +237,11 @@ func SetString(path, key, value string) error {
 }
 
 // SetDWORD 设置注册表 DWORD 值 (REG_DWORD)。
-//   path  - 完整的注册表路径
-//   key   - 值名称
-//   value - 要设置的 DWORD 值
-//   返回 - 错误信息
+//
+//	path  - 完整的注册表路径
+//	key   - 值名称
+//	value - 要设置的 DWORD 值
+//	返回 - 错误信息
 func SetDWORD(path, key string, value uint32) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -250,8 +256,9 @@ func SetDWORD(path, key string, value uint32) error {
 }
 
 // CreateKey 创建注册表键。
-//   path - 完整的注册表路径
-//   返回 - 错误信息
+//
+//	path - 完整的注册表路径
+//	返回 - 错误信息
 func CreateKey(path string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -266,8 +273,9 @@ func CreateKey(path string) error {
 }
 
 // DeleteKey 删除注册表键及其所有子键。
-//   path - 完整的注册表路径
-//   返回 - 错误信息
+//
+//	path - 完整的注册表路径
+//	返回 - 错误信息
 func DeleteKey(path string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {
@@ -281,9 +289,10 @@ func DeleteKey(path string) error {
 }
 
 // DeleteValue 删除注册表值。
-//   path - 完整的注册表路径
-//   key  - 要删除的值名称
-//   返回 - 错误信息
+//
+//	path - 完整的注册表路径
+//	key  - 要删除的值名称
+//	返回 - 错误信息
 func DeleteValue(path, key string) error {
 	rootKey, subPath, err := parsePath(path)
 	if err != nil {

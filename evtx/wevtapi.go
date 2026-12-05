@@ -42,12 +42,12 @@ const (
 type EvtSubscribeFlag uint32
 
 const (
-	EvtSubscribeToFutureEvents          EvtSubscribeFlag = 1
-	EvtSubscribeStartAtOldestRecord     EvtSubscribeFlag = 2
-	EvtSubscribeStartAfterBookmark      EvtSubscribeFlag = 3
-	EvtSubscribeOriginMask              EvtSubscribeFlag = 0x3
-	EvtSubscribeTolerateQueryErrors     EvtSubscribeFlag = 0x1000
-	EvtSubscribeStrict                  EvtSubscribeFlag = 0x10000
+	EvtSubscribeToFutureEvents      EvtSubscribeFlag = 1
+	EvtSubscribeStartAtOldestRecord EvtSubscribeFlag = 2
+	EvtSubscribeStartAfterBookmark  EvtSubscribeFlag = 3
+	EvtSubscribeOriginMask          EvtSubscribeFlag = 0x3
+	EvtSubscribeTolerateQueryErrors EvtSubscribeFlag = 0x1000
+	EvtSubscribeStrict              EvtSubscribeFlag = 0x10000
 )
 
 // EvtRenderFlag 定义渲染内容类型。
@@ -87,11 +87,11 @@ const (
 type EvtQueryFlag uint32
 
 const (
-	EvtQueryChannelPath          EvtQueryFlag = 0x1
-	EvtQueryFilePath             EvtQueryFlag = 0x2
-	EvtQueryForwardDirection     EvtQueryFlag = 0x100
-	EvtQueryReverseDirection     EvtQueryFlag = 0x200
-	EvtQueryTolerateQueryErrors  EvtQueryFlag = 0x1000
+	EvtQueryChannelPath         EvtQueryFlag = 0x1
+	EvtQueryFilePath            EvtQueryFlag = 0x2
+	EvtQueryForwardDirection    EvtQueryFlag = 0x100
+	EvtQueryReverseDirection    EvtQueryFlag = 0x200
+	EvtQueryTolerateQueryErrors EvtQueryFlag = 0x1000
 )
 
 // EvtOpenLogFlag 定义打开日志的类型。
@@ -118,7 +118,7 @@ const (
 type EvtSystemPropertyID uint32
 
 const (
-	EvtSystemProviderName         EvtSystemPropertyID = iota
+	EvtSystemProviderName EvtSystemPropertyID = iota
 	EvtSystemProviderGuid
 	EvtSystemEventID
 	EvtSystemQualifiers
@@ -143,30 +143,30 @@ const (
 type EvtVariantType uint32
 
 const (
-	EvtVarTypeNull    EvtVariantType = 0
-	EvtVarTypeString  EvtVariantType = 1
-	EvtVarTypeSByte   EvtVariantType = 2
-	EvtVarTypeByte    EvtVariantType = 3
-	EvtVarTypeInt16   EvtVariantType = 4
-	EvtVarTypeUInt16  EvtVariantType = 5
-	EvtVarTypeInt32   EvtVariantType = 6
-	EvtVarTypeUInt32  EvtVariantType = 7
-	EvtVarTypeInt64   EvtVariantType = 8
-	EvtVarTypeUInt64  EvtVariantType = 9
-	EvtVarTypeSingle  EvtVariantType = 10
-	EvtVarTypeDouble  EvtVariantType = 11
-	EvtVarTypeBoolean EvtVariantType = 12
-	EvtVarTypeBinary  EvtVariantType = 13
-	EvtVarTypeGuid    EvtVariantType = 14
-	EvtVarTypeSizeT   EvtVariantType = 15
-	EvtVarTypeFileTime EvtVariantType = 16
-	EvtVarTypeSysTime EvtVariantType = 17
-	EvtVarTypeSid     EvtVariantType = 18
-	EvtVarTypeHexInt32 EvtVariantType = 19
-	EvtVarTypeHexInt64 EvtVariantType = 20
+	EvtVarTypeNull      EvtVariantType = 0
+	EvtVarTypeString    EvtVariantType = 1
+	EvtVarTypeSByte     EvtVariantType = 2
+	EvtVarTypeByte      EvtVariantType = 3
+	EvtVarTypeInt16     EvtVariantType = 4
+	EvtVarTypeUInt16    EvtVariantType = 5
+	EvtVarTypeInt32     EvtVariantType = 6
+	EvtVarTypeUInt32    EvtVariantType = 7
+	EvtVarTypeInt64     EvtVariantType = 8
+	EvtVarTypeUInt64    EvtVariantType = 9
+	EvtVarTypeSingle    EvtVariantType = 10
+	EvtVarTypeDouble    EvtVariantType = 11
+	EvtVarTypeBoolean   EvtVariantType = 12
+	EvtVarTypeBinary    EvtVariantType = 13
+	EvtVarTypeGuid      EvtVariantType = 14
+	EvtVarTypeSizeT     EvtVariantType = 15
+	EvtVarTypeFileTime  EvtVariantType = 16
+	EvtVarTypeSysTime   EvtVariantType = 17
+	EvtVarTypeSid       EvtVariantType = 18
+	EvtVarTypeHexInt32  EvtVariantType = 19
+	EvtVarTypeHexInt64  EvtVariantType = 20
 	EvtVarTypeEvtHandle EvtVariantType = 32
-	EvtVarTypeEvtXml  EvtVariantType = 35
-	EvtVariantTypeMask EvtVariantType = 0x7f
+	EvtVarTypeEvtXml    EvtVariantType = 35
+	EvtVariantTypeMask  EvtVariantType = 0x7f
 	EvtVariantTypeArray EvtVariantType = 128
 )
 
@@ -177,10 +177,10 @@ type EvtVariant struct {
 	Type  EvtVariantType
 }
 
-func (v EvtVariant) ValueAsUint64() uint64 { return *(*uint64)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint32() uint32 { return *(*uint32)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint16() uint16 { return *(*uint16)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint8() uint8   { return *(*uint8)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint64() uint64   { return *(*uint64)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint32() uint32   { return *(*uint32)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint16() uint16   { return *(*uint16)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint8() uint8     { return *(*uint8)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsUintPtr() uintptr { return *(*uintptr)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsFloat32() float32 { return *(*float32)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsFloat64() float64 { return *(*float64)(unsafe.Pointer(&v.Value)) }
@@ -189,7 +189,7 @@ func (v EvtVariant) ValueAsFloat64() float64 { return *(*float64)(unsafe.Pointer
 type EvtPublisherMetadataPropertyID uint32
 
 const (
-	EvtPublisherMetadataPublisherGuid           EvtPublisherMetadataPropertyID = iota
+	EvtPublisherMetadataPublisherGuid EvtPublisherMetadataPropertyID = iota
 	EvtPublisherMetadataResourceFilePath
 	EvtPublisherMetadataParameterFilePath
 	EvtPublisherMetadataMessageFilePath
@@ -224,7 +224,7 @@ const (
 type EvtEventMetadataPropertyID uint32
 
 const (
-	EventMetadataEventID        EvtEventMetadataPropertyID = iota
+	EventMetadataEventID EvtEventMetadataPropertyID = iota
 	EventMetadataEventVersion
 	EventMetadataEventChannel
 	EventMetadataEventLevel
@@ -248,7 +248,7 @@ var _ io.Closer = EvtObjectArrayPropertyHandle(0)
 type EventLevel uint16
 
 const (
-	EVENTLOG_LOGALWAYS_LEVEL   EventLevel = iota
+	EVENTLOG_LOGALWAYS_LEVEL EventLevel = iota
 	EVENTLOG_CRITICAL_LEVEL
 	EVENTLOG_ERROR_LEVEL
 	EVENTLOG_WARNING_LEVEL
@@ -277,12 +277,11 @@ func (et EventLevel) String() string {
 type EVT_EXPORTLOG_FLAGS uint32
 
 const (
-	EvtExportLogChannelPath          EVT_EXPORTLOG_FLAGS = 0x1
-	EvtExportLogFilePath             EVT_EXPORTLOG_FLAGS = 0x2
-	EvtExportLogTolerateQueryErrors  EVT_EXPORTLOG_FLAGS = 0x1000
-	EvtExportLogOverwrite            EVT_EXPORTLOG_FLAGS = 0x2000
+	EvtExportLogChannelPath         EVT_EXPORTLOG_FLAGS = 0x1
+	EvtExportLogFilePath            EVT_EXPORTLOG_FLAGS = 0x2
+	EvtExportLogTolerateQueryErrors EVT_EXPORTLOG_FLAGS = 0x1000
+	EvtExportLogOverwrite           EVT_EXPORTLOG_FLAGS = 0x2000
 )
-
 
 func evtClearLog(session EvtHandle, channelPath, targetFilePath *uint16, flags uint32) error {
 	return winapi.ProcEvtClearLog.Call(
@@ -318,11 +317,12 @@ func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags E
 }
 
 // ExportLog 将事件日志导出到指定的 .evtx 文件。
-//   session        - 会话句柄，0 表示本地会话。
-//   path           - 通道名称（如 "System"、"Security"）或 .evtx 文件的完整路径。
-//   targetFilePath - 导出的目标 .evtx 文件路径。
-//   query          - 查询条件 XML，为空时导出所有事件。
-//   flags          - 导出标志，指定 path 参数的类型和其他选项。
+//
+//	session        - 会话句柄，0 表示本地会话。
+//	path           - 通道名称（如 "System"、"Security"）或 .evtx 文件的完整路径。
+//	targetFilePath - 导出的目标 .evtx 文件路径。
+//	query          - 查询条件 XML，为空时导出所有事件。
+//	flags          - 导出标志，指定 path 参数的类型和其他选项。
 func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_EXPORTLOG_FLAGS) error {
 	pathPtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {

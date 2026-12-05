@@ -32,12 +32,12 @@ const maxPath = 260
 // --- Priority class constants ---
 
 const (
-	aboveNormalPriorityClass  = 0x00008000
-	belowNormalPriorityClass  = 0x00004000
-	highPriorityClass         = 0x00000080
-	idlePriorityClass         = 0x00000040
-	normalPriorityClass       = 0x00000020
-	realtimePriorityClass     = 0x00000100
+	aboveNormalPriorityClass = 0x00008000
+	belowNormalPriorityClass = 0x00004000
+	highPriorityClass        = 0x00000080
+	idlePriorityClass        = 0x00000040
+	normalPriorityClass      = 0x00000020
+	realtimePriorityClass    = 0x00000100
 )
 
 var priorityClassMap = map[uintptr]int32{

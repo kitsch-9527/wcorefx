@@ -13,11 +13,11 @@ import (
 type MiniDumpType uint32
 
 const (
-	MiniDumpNormal            MiniDumpType = 0
-	MiniDumpWithFullMemory    MiniDumpType = 0x2
-	MiniDumpWithHandleData    MiniDumpType = 0x400
+	MiniDumpNormal              MiniDumpType = 0
+	MiniDumpWithFullMemory      MiniDumpType = 0x2
+	MiniDumpWithHandleData      MiniDumpType = 0x400
 	MiniDumpWithUnloadedModules MiniDumpType = 0x80
-	MiniDumpWithFullMemoryInfo MiniDumpType = 0x800
+	MiniDumpWithFullMemoryInfo  MiniDumpType = 0x800
 )
 
 // MiniDump writes a minidump of the specified process to the specified file.

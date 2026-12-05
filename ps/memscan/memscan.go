@@ -61,7 +61,7 @@ type _CLIENT_ID struct {
 
 const (
 	processQueryInformation = 0x0400
-	processVMRead          = 0x0010
+	processVMRead           = 0x0010
 )
 
 // ScanRegions enumerates committed memory regions via direct syscalls.

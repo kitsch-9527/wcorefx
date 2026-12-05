@@ -9,10 +9,12 @@ import (
 )
 
 // NtOpenProcess issues a direct NtOpenProcess syscall.
-//   handlePtr: receives the process handle
-//   access: desired access mask (e.g. PROCESS_VM_READ)
-//   objAttr: pointer to OBJECT_ATTRIBUTES (can be zeroed with Length set)
-//   clientId: pointer to CLIENT_ID (UniqueProcess = pid)
+//
+//	handlePtr: receives the process handle
+//	access: desired access mask (e.g. PROCESS_VM_READ)
+//	objAttr: pointer to OBJECT_ATTRIBUTES (can be zeroed with Length set)
+//	clientId: pointer to CLIENT_ID (UniqueProcess = pid)
+//
 // Returns NTSTATUS (negative = error).
 func NtOpenProcess(handlePtr unsafe.Pointer, access uint32, objAttr unsafe.Pointer, clientId unsafe.Pointer) int32
 

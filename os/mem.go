@@ -28,7 +28,6 @@ type performanceInformation struct {
 	threadCount       uint32
 }
 
-
 // SwapMemory holds paging file (swap) information.
 type SwapMemory struct {
 	Total       uint64

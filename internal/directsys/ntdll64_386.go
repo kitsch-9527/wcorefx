@@ -34,10 +34,10 @@ import (
 
 // lazily resolved WoW64 helper function addresses.
 var (
-	_wow64ReadProc uintptr
+	_wow64ReadProc      uintptr
 	_wow64QueryInfoProc uintptr
-	_wow64Handle    uintptr // cached handle to current process for WoW64 reads
-	_wow64InitOnce  bool
+	_wow64Handle        uintptr // cached handle to current process for WoW64 reads
+	_wow64InitOnce      bool
 )
 
 func ensureWow64Procs() {

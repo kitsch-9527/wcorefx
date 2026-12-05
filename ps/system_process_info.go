@@ -58,9 +58,9 @@ func EnumPids() ([]uint32, error) {
 //   - On 32-bit OS (Intel/ARM arch) → all processes are 32-bit → returns false.
 //   - On 64-bit OS:
 //     a) If OpenProcess succeeds → use Is32BitProcess(h) (NtQueryInformationProcess
-//        with ProcessWow64Information). On 64-bit native, returns false (not WoW64).
+//     with ProcessWow64Information). On 64-bit native, returns false (not WoW64).
 //     b) If OpenProcess fails → 64-bit process (blocked by WoW64 layer).
-//        This is the primary detection path from a 32-bit WoW64 caller.
+//     This is the primary detection path from a 32-bit WoW64 caller.
 func Is64BitProcess(pid uint32) (bool, error) {
 	if processorArchitecture == processorArchitectureIntel ||
 		processorArchitecture == processorArchitectureArm {
@@ -123,40 +123,40 @@ func SystemProcessInfo() ([]ProcessSysInfo, error) {
 // SYSTEM_PROCESS_INFORMATION (Vista+). The XP layout has the same
 // byte offsets for all fields starting from CreateTime.
 type systemProcessInfo struct {
-	NextEntryOffset               uint32
-	NumberOfThreads               uint32
-	WorkingSetPrivateSize         int64
-	HardFaultCount                uint32
-	NumberOfThreadsHighWatermark  uint32
-	CycleTime                     uint64
-	CreateTime                    int64
-	UserTime                      int64
-	KernelTime                    int64
-	ImageName                     nttypes.UnicodeString
-	BasePriority                  int32
-	UniqueProcessId               uintptr
-	InheritedFromUniqueProcessId  uintptr
-	HandleCount                   uint32
-	SessionId                     uint32
-	UniqueProcessKey              uintptr
-	PeakVirtualSize               uintptr
-	VirtualSize                   uintptr
-	PageFaultCount                uint32
-	PeakWorkingSetSize            uintptr
-	WorkingSetSize                uintptr
-	QuotaPeakPagedPoolUsage       uintptr
-	QuotaPagedPoolUsage           uintptr
-	QuotaPeakNonPagedPoolUsage    uintptr
-	QuotaNonPagedPoolUsage        uintptr
-	PagefileUsage                 uintptr
-	PeakPagefileUsage             uintptr
-	PrivatePageCount              uintptr
-	ReadOperationCount            int64
-	WriteOperationCount           int64
-	OtherOperationCount           int64
-	ReadTransferCount             int64
-	WriteTransferCount            int64
-	OtherTransferCount            int64
+	NextEntryOffset              uint32
+	NumberOfThreads              uint32
+	WorkingSetPrivateSize        int64
+	HardFaultCount               uint32
+	NumberOfThreadsHighWatermark uint32
+	CycleTime                    uint64
+	CreateTime                   int64
+	UserTime                     int64
+	KernelTime                   int64
+	ImageName                    nttypes.UnicodeString
+	BasePriority                 int32
+	UniqueProcessId              uintptr
+	InheritedFromUniqueProcessId uintptr
+	HandleCount                  uint32
+	SessionId                    uint32
+	UniqueProcessKey             uintptr
+	PeakVirtualSize              uintptr
+	VirtualSize                  uintptr
+	PageFaultCount               uint32
+	PeakWorkingSetSize           uintptr
+	WorkingSetSize               uintptr
+	QuotaPeakPagedPoolUsage      uintptr
+	QuotaPagedPoolUsage          uintptr
+	QuotaPeakNonPagedPoolUsage   uintptr
+	QuotaNonPagedPoolUsage       uintptr
+	PagefileUsage                uintptr
+	PeakPagefileUsage            uintptr
+	PrivatePageCount             uintptr
+	ReadOperationCount           int64
+	WriteOperationCount          int64
+	OtherOperationCount          int64
+	ReadTransferCount            int64
+	WriteTransferCount           int64
+	OtherTransferCount           int64
 }
 
 const sizeOfSystemProcessInfo = unsafe.Sizeof(systemProcessInfo{})

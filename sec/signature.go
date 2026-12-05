@@ -300,11 +300,11 @@ func decodeGenTimeFromContentInfo(data []byte) string {
 // decodeGenTime decodes TSTInfo SEQUENCE and returns genTime as RFC3339.
 func decodeGenTime(data []byte) string {
 	var tsi struct {
-		Version         int
-		Policy          asn1.ObjectIdentifier
-		MessageImprint  asn1.RawValue
-		SerialNumber    asn1.RawValue
-		GenTime         time.Time `asn1:"generalized"`
+		Version        int
+		Policy         asn1.ObjectIdentifier
+		MessageImprint asn1.RawValue
+		SerialNumber   asn1.RawValue
+		GenTime        time.Time `asn1:"generalized"`
 	}
 	asn1.Unmarshal(data, &tsi) //nolint:errcheck — GenTime may have fractional seconds that trigger asn1 round-trip warning
 	if tsi.GenTime.IsZero() {

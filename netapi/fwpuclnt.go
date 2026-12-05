@@ -54,7 +54,7 @@ type ProviderID windows.GUID
 type FwpmFilterFlags uint32
 
 const (
-	FwpmFilterFlagsPersistent              FwpmFilterFlags = 1 << iota
+	FwpmFilterFlagsPersistent FwpmFilterFlags = 1 << iota
 	FwpmFilterFlagsBootTime
 	FwpmFilterFlagsHasProviderContext
 	FwpmFilterFlagsClearActionRight

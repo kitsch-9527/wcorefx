@@ -30,11 +30,11 @@ func TestParseEntry_Valid(t *testing.T) {
 	// Simulate a 24-byte UserAssist entry with RunCount=42, known FILETIME,
 	// FocusCount=5, FocusTime=3000
 	data := make([]byte, 24)
-	binary.LittleEndian.PutUint32(data[0:4], 42)           // RunCount
-	binary.LittleEndian.PutUint32(data[4:8], 0x12345678)   // LastRun Low
-	binary.LittleEndian.PutUint32(data[8:12], 0x0ABCDEF0)  // LastRun High
-	binary.LittleEndian.PutUint32(data[12:16], 5)           // FocusCount
-	binary.LittleEndian.PutUint32(data[16:20], 3000)        // FocusTime
+	binary.LittleEndian.PutUint32(data[0:4], 42)          // RunCount
+	binary.LittleEndian.PutUint32(data[4:8], 0x12345678)  // LastRun Low
+	binary.LittleEndian.PutUint32(data[8:12], 0x0ABCDEF0) // LastRun High
+	binary.LittleEndian.PutUint32(data[12:16], 5)         // FocusCount
+	binary.LittleEndian.PutUint32(data[16:20], 3000)      // FocusTime
 
 	entry := parseEntry(data, "HRZR_PGYFRFFVBA", "{GUID}")
 	if entry.RunCount != 42 {
@@ -77,12 +77,12 @@ func TestRot13(t *testing.T) {
 		input    string
 		expected string
 	}{
-		{"UEME_CTLSESSION", "HRZR_PGYFRFFVBA"},         // round-trip
-		{"HRZR_PGYFRFFVBA", "UEME_CTLSESSION"},           // round-trip
+		{"UEME_CTLSESSION", "HRZR_PGYFRFFVBA"}, // round-trip
+		{"HRZR_PGYFRFFVBA", "UEME_CTLSESSION"}, // round-trip
 		{"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "NOPQRSTUVWXYZABCDEFGHIJKLM"},
 		{"abcdefghijklmnopqrstuvwxyz", "nopqrstuvwxyzabcdefghijklm"},
-		{"123!@#", "123!@#"},                              // non-alpha unchanged
-		{"", ""},                                          // empty string
+		{"123!@#", "123!@#"}, // non-alpha unchanged
+		{"", ""},             // empty string
 	}
 	for _, tt := range tests {
 		got := rot13(tt.input)

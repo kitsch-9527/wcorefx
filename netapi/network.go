@@ -76,15 +76,15 @@ type RouteEntry struct {
 }
 
 const (
-	AF_INET                  = 2
-	AF_INET6                 = 23
-	TCP_TABLE_OWNER_PID_ALL  = 5
-	UDP_TABLE_OWNER_PID      = 1
+	AF_INET                 = 2
+	AF_INET6                = 23
+	TCP_TABLE_OWNER_PID_ALL = 5
+	UDP_TABLE_OWNER_PID     = 1
 )
 
 // MibTCPState 常量定义 TCP 连接状态枚举值。
 const (
-	MibTCPStateClosed      = iota + 1
+	MibTCPStateClosed = iota + 1
 	MibTCPStateListen
 	MibTCPStateSynSent
 	MibTCPStateSynRcvd
@@ -289,7 +289,8 @@ func udpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 }
 
 // WfpCallouts 枚举所有 WFP 标注。
-//   session - 可选的 WFP 会话；省略时自动创建并关闭。
+//
+//	session - 可选的 WFP 会话；省略时自动创建并关闭。
 func WfpCallouts(session ...*WfpSession) ([]FwpmCallout, error) {
 	if len(session) > 0 {
 		return session[0].Callouts()
@@ -303,7 +304,8 @@ func WfpCallouts(session ...*WfpSession) ([]FwpmCallout, error) {
 }
 
 // WfpFilters 枚举所有 WFP 过滤器。
-//   session - 可选的 WFP 会话；省略时自动创建并关闭。
+//
+//	session - 可选的 WFP 会话；省略时自动创建并关闭。
 func WfpFilters(session ...*WfpSession) ([]FwpmFilter, error) {
 	if len(session) > 0 {
 		return session[0].Filters()
