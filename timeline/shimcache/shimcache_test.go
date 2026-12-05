@@ -4,6 +4,7 @@ package shimcache
 
 import (
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -132,5 +133,12 @@ func TestParseBlobTestdata(t *testing.T) {
 	}
 	if entries[0].Path != "notepad.exe" {
 		t.Errorf("Path = %q, want %q", entries[0].Path, "notepad.exe")
+	}
+}
+
+func TestParseFromHiveUnsupported(t *testing.T) {
+	_, err := ParseFromHive(`C:\Windows\System32\config\SYSTEM`)
+	if !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("ParseFromHive() error = %v, want ErrUnsupported", err)
 	}
 }

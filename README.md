@@ -30,6 +30,20 @@ It is not a toolkit for hiding from endpoint protection. Earlier versions
 carried obfuscated API names, a direct syscall path and a DLL injector;
 v1.1.0 removed them, and the library does not load code into other processes.
 
+## Not implemented yet
+
+A call whose result the library cannot produce reports its state instead of
+returning a wrong answer:
+
+- `dns.Cache` reports `ErrLayout` until the package reads the layout of the
+  version of Windows that it runs on.
+- `timeline/srum.Parse` reports `ErrUnsupported`; the package has no ESE
+  parser.
+- `timeline/amcache.Parse` reads the live registry only; it does not parse an
+  offline `Amcache.hve`.
+- `timeline/shimcache.ParseFromHive` reports `ErrUnsupported`.
+- `timeline/shellbags` reports the BagMRU slot path, not a file system path.
+
 ## Packages
 
 | Package | What it reads or does |
@@ -48,7 +62,7 @@ v1.1.0 removed them, and the library does not load code into other processes.
 | [`dns`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/dns) | the cache of the resolver, whose table Windows does not document |
 | [`task`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/task) | the scheduled tasks |
 | [`wmi`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/wmi) | the classes of Windows Management Instrumentation |
-| [`timeline`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/timeline) | USB, BAM, UserAssist, LNK, Prefetch, Shimcache, Shellbags, Amcache and SRUM artifacts |
+| `timeline/*` | USB, BAM, UserAssist, LNK, Prefetch, Shimcache, Shellbags, Amcache and SRUM artifacts |
 
 ## Quick start
 
@@ -88,10 +102,12 @@ GOOS=windows GOARCH=amd64  // native 64-bit builds
 A 32-bit binary reads a 64-bit process through the `NtWow64*` calls of the
 ntdll of 64-bit Windows: its modules, its memory and its command line.
 
-The module declares Go 1.24 in `go.mod` and stays at the language level of Go
-1.20, so that the community `go1.20-nt51` toolchain of
-[BieHDC/go-backports](https://github.com/BieHDC/go-backports) can build it for
-Windows XP. Programs of the official Go toolchain do not run on Windows XP.
+The module declares Go 1.20 in `go.mod` and requires `golang.org/x/sys`
+v0.30.0, the last release of that module whose `go.mod` accepts Go 1.20, so
+the community `go1.20-nt51` toolchain of
+[BieHDC/go-backports](https://github.com/BieHDC/go-backports) builds it for
+Windows XP as it is. The official Go toolchain 1.20 and later build it too;
+programs of the official Go toolchain do not run on Windows XP.
 
 ## Supported versions of Windows
 
@@ -99,7 +115,9 @@ Windows XP. Programs of the official Go toolchain do not run on Windows XP.
 - Windows XP: the packages whose calls exist there, built with the community
   toolchain. A call that the version lacks returns an error that matches
   `ErrUnsupported` of its package instead of crashing.
-- Windows 7: the timeline packages, which read the artifacts that it wrote.
+- Windows 7: the timeline packages that read the artifacts that it wrote
+  (USB, UserAssist, Shellbags, LNK, Prefetch and Shimcache); BAM needs
+  Windows 10 1809, and Amcache and SRUM need Windows 8.
 
 CI runs the tests on Windows Server 2025 for 386 and amd64, with the race
 detector on amd64.
@@ -151,6 +169,16 @@ MIT, as [LICENSE](LICENSE) states.
 它不是用来躲开终端防护的工具。早期版本带有混淆的 API 名、直接系统调用和 DLL
 注入，`v1.1.0` 已删除；本库不会把代码加载进其他进程。
 
+## 尚未实现
+
+无法给出结果的调用会报告状态，而不是返回错误的数据：
+
+- `dns.Cache` 在读到当前 Windows 版本的表布局之前返回 `ErrLayout`；
+- `timeline/srum.Parse` 返回 `ErrUnsupported`，尚无 ESE 解析器；
+- `timeline/amcache.Parse` 只读 live registry，不解析离线 `Amcache.hve`；
+- `timeline/shimcache.ParseFromHive` 返回 `ErrUnsupported`；
+- `timeline/shellbags` 返回 BagMRU 槽位路径，不是文件系统路径。
+
 ## 包一览
 
 | 包 | 读取或执行的内容 |
@@ -169,7 +197,7 @@ MIT, as [LICENSE](LICENSE) states.
 | `dns` | 解析器缓存（Windows 未公开其表结构） |
 | `task` | 计划任务 |
 | `wmi` | Windows Management Instrumentation 的类 |
-| `timeline` | USB、BAM、UserAssist、LNK、Prefetch、Shimcache、Shellbags、Amcache、SRUM |
+| `timeline/*` | USB、BAM、UserAssist、LNK、Prefetch、Shimcache、Shellbags、Amcache、SRUM |
 
 ## 快速上手
 
@@ -196,16 +224,20 @@ GOOS=windows GOARCH=amd64  // 原生 64 位
 32 位进程通过 64 位 Windows ntdll 的 `NtWow64*` 调用读取 64 位进程的模块、内存和
 命令行。
 
-`go.mod` 声明 Go 1.24，代码保持在 Go 1.20 语言级别，以便社区的
+`go.mod` 声明 Go 1.20，并依赖 `golang.org/x/sys` v0.30.0（该模块最后一个接受
+Go 1.20 的版本），因此社区的
 [BieHDC/go-backports](https://github.com/BieHDC/go-backports) `go1.20-nt51`
-工具链为 Windows XP 构建。官方 Go 工具链生成的程序不能在 XP 上运行。
+工具链可直接为 Windows XP 构建。官方 Go 1.20 及以后的工具链也能构建；官方 Go
+工具链生成的程序不能在 XP 上运行。
 
 ## 支持的 Windows 版本
 
 - Windows Vista 及以后：全部包。
 - Windows XP：用上述社区工具链构建后，调用在 XP 上存在的包；版本缺失的 API 返回
   可用 `errors.Is` 匹配该包 `ErrUnsupported` 的错误，而不是崩溃。
-- Windows 7：timeline 各包读取它写下的痕迹。
+- Windows 7：读取它写下的痕迹的 timeline 包（USB、UserAssist、Shellbags、
+  LNK、Prefetch、Shimcache）；BAM 需要 Windows 10 1809，Amcache 与 SRUM 需要
+  Windows 8。
 
 CI 在 Windows Server 2025 上运行 386 与 amd64 的测试，amd64 另开 race 检测。
 

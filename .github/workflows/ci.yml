@@ -25,7 +25,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          # The generator pinned in internal/winapi/mksyscall.go needs a
+          # newer toolchain than the Go 1.20 that go.mod declares.
+          go-version: stable
       - name: gofmt
         run: |
           files="$(gofmt -l .)"
@@ -67,20 +69,9 @@ jobs:
           # The source stays at the Go 1.20 level for the toolchains that
           # still target Windows XP. A compiler of that version is the only
           # check that covers the standard library as well as the language.
-          # Go 1.20 accepts just a two-part go directive and refuses to
-          # compile a module that declares a newer Go version, so the
-          # directive is lowered here, in this module and in a copy of
-          # golang.org/x/sys, whose code builds with Go 1.20.
-          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' go.mod
+          # The module and golang.org/x/sys declare Go 1.20, so this
+          # toolchain builds the tree as it is.
           go="${RUNNER_TEMP}/go1.20/go/bin/go"
-          export GOFLAGS=-mod=mod
-          "${go}" mod download golang.org/x/sys
-          xsys="${RUNNER_TEMP}/xsys"
-          mkdir -p "${xsys}"
-          cp -r "$("${go}" list -m -f '{{.Dir}}' golang.org/x/sys)/." "${xsys}/"
-          chmod -R u+w "${xsys}"
-          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' "${xsys}/go.mod"
-          "${go}" mod edit -replace "golang.org/x/sys=${xsys}"
           for arch in 386 amd64; do
             export GOOS=windows GOARCH="${arch}"
             "${go}" build ./...
@@ -124,6 +115,8 @@ jobs:
         include:
           - goarch: "386"
             go: stable
+          - goarch: "386"
+            go: "1.20.14"
           - goarch: amd64
             go: "1.24.0"
           - goarch: amd64

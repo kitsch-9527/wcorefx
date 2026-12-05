@@ -2,12 +2,18 @@
 
 package amcache
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	entries, err := Parse(`C:\Windows\appcompat\Programs\Amcache.hve`)
 	if err != nil {
-		t.Skipf("Amcache.hve not accessible: %v", err)
+		if errors.Is(err, ErrUnsupported) {
+			t.Skipf("the live registry does not expose Amcache: %v", err)
+		}
+		t.Fatalf("Parse() failed: %v", err)
 	}
 	t.Logf("Found %d Amcache entries", len(entries))
 	for _, e := range entries {

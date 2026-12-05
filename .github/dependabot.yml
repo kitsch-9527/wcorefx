@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # v0.31.0 and later require Go 1.23, which the Go 1.20 toolchain of
+      # Windows XP cannot build.
+      - dependency-name: "golang.org/x/sys"
+        versions: [">= 0.31.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

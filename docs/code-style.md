@@ -37,9 +37,9 @@ Because loop variables are shared between iterations, copy them
 CI builds, vets and compiles the tests with Go 1.20.14 for both
 architectures to catch slips. `-gcflags=-lang=go1.20` with a newer toolchain
 is not enough for that, because it restricts the language but not the
-standard library. Go 1.20 refuses to compile a module that declares a newer
-Go version, and `golang.org/x/sys` declares Go 1.24, so the job lowers the
-declaration in a copy of it.
+standard library. The module declares Go 1.20 and requires
+`golang.org/x/sys` v0.30.0, whose `go.mod` accepts Go 1.20, so the job
+builds the tree as it is.
 
 **Formatting.** `gofmt` output is mandatory. Imports go in three groups, in
 this order: the standard library, third-party packages, then this module.
@@ -53,7 +53,10 @@ go away.
 
 **Generated code.** Files whose header says `Code generated ... DO NOT EDIT.`
 are produced by `go generate ./...` and are never edited by hand. CI runs
-`go generate` and fails if the result differs from what is committed.
+`go generate` and fails if the result differs from what is committed. The
+generator pinned in `internal/winapi/mksyscall.go` needs a newer toolchain
+than Go 1.20; the generated file is committed, so a Go 1.20 build does not
+run it.
 
 **Line endings and artifacts.** Text files are stored and checked out with
 LF line endings (`.gitattributes`). Compiled binaries, IDE settings and
