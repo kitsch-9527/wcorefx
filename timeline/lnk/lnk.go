@@ -177,154 +177,133 @@ func skipLinkTargetIDList(r *bytes.Reader) error {
 	return nil
 }
 
-// parseLinkInfo parses the LinkInfo structure and populates the Info fields.
+// linkInfoHeader holds the fields of the LinkInfo structure that say where
+// the rest of it lies. The offsets count from the start of the structure.
+type linkInfoHeader struct {
+	size                    uint32
+	headerSize              uint32
+	flags                   uint32
+	volumeID                uint32
+	localBasePath           uint32
+	commonNetRelLink        uint32
+	commonPathSuffix        uint32
+	localBasePathUnicode    uint32
+	commonPathSuffixUnicode uint32
+}
+
+// readLinkInfoHeader reads the fields of the LinkInfo structure that the
+// reader points at.
+func readLinkInfoHeader(r *bytes.Reader) (linkInfoHeader, error) {
+	var h linkInfoHeader
+	fields := []struct {
+		name     string
+		field    *uint32
+		extended bool
+	}{
+		{"the size", &h.size, false},
+		{"the size of the header", &h.headerSize, false},
+		{"the flags", &h.flags, false},
+		{"the offset of the volume", &h.volumeID, false},
+		{"the offset of the local base path", &h.localBasePath, false},
+		{"the offset of the network link", &h.commonNetRelLink, false},
+		{"the offset of the common path suffix", &h.commonPathSuffix, false},
+		{"the offset of the Unicode local base path", &h.localBasePathUnicode, true},
+		{"the offset of the Unicode common path suffix", &h.commonPathSuffixUnicode, true},
+	}
+	for _, f := range fields {
+		// The Unicode offsets exist in the header that Windows Vista
+		// introduced; an older header ends before them.
+		if f.extended && h.headerSize <= 0x1C {
+			continue
+		}
+		if err := binary.Read(r, binary.LittleEndian, f.field); err != nil {
+			return linkInfoHeader{}, fmt.Errorf("read %s of the link information: %w", f.name, err)
+		}
+	}
+	if h.size < 0x1C {
+		return linkInfoHeader{}, fmt.Errorf("the link information takes %d bytes, and its header at least 28", h.size)
+	}
+	return h, nil
+}
+
+// parseLinkInfo parses the LinkInfo structure and fills the fields of info
+// that it records.
 func parseLinkInfo(r *bytes.Reader, info *Info) error {
-	linkInfoStart, err := r.Seek(0, io.SeekCurrent)
+	start, err := r.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return err
 	}
-
-	var linkInfoSize uint32
-	if err := binary.Read(r, binary.LittleEndian, &linkInfoSize); err != nil {
-		return fmt.Errorf("read LinkInfo size: %w", err)
-	}
-	if linkInfoSize < 0x1C {
-		return fmt.Errorf("LinkInfo too small: %d", linkInfoSize)
-	}
-
-	var linkInfoHeaderSize uint32
-	if err := binary.Read(r, binary.LittleEndian, &linkInfoHeaderSize); err != nil {
-		return fmt.Errorf("read LinkInfo header size: %w", err)
-	}
-
-	var linkInfoFlags uint32
-	if err := binary.Read(r, binary.LittleEndian, &linkInfoFlags); err != nil {
-		return fmt.Errorf("read LinkInfo flags: %w", err)
-	}
-
-	var volumeIDOffset uint32
-	if err := binary.Read(r, binary.LittleEndian, &volumeIDOffset); err != nil {
-		return fmt.Errorf("read VolumeID offset: %w", err)
-	}
-
-	var localBasePathOffset uint32
-	if err := binary.Read(r, binary.LittleEndian, &localBasePathOffset); err != nil {
-		return fmt.Errorf("read LocalBasePath offset: %w", err)
-	}
-
-	var commonNetRelLinkOffset uint32
-	if err := binary.Read(r, binary.LittleEndian, &commonNetRelLinkOffset); err != nil {
-		return fmt.Errorf("read CommonNetworkRelativeLink offset: %w", err)
-	}
-
-	var commonPathSuffixOffset uint32
-	if err := binary.Read(r, binary.LittleEndian, &commonPathSuffixOffset); err != nil {
-		return fmt.Errorf("read CommonPathSuffix offset: %w", err)
-	}
-
-	// v4 LinkInfo header (linkInfoHeaderSize > 0x1C) has additional Unicode offsets
-	var localBasePathOffsetUnicode uint32
-	var commonPathSuffixOffsetUnicode uint32
-	if linkInfoHeaderSize > 0x1C {
-		if err := binary.Read(r, binary.LittleEndian, &localBasePathOffsetUnicode); err != nil {
-			return fmt.Errorf("read LocalBasePathOffsetUnicode: %w", err)
-		}
-		if err := binary.Read(r, binary.LittleEndian, &commonPathSuffixOffsetUnicode); err != nil {
-			return fmt.Errorf("read CommonPathSuffixOffsetUnicode: %w", err)
-		}
-		// Skip any remaining LinkInfo header bytes beyond the extended fields
-		if linkInfoHeaderSize > 0x24 {
-			if _, err := r.Seek(linkInfoStart+int64(linkInfoHeaderSize), io.SeekStart); err != nil {
-				return err
-			}
-		}
-	}
-
-	// VolumeIDAndLocalBasePath flag (bit 0) indicates VolumeID, LocalBasePath,
-	// and CommonPathSuffix fields are present and valid.
-	if linkInfoFlags&0x01 != 0 {
-		// Read VolumeID to extract VolumeSerialNumber
-		if volumeIDOffset > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(volumeIDOffset), io.SeekStart); err != nil {
-				return err
-			}
-			var volumeIDSize uint32
-			if err := binary.Read(r, binary.LittleEndian, &volumeIDSize); err != nil {
-				return fmt.Errorf("read VolumeID size: %w", err)
-			}
-			if volumeIDSize >= 12 {
-				var driveType uint32
-				if err := binary.Read(r, binary.LittleEndian, &driveType); err != nil {
-					return fmt.Errorf("read DriveType: %w", err)
-				}
-				var volumeSerial uint32
-				if err := binary.Read(r, binary.LittleEndian, &volumeSerial); err != nil {
-					return fmt.Errorf("read VolumeSerialNumber: %w", err)
-				}
-				info.VolumeSerial = volumeSerial
-			}
-		}
-
-		// Read LocalBasePath string
-		if localBasePathOffset > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(localBasePathOffset), io.SeekStart); err != nil {
-				return err
-			}
-			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
-				info.TargetPath = s
-			}
-		}
-
-		// Try LocalBasePathUnicode (v4+) if ANSI path was empty
-		if info.TargetPath == "" && localBasePathOffsetUnicode > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(localBasePathOffsetUnicode), io.SeekStart); err != nil {
-				return err
-			}
-			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
-				info.TargetPath = s
-			}
-		}
-
-		// If LocalBasePath was not available, try CommonPathSuffix (ANSI)
-		if info.TargetPath == "" && commonPathSuffixOffset > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(commonPathSuffixOffset), io.SeekStart); err != nil {
-				return err
-			}
-			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
-				info.TargetPath = s
-			}
-		}
-
-		// Try CommonPathSuffixUnicode (v4+) as final fallback
-		if info.TargetPath == "" && commonPathSuffixOffsetUnicode > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(commonPathSuffixOffsetUnicode), io.SeekStart); err != nil {
-				return err
-			}
-			if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
-				info.TargetPath = s
-			}
-		}
-	}
-
-	// CommonNetworkRelativeLink flag (bit 1) indicates the
-	// CommonNetworkRelativeLink field is present and valid.
-	if linkInfoFlags&0x02 != 0 {
-		// Read MachineID from CommonNetworkRelativeLink
-		if commonNetRelLinkOffset > 0 {
-			if _, err := r.Seek(linkInfoStart+int64(commonNetRelLinkOffset), io.SeekStart); err != nil {
-				return err
-			}
-			if s, err := readCommonNetworkRelativeLink(r); err == nil && s != "" {
-				info.MachineID = s
-			}
-		}
-	}
-
-	// Position the reader after the entire LinkInfo structure
-	if _, err := r.Seek(linkInfoStart+int64(linkInfoSize), io.SeekStart); err != nil {
+	h, err := readLinkInfoHeader(r)
+	if err != nil {
 		return err
 	}
-	return nil
+	// The header can carry fields that this package does not read.
+	if _, err := r.Seek(start+int64(h.headerSize), io.SeekStart); err != nil {
+		return err
+	}
+
+	// The first flag says that the volume and the local base path are
+	// present, and the second that the link records a network path.
+	if h.flags&0x01 != 0 {
+		if serial := h.volumeSerial(r, start); serial != 0 {
+			info.VolumeSerial = serial
+		}
+		if path := h.targetPath(r, start); path != "" {
+			info.TargetPath = path
+		}
+	}
+	if h.flags&0x02 != 0 && h.commonNetRelLink > 0 {
+		if _, err := r.Seek(start+int64(h.commonNetRelLink), io.SeekStart); err == nil {
+			if machine, err := readCommonNetworkRelativeLink(r); err == nil {
+				info.MachineID = machine
+			}
+		}
+	}
+
+	// The strings of the structure that follow use the reader again.
+	_, err = r.Seek(start+int64(h.size), io.SeekStart)
+	return err
+}
+
+// volumeSerial returns the serial number of the volume that the link was
+// written on, or zero when the structure does not record it.
+func (h linkInfoHeader) volumeSerial(r *bytes.Reader, start int64) uint32 {
+	if h.volumeID == 0 {
+		return 0
+	}
+	if _, err := r.Seek(start+int64(h.volumeID), io.SeekStart); err != nil {
+		return 0
+	}
+	var size, driveType, serial uint32
+	if err := binary.Read(r, binary.LittleEndian, &size); err != nil || size < 12 {
+		return 0
+	}
+	if err := binary.Read(r, binary.LittleEndian, &driveType); err != nil {
+		return 0
+	}
+	if err := binary.Read(r, binary.LittleEndian, &serial); err != nil {
+		return 0
+	}
+	return serial
+}
+
+// targetPath returns the path that the structure records, trying the local
+// base path first and the common path suffix after it. A link of Windows
+// Vista and later records the path in Unicode, and an older one as ANSI,
+// which the strings of this structure share.
+func (h linkInfoHeader) targetPath(r *bytes.Reader, start int64) string {
+	for _, offset := range []uint32{h.localBasePath, h.localBasePathUnicode, h.commonPathSuffix, h.commonPathSuffixUnicode} {
+		if offset == 0 {
+			continue
+		}
+		if _, err := r.Seek(start+int64(offset), io.SeekStart); err != nil {
+			continue
+		}
+		if s, err := readNullTerminatedUTF16(r); err == nil && s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // readCommonNetworkRelativeLink parses the CommonNetworkRelativeLink structure
