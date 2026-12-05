@@ -166,12 +166,12 @@ func (m *processMemory) environmentBlock() ([]byte, error) {
 			// The read stopped at the address itself, so a smaller one can
 			// still reach the memory.
 			if request == 1 {
-				return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", address)
+				return nil, fmt.Errorf("read the environment at %#x: %w", address, err)
 			}
 			request /= 2
 		}
 		if request == 0 && len(block) == 0 {
-			return nil, fmt.Errorf("read the environment at %#x: the memory of the process ends there", m.environment)
+			return nil, fmt.Errorf("read the environment at %#x: the read returned no byte", m.environment)
 		}
 	}
 	return nil, fmt.Errorf("the environment has no end within %d bytes", maxSize)
