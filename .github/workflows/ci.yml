@@ -107,6 +107,9 @@ jobs:
   test:
     name: Test windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}
     runs-on: windows-latest
+    env:
+      # The race detector needs cgo and a C toolchain, which the image has.
+      CGO_ENABLED: ${{ matrix.race && '1' || '0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -153,5 +156,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -ne 0 ]; then
             cat test.log
+            # The annotations of the check show what failed, so that a reader
+            # finds the failing tests without opening the log.
+            {
+              if grep -q '^=== RUN' test.log; then
+                grep -E '^(--- FAIL|FAIL|panic:|WARNING: DATA RACE)|^ +[A-Za-z0-9_./-]+_test\.go:[0-9]+:' test.log | head -n 120
+              else
+                # No test ran: the cause lies at the start of the log.
+                head -n 80 test.log
+              fi
+            } | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | head -c 6000 > failures.txt
+            echo "::error title=go test exited with code ${status}::$(cat failures.txt)"
           fi
           exit "$status"
