@@ -157,15 +157,19 @@ jobs:
           if [ "$status" -ne 0 ]; then
             cat test.log
             # The annotations of the check show what failed, so that a reader
-            # finds the failing tests without opening the log.
-            {
-              if grep -q '^=== RUN' test.log; then
-                grep -E '^(--- FAIL|FAIL|panic:|WARNING: DATA RACE)|^ +[A-Za-z0-9_./-]+_test\.go:[0-9]+:' test.log | head -n 120
-              else
-                # No test ran: the cause lies at the start of the log.
-                head -n 80 test.log
-              fi
-            } | sed 's/%/%25/g; s/\r/%0D/g' | tr '\n' '\r' | sed 's/\r/%0A/g' | head -c 6000 > failures.txt
-            echo "::error title=go test exited with code ${status}::$(cat failures.txt)"
+            # finds the failing tests without opening the log. The shell runs
+            # with pipefail, so no command may write into a closed pipe.
+            if grep -q '^=== RUN' test.log; then
+              grep -E '^(--- FAIL|FAIL|panic:|WARNING: DATA RACE)' test.log > summary.txt || true
+              grep -E '^ +[A-Za-z0-9_./-]+_test\.go:[0-9]+:|^panic:|^\s+/|^goroutine ' test.log > details.txt || true
+            else
+              # No test ran: the cause lies at the start of the log.
+              awk 'NR <= 40' test.log > summary.txt
+              awk 'NR <= 120' test.log > details.txt
+            fi
+            # An annotation is one line: % and line breaks are escaped.
+            encode() { sed 's/%/%25/g; s/\r//g' "$1" | awk '{ printf "%s%%0A", $0 }' | cut -c1-6000; }
+            echo "::error title=go test exited with code ${status}::$(encode summary.txt)"
+            echo "::error title=Output of the failing tests::$(encode details.txt)"
           fi
           exit "$status"
