@@ -22,10 +22,14 @@ import (
 // 64-bit view, OR KEY_WOW64_64KEY into the desired access mask.
 //
 //	// A 32-bit process opens the 64-bit SOFTWARE key
-//	k, err := registry.OpenKeyWithFlags(path, winreg.QUERY_VALUE|registry.KEY_WOW64_64KEY)
+//	k, err := registry.OpenKeyWithFlags(path, registry.QUERY_VALUE|registry.KEY_WOW64_64KEY)
 //
 // On native 32-bit Windows these flags are ignored.
 const KEY_WOW64_64KEY = windows.KEY_WOW64_64KEY
+
+// QUERY_VALUE is the right to read the values of a key, for the callers of
+// OpenKeyWithFlags that select the view of the registry.
+const QUERY_VALUE = windows.QUERY_VALUE
 
 // ValueInfo is a value of the registry.
 type ValueInfo struct {
