@@ -1,0 +1,45 @@
+//go:build windows
+
+package process
+
+import (
+	"fmt"
+	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
+)
+
+// Windows 返回所有顶层窗口列表
+func Windows() ([]WindowInfo, error) {
+	var wins []WindowInfo
+	cb := syscall.NewCallback(func(hwnd uintptr, lparam uintptr) uintptr {
+		var buf [512]uint16
+		var classBuf [256]uint16
+
+		winapi.ProcGetWindowTextW.CallRet(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+		title := windows.UTF16ToString(buf[:])
+
+		winapi.ProcGetClassNameW.CallRet(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
+		className := windows.UTF16ToString(classBuf[:])
+
+		visible, _ := winapi.ProcIsWindowVisible.CallRet(hwnd)
+
+		wins = append(wins, WindowInfo{
+			HWND:      hwnd,
+			Title:     title,
+			ClassName: className,
+			Visible:   visible != 0,
+		})
+		return 1
+	})
+
+	r1, _ := winapi.ProcEnumWindows.CallRet(cb, 0)
+	if r1 == 0 {
+		return nil, fmt.Errorf("EnumWindows failed")
+	}
+
+	return wins, nil
+}

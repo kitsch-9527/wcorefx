@@ -14,8 +14,8 @@ import (
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
-	"github.com/kitsch-9527/wcorefx/ps"
-	"github.com/kitsch-9527/wcorefx/ps/memscan"
+	"github.com/kitsch-9527/wcorefx/process"
+	"github.com/kitsch-9527/wcorefx/process/memscan"
 	"golang.org/x/sys/windows"
 )
 
@@ -31,7 +31,7 @@ func main() {
 	if *pid > 0 {
 		scanProcess(uint32(*pid))
 	} else {
-		procs, err := ps.List()
+		procs, err := process.List()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "List processes failed: %v\n", err)
 			os.Exit(1)
@@ -42,7 +42,7 @@ func main() {
 		fmt.Println(strings.Repeat("-", 66))
 		for _, p := range procs {
 			bitness := getBitness(p.ProcessID)
-			ppid := ps.ParentID(p.ProcessID)
+			ppid := process.ParentID(p.ProcessID)
 			name := windows.UTF16ToString(p.ExeFile[:])
 			fmt.Printf("%-8d %-6s %-6d %s\n", p.ProcessID, bitness, ppid, name)
 		}
@@ -89,7 +89,7 @@ func getBitness(pid uint32) string {
 func scanProcess(pid uint32) {
 	fmt.Printf("\n--- Basic Info ---\n")
 
-	mods, err := ps.Modules(pid)
+	mods, err := process.Modules(pid)
 	if err == nil {
 		fmt.Printf("Modules: %d\n", len(mods))
 		for _, m := range mods {
@@ -104,7 +104,7 @@ func scanProcess(pid uint32) {
 		fmt.Printf("Modules: %v\n", err)
 	}
 
-	cmdline, err := ps.CommandLine(pid)
+	cmdline, err := process.CommandLine(pid)
 	if err == nil {
 		fmt.Printf("CmdLine: %s\n", cmdline)
 	} else {

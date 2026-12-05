@@ -61,8 +61,10 @@ only computes constants; anything that can fail runs lazily on first use.
 ## 2. Packages and files
 
 **Package names** are lowercase, single, complete words and do not collide
-with the standard library or with `golang.org/x/sys`: `process`, not `ps`;
-`sysinfo`, not `os`.
+with the standard library: `process`, not `ps`; `sysinfo`, not `os`. One
+package shares its name with a package it wraps, `registry`, because that
+is what callers look for; a program that needs both imports one of them
+under an alias.
 
 **One domain per package.** Code that several packages need belongs in
 `internal/`. Packages outside `internal/` form the public API and may only

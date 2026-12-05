@@ -104,8 +104,8 @@ A 32-bit process on 64-bit Windows has `C:\Windows\System32\` redirected to
 use `Sysnative`:
 
 - `internal/winapi/wow64.go` — `IsWow64()` and `NormalizeSystemPath()`
-- `fs/wow64.go` — `NormalizePath()`, the public wrapper
-- `fs/file.go` and `sec/signature.go` normalize paths before opening system files
+- `file/wow64.go` — `NormalizePath()`, the public wrapper
+- `file/file.go` and `security/signature.go` normalize paths before opening system files
 
 ### Commands
 

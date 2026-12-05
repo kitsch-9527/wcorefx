@@ -19,31 +19,31 @@ WCoreFx —— Windows 系统核心框架库（Go）。"W" 代表 Windows，"Cor
 
 | 包 | 功能领域 | 核心能力 |
 |----|---------|---------|
-| [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、内存扫描¹、文件解锁 |
-| [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
-| [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
-| [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
-| [reg](#reg--注册表模块) | 注册表 | 路径检查、值读写、键枚举、子项管理（支持 HKLM/HKCU 等根键缩写） |
+| [sysinfo](#sysinfo--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、CPU、内存、主机信息 |
+| [process](#process--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌、I/O、suspend/resume、terminate、minidump、PPL、内存扫描¹、文件解锁 |
+| [security](#security--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
+| [file](#file--文件模块) | 文件信息 | 文件时间戳、版本资源、目录操作、SHA1 哈希、磁盘 I/O |
+| [kernel](#kernel--对象模块) | 内核对象 | 设备驱动枚举、内核模块、对象目录、NT 路径转换 |
+| [registry](#registry--注册表模块) | 注册表 | 路径检查、值读写、键枚举、子项管理（支持 HKLM/HKCU 等根键缩写） |
 | [dns](#dns--dns-缓存模块) | DNS | DNS 缓存枚举（类型 A/AAAA 记录） |
-| [svc](#svc--服务模块) | 服务管理 | 服务列表查询、状态检查、配置信息 |
+| [service](#service--服务模块) | 服务管理 | 服务列表查询、状态检查、配置信息 |
 | [task](#task--计划任务模块) | 计划任务 | 任务列表枚举、XML 解析 |
 | [wmi](#wmi--wmi-查询模块) | WMI | WMI 连接、动态查询、结构化查询、预定义类型查询 |
-| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数、NDIS 驱动枚举 |
-| [pe](#pe--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
+| [network](#network--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、网络接口、ARP/路由、I/O 计数、NDIS 驱动枚举 |
+| [pefile](#pefile--pe-解析模块) | PE 解析 | PE32/PE32+ 头部、节表、导入表、导出表 |
 | [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
 | [timeline](#timeline--取证时间线模块) | 取证时间线 | USB 设备历史、BAM、UserAssist、LNK 解析、Prefetch、ShimCache、ShellBags、AmCache、SRUM。最低 Windows 7 兼容 |
 
-> ¹ 内存扫描相关功能位于 `ps/memscan` 子包（含 shellcode 检测、权限审计）。
+> ¹ 内存扫描相关功能位于 `process/memscan` 子包（含 shellcode 检测、权限审计）。
 
 ---
 
-## os — 系统信息模块
+## sysinfo — 系统信息模块
 
 提供 Windows 操作系统版本、用户、目录、环境变量和运行状态信息。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/os"
+import "github.com/kitsch-9527/wcorefx/sysinfo"
 ```
 
 | 函数 | 说明 |
@@ -90,14 +90,14 @@ import "github.com/kitsch-9527/wcorefx/os"
 
 ---
 
-## ps — 进程模块
+## process — 进程模块
 
 提供进程枚举、查询和诊断信息（支持从 386/WoW64 读取 64 位进程数据）。
 
 > **跨位数支持**：`Modules(pid)` 在 386 构建下自动回退到 64-bit PEB 链遍历（通过 `NtWow64QueryInformationProcess64` + `NtWow64ReadVirtualMemory64`），可枚举 64 位目标进程的全部模块。命令⾏、内存扫描等功能同样支持。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/ps"
+import "github.com/kitsch-9527/wcorefx/process"
 ```
 
 | 函数 | 说明 |
@@ -137,16 +137,16 @@ import "github.com/kitsch-9527/wcorefx/ps"
 - MiniDumpType — 转储类型
 - FileOwnerEntry — 文件句柄持有者
 
-内存扫描功能位于 `ps/memscan` 子包（内存区域枚举、权限审计、inline hook 与 shellcode 检测）。
+内存扫描功能位于 `process/memscan` 子包（内存区域枚举、权限审计、inline hook 与 shellcode 检测）。
 
 ---
 
-## sec — 安全模块
+## security — 安全模块
 
 提供权限提升、令牌操作、数字签名验证等安全相关功能。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/sec"
+import "github.com/kitsch-9527/wcorefx/security"
 ```
 
 | 函数 | 说明 |
@@ -174,12 +174,12 @@ import "github.com/kitsch-9527/wcorefx/sec"
 
 ---
 
-## fs — 文件模块
+## file — 文件模块
 
 提供文件时间戳、版本资源信息、目录操作、文件哈希和磁盘 I/O 功能。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/fs"
+import "github.com/kitsch-9527/wcorefx/file"
 ```
 
 | 函数 | 说明 |
@@ -208,12 +208,12 @@ import "github.com/kitsch-9527/wcorefx/fs"
 
 ---
 
-## obj — 对象模块
+## kernel — 对象模块
 
 提供内核对象查询功能。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/obj"
+import "github.com/kitsch-9527/wcorefx/kernel"
 ```
 
 | 函数 | 说明 |
@@ -227,12 +227,12 @@ import "github.com/kitsch-9527/wcorefx/obj"
 
 ---
 
-## reg — 注册表模块
+## registry — 注册表模块
 
 提供 Windows 注册表读写功能，支持所有标准根键缩写。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/reg"
+import "github.com/kitsch-9527/wcorefx/registry"
 ```
 
 支持的根键：`HKLM` / `HKCU` / `HKU` / `HKCR` / `HKCC`（含全称和缩写）
@@ -268,12 +268,12 @@ import "github.com/kitsch-9527/wcorefx/dns"
 
 ---
 
-## netapi — 网络模块
+## network — 网络模块
 
 提供 TCP/UDP 端点查询、Windows Filtering Platform 枚举、网络接口和路由信息。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/netapi"
+import "github.com/kitsch-9527/wcorefx/network"
 ```
 
 | 函数 | 说明 |
@@ -316,12 +316,12 @@ WFP 底层函数（`fwpuclnt.go`）：
 
 ---
 
-## pe — PE 解析模块
+## pefile — PE 解析模块
 
 提供 PE32/PE32+ 可执行文件格式解析（纯格式解析，不依赖 Windows API，支持跨平台编译）。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/pe"
+import "github.com/kitsch-9527/wcorefx/pefile"
 ```
 
 | 函数/方法 | 说明 |
@@ -343,12 +343,12 @@ import "github.com/kitsch-9527/wcorefx/pe"
 
 ---
 
-## svc — 服务模块
+## service — 服务模块
 
 提供 Windows 服务枚举和信息查询功能。
 
 ```go
-import "github.com/kitsch-9527/wcorefx/svc"
+import "github.com/kitsch-9527/wcorefx/service"
 ```
 
 | 函数 | 说明 |
