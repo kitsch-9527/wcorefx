@@ -236,7 +236,10 @@ func TestProcessPriorityClass(t *testing.T) {
 		created uint32
 		want    PriorityClass
 	}{
-		{"a process that starts in the normal class", 0, PriorityNormal},
+		// The class is named outright: a child that starts without one
+		// takes the class of the test process where that is idle or below
+		// normal, which a build machine can be.
+		{"a process that starts in the normal class", windows.NORMAL_PRIORITY_CLASS, PriorityNormal},
 		{"a process that starts in the idle class", windows.IDLE_PRIORITY_CLASS, PriorityIdle},
 		{"a process that starts below normal", windows.BELOW_NORMAL_PRIORITY_CLASS, PriorityBelowNormal},
 		{"a process that starts above normal", windows.ABOVE_NORMAL_PRIORITY_CLASS, PriorityAboveNormal},
