@@ -49,8 +49,8 @@ type DiskIOCounters struct {
 	WriteTime  uint64 // ms
 }
 
-// GetDiskIOCounters returns disk I/O counters for the specified drive (e.g. "C:").
-func GetDiskIOCounters(drive string) (*DiskIOCounters, error) {
+// DiskIO returns the I/O counters of the disk that holds the drive, such as "C:".
+func DiskIO(drive string) (*DiskIOCounters, error) {
 	path := `\\.\` + drive[:1] + `:`
 	handle, err := windows.CreateFile(
 		windows.StringToUTF16Ptr(path),

@@ -7,9 +7,9 @@ import (
 )
 
 func TestDiskIOCounters(t *testing.T) {
-	di, err := GetDiskIOCounters("C:")
+	di, err := DiskIO("C:")
 	if err != nil {
-		t.Fatalf("GetDiskIOCounters(\"C:\") failed: %v", err)
+		t.Fatalf("DiskIO(\"C:\") failed: %v", err)
 	}
 	if di.ReadBytes == 0 && di.WriteBytes == 0 {
 		t.Log("Disk C: has zero I/O counters (may be idle)")

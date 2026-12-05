@@ -48,7 +48,7 @@ func Stats() ([]Stat, error) {
 		return nil, err
 	}
 	if !version.AtLeast(6, 0, 0) {
-		return nil, fmt.Errorf("query process statistics: %s does not report them in this form", version)
+		return nil, fmt.Errorf("query process statistics: %w: Windows %s does not report them in this form", ErrUnsupported, version)
 	}
 	buffer, err := querySystemInformation(windows.SystemProcessInformation, 64*1024)
 	if err != nil {

@@ -44,6 +44,10 @@ type Process struct {
 	handle windows.Handle
 }
 
+// ErrUnsupported reports that the version of Windows does not have what a
+// call needs.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
+
 // NotExistError is the error that Open reports for an ID that names no
 // process. It matches fs.ErrNotExist.
 type NotExistError struct {
@@ -388,7 +392,7 @@ func (p *Process) Protection() (Protection, error) {
 		return Protection{}, err
 	}
 	if !version.AtLeast(6, 3, 0) {
-		return Protection{}, fmt.Errorf("query protection of process %d: %s does not report process protection", p.pid, version)
+		return Protection{}, fmt.Errorf("query protection of process %d: %w: Windows %s does not report it", p.pid, ErrUnsupported, version)
 	}
 	var level uint8
 	err = windows.NtQueryInformationProcess(

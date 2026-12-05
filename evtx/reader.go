@@ -184,7 +184,7 @@ func (r *Reader) getEventHandles() ([]EvtHandle, error) {
 			if len(handles) < r.maxRead {
 				continue
 			}
-		case err == ERROR_NO_MORE_ITEMS:
+		case errors.Is(err, ErrNoMoreItems):
 			return allHandles, nil
 		case err == RPC_S_INVALID_BOUND:
 			if closeErr := r.Close(); closeErr != nil {
@@ -203,13 +203,13 @@ func (r *Reader) getEventHandles() ([]EvtHandle, error) {
 	}
 }
 
-// GetEvents 读取匹配指定eventID的事件列表。
+// Events 读取匹配指定eventID的事件列表。
 //
 //	target - 通道名称或.evtx文件路径
 //	eventID - 要过滤的事件ID字符串
 //	返回1 - 事件记录切片
 //	返回2 - 读取过程中的错误，成功时为nil
-func GetEvents(target, eventID string) ([]Record, error) {
+func Events(target, eventID string) ([]Record, error) {
 	reader, err := NewReader(target, eventID)
 	if err != nil {
 		return nil, fmt.Errorf("create reader: %w", err)

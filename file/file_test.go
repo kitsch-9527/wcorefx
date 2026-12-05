@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -24,8 +25,8 @@ func TestCreateTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTime(%q) failed: %v", exe, err)
 	}
-	if ts <= 0 {
-		t.Errorf("CreateTime(%q) = %d, want > 0", exe, ts)
+	if ts.IsZero() || ts.After(time.Now()) {
+		t.Errorf("CreateTime(%q) = %v, want a time in the past", exe, ts)
 	}
 }
 
@@ -39,8 +40,8 @@ func TestAccessTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AccessTime(%q) failed: %v", exe, err)
 	}
-	if ts <= 0 {
-		t.Errorf("AccessTime(%q) = %d, want > 0", exe, ts)
+	if ts.IsZero() || ts.After(time.Now()) {
+		t.Errorf("AccessTime(%q) = %v, want a time in the past", exe, ts)
 	}
 }
 
@@ -54,8 +55,8 @@ func TestModifyTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ModifyTime(%q) failed: %v", exe, err)
 	}
-	if ts <= 0 {
-		t.Errorf("ModifyTime(%q) = %d, want > 0", exe, ts)
+	if ts.IsZero() || ts.After(time.Now()) {
+		t.Errorf("ModifyTime(%q) = %v, want a time in the past", exe, ts)
 	}
 }
 
@@ -229,14 +230,17 @@ func TestFileTimesValidRange(t *testing.T) {
 		t.Fatalf("AccessTime(%q) failed: %v", path, err)
 	}
 
-	if create <= 0 {
-		t.Errorf("CreateTime(%q) = %d, want > 0", path, create)
-	}
-	if mod <= 0 {
-		t.Errorf("ModifyTime(%q) = %d, want > 0", path, mod)
-	}
-	if access <= 0 {
-		t.Errorf("AccessTime(%q) = %d, want > 0", path, access)
+	for _, tt := range []struct {
+		name string
+		at   time.Time
+	}{
+		{"CreateTime", create},
+		{"ModifyTime", mod},
+		{"AccessTime", access},
+	} {
+		if tt.at.IsZero() || tt.at.After(time.Now()) {
+			t.Errorf("%s(%q) = %v, want a time in the past", tt.name, path, tt.at)
+		}
 	}
 }
 
@@ -367,13 +371,13 @@ func TestExample(t *testing.T) {
 	t.Run("timestamps", func(t *testing.T) {
 		t.Logf("File: %s", filepath.Base(path))
 		if ct, err := CreateTime(path); err == nil {
-			t.Logf("  CreateTime : %d", ct)
+			t.Logf("  CreateTime : %v", ct)
 		}
 		if at, err := AccessTime(path); err == nil {
-			t.Logf("  AccessTime : %d", at)
+			t.Logf("  AccessTime : %v", at)
 		}
 		if mt, err := ModifyTime(path); err == nil {
-			t.Logf("  ModifyTime : %d", mt)
+			t.Logf("  ModifyTime : %v", mt)
 		}
 	})
 

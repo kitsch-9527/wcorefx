@@ -69,8 +69,8 @@ type mibIfRow2 struct {
 	OutQLen                     uint64
 }
 
-// GetNetIOCounters returns network I/O counters for all interfaces.
-func GetNetIOCounters() ([]NetIOCounters, error) {
+// NetIO returns the counters of the I/O of the network interfaces.
+func NetIO() ([]NetIOCounters, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil, fmt.Errorf("net.Interfaces failed: %w", err)

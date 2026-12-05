@@ -10,6 +10,7 @@ package amcache
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -17,6 +18,10 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
+
+// ErrUnsupported reports that the version of Windows has no Amcache, or
+// that the hive records no program.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
 
 // Entry represents a single Amcache file or application record.
 type Entry struct {
@@ -54,7 +59,7 @@ func Parse(hivePath string) ([]Entry, error) {
 	// Attempt to open the Amcache key in the live registry.
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, amcacheKeyPath, registry.READ)
 	if err != nil {
-		return nil, fmt.Errorf("open Amcache inventory registry key: %w", err)
+		return nil, fmt.Errorf("open the Amcache key: %w: Windows 8 introduced it", ErrUnsupported)
 	}
 	defer key.Close()
 

@@ -110,27 +110,27 @@ func TestCheckPath_EmptyPath(t *testing.T) {
 	}
 }
 
-func TestGetValue_KnownKey(t *testing.T) {
-	got, err := GetValue(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, "SystemRoot")
+func TestValueKnownKey(t *testing.T) {
+	got, err := Value(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, "SystemRoot")
 	if err != nil {
-		t.Fatalf("GetValue() error = %v", err)
+		t.Fatalf("Value() error = %v", err)
 	}
 	if got == "" {
-		t.Errorf("GetValue() = %q, want non-empty string", got)
+		t.Errorf("Value() = %q, want non-empty string", got)
 	}
 }
 
-func TestGetValue_NonExistentKey(t *testing.T) {
-	_, err := GetValue(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, "NonExistentKey_XYZ")
+func TestValueNonExistentKey(t *testing.T) {
+	_, err := Value(`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, "NonExistentKey_XYZ")
 	if err == nil {
-		t.Errorf("GetValue() expected error for non-existent key")
+		t.Errorf("Value() expected error for non-existent key")
 	}
 }
 
-func TestGetValue_InvalidPath(t *testing.T) {
-	_, err := GetValue(``, "Test")
+func TestValueInvalidPath(t *testing.T) {
+	_, err := Value(``, "Test")
 	if err == nil {
-		t.Errorf("GetValue() expected error for invalid path")
+		t.Errorf("Value() expected error for invalid path")
 	}
 }
 
@@ -211,12 +211,12 @@ func TestSetString_RoundTrip(t *testing.T) {
 		t.Fatalf("SetString() error = %v", err)
 	}
 
-	got, err := GetValue(testPath, "TestValue")
+	got, err := Value(testPath, "TestValue")
 	if err != nil {
-		t.Fatalf("GetValue() error = %v", err)
+		t.Fatalf("Value() error = %v", err)
 	}
 	if got != "hello" {
-		t.Errorf("GetValue() = %q, want %q", got, "hello")
+		t.Errorf("Value() = %q, want %q", got, "hello")
 	}
 }
 

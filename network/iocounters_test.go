@@ -7,12 +7,12 @@ import (
 )
 
 func TestGetNetIOCounters(t *testing.T) {
-	counters, err := GetNetIOCounters()
+	counters, err := NetIO()
 	if err != nil {
-		t.Fatalf("GetNetIOCounters() failed: %v", err)
+		t.Fatalf("NetIO() failed: %v", err)
 	}
 	if len(counters) == 0 {
-		t.Error("GetNetIOCounters() returned empty list, expected at least one interface")
+		t.Error("NetIO() returned no interface")
 	}
 	for _, c := range counters {
 		if c.Name == "" {

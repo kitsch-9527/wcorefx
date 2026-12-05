@@ -3,12 +3,17 @@
 package network
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// ErrUnsupported reports that the version of Windows does not have what a
+// call needs.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
 
 // WfpSession 封装 WFP 引擎会话生命周期，避免重复打开/关闭引擎。
 type WfpSession struct {
@@ -25,6 +30,10 @@ func NewWfpSession() (*WfpSession, error) {
 	}
 	h, err := FwpmEngineOpen(nil, 10, nil, &session)
 	if err != nil {
+		if errors.Is(err, windows.ERROR_PROC_NOT_FOUND) || errors.Is(err, windows.ERROR_MOD_NOT_FOUND) {
+			// Windows XP has no fwpuclnt.dll.
+			return nil, fmt.Errorf("open the WFP engine: %w", ErrUnsupported)
+		}
 		return nil, fmt.Errorf("FwpmEngineOpen: %w", err)
 	}
 	return &WfpSession{engine: h}, nil

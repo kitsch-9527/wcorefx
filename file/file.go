@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
 )
 
@@ -87,39 +88,39 @@ func ListDir(path string) ([]DirEntry, error) {
 //
 //	path - 目标文件路径。
 //	返回 - Unix 时间戳（秒），失败时返回错误。
-func CreateTime(path string) (int64, error) {
+func CreateTime(path string) (time.Time, error) {
 	var creationTime windows.Filetime
 	err := getFileTime(path, &creationTime, nil, nil)
 	if err != nil {
-		return 0, fmt.Errorf("getFileTime failed: %w", err)
+		return time.Time{}, fmt.Errorf("getFileTime failed: %w", err)
 	}
-	return creationTime.Nanoseconds() / 1e9, nil
+	return winapi.FiletimeToTime(creationTime), nil
 }
 
 // AccessTime 返回指定文件的最后访问时间戳（Unix 时间戳）。
 //
 //	path - 目标文件路径。
 //	返回 - Unix 时间戳（秒），失败时返回错误。
-func AccessTime(path string) (int64, error) {
+func AccessTime(path string) (time.Time, error) {
 	var lastAccessTime windows.Filetime
 	err := getFileTime(path, nil, &lastAccessTime, nil)
 	if err != nil {
-		return 0, fmt.Errorf("getFileTime failed: %w", err)
+		return time.Time{}, fmt.Errorf("getFileTime failed: %w", err)
 	}
-	return lastAccessTime.Nanoseconds() / 1e9, nil
+	return winapi.FiletimeToTime(lastAccessTime), nil
 }
 
 // ModifyTime 返回指定文件的最后修改时间戳（Unix 时间戳）。
 //
 //	path - 目标文件路径。
 //	返回 - Unix 时间戳（秒），失败时返回错误。
-func ModifyTime(path string) (int64, error) {
+func ModifyTime(path string) (time.Time, error) {
 	var lastWriteTime windows.Filetime
 	err := getFileTime(path, nil, nil, &lastWriteTime)
 	if err != nil {
-		return 0, fmt.Errorf("getFileTime failed: %w", err)
+		return time.Time{}, fmt.Errorf("getFileTime failed: %w", err)
 	}
-	return lastWriteTime.Nanoseconds() / 1e9, nil
+	return winapi.FiletimeToTime(lastWriteTime), nil
 }
 
 // getFileTime opens the file and retrieves its timestamps.
@@ -171,7 +172,7 @@ func setFileTime(path string, creationTime, lastAccessTime, lastWriteTime *windo
 }
 
 // GetAttrs 返回文件的 Windows 属性标志（FILE_ATTRIBUTE_READONLY 等）。
-func GetAttrs(path string) (uint32, error) {
+func Attrs(path string) (uint32, error) {
 	path = normalizePath(path)
 	ptr, err := windows.UTF16PtrFromString(path)
 	if err != nil {

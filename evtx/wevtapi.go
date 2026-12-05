@@ -3,6 +3,7 @@
 package evtx
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"syscall"
@@ -13,6 +14,14 @@ import (
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
+
+// ErrNoMoreItems reports that an enumeration of events reached its end.
+// Callers compare it with errors.Is.
+var ErrNoMoreItems = error(ERROR_NO_MORE_ITEMS)
+
+// ErrUnsupported reports that the version of Windows does not have the
+// event log API.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
 
 // EvtHandle 是事件日志API的句柄。
 type EvtHandle uintptr
@@ -471,6 +480,10 @@ func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *ui
 func IsAvailable() (bool, error) {
 	h, err := syscall.LoadLibrary("wevtapi.dll")
 	if err != nil {
+		if errors.Is(err, syscall.Errno(2)) || errors.Is(err, syscall.Errno(126)) {
+			// Windows XP and Windows Server 2003 do not have the library.
+			return false, fmt.Errorf("load wevtapi.dll: %w", ErrUnsupported)
+		}
 		return false, err
 	}
 	syscall.FreeLibrary(h)

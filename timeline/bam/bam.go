@@ -10,12 +10,17 @@ package bam
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows/registry"
 )
+
+// ErrUnsupported reports that the version of Windows does not have BAM or
+// DAM.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
 
 // Entry represents a single BAM/DAM execution record.
 type Entry struct {
@@ -43,7 +48,7 @@ func ParseFromSystem() ([]Entry, error) {
 		// Fall back to DAM (Desktop Activity Moderator)
 		key, err = registry.OpenKey(registry.LOCAL_MACHINE, damKeyPath, registry.READ)
 		if err != nil {
-			return nil, fmt.Errorf("BAM/DAM parsing requires Windows 10 1809+ (open registry key: %w)", err)
+			return nil, fmt.Errorf("open the BAM and DAM keys: %w: Windows 10 1809 introduced them", ErrUnsupported)
 		}
 	}
 	defer key.Close()

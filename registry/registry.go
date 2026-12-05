@@ -112,7 +112,7 @@ func CheckPath(p string) bool {
 //	key - 注册表项名称
 //	返回 - 字符串值
 //	返回 - 错误信息
-func GetValue(p string, key string) (string, error) {
+func Value(p string, key string) (string, error) {
 	rootKey, subPath, err := parsePath(p)
 	if err != nil {
 		return "", err
