@@ -171,7 +171,7 @@ jobs:
               /^panic: / { trace = 30 }
               trace > 0 { print; trace--; next }
               /^ +/ { if (current != "") output[current] = output[current] "\n" $0 }
-AWK
+          AWK
             if grep -q '^=== RUN' test.log; then
               grep -E '^(--- FAIL|FAIL|ok +.*\[build failed\]|panic:)' test.log > summary.txt || true
               awk -f failing.awk test.log > details.txt || true
