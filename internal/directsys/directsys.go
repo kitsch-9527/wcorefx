@@ -1,13 +1,10 @@
 //go:build windows
 
-// Package directsys provides direct Windows syscall primitives.
+// Package directsys provides NT native calls that golang.org/x/sys/windows
+// does not expose.
 //
-// For syscalls with ≤4 parameters, Plan 9 assembly issues the SYSCALL
-// instruction directly (bypassing ntdll user-mode code). For syscalls with
-// >4 parameters, we call through the ntdll function pointer via SyscallN
-// since the stack-based argument passing in the Plan 9 assembler is fragile.
-//
-// Syscall numbers are resolved once at init by reading ntdll's stub functions.
+// The calls go through function pointers resolved from ntdll.dll when the
+// package is initialized and return the raw NTSTATUS of the call.
 package directsys
 
 import (
