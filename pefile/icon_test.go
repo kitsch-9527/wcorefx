@@ -81,7 +81,8 @@ func TestExtractIconBytes_32x32Dimensions(t *testing.T) {
 	w := data[6] // ICONDIRENTRY.Width
 	h := data[7] // ICONDIRENTRY.Height
 	if w == 0 && h == 0 {
-		// 0 means 256x256. valid but not what we requested (32x32)
+		// Zero means 256 by 256, which is valid but not the size that the
+		// test asked for.
 		// Just log it
 		t.Logf("Icon is 256x256 (width=0, height=0), expected 32x32")
 	} else if w != 32 || h != 32 {

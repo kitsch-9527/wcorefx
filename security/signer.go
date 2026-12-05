@@ -94,11 +94,12 @@ func VerifySignature(path string) (FileSignature, error) {
 		return FileSignature{}, err
 	}
 	if !trusted {
-		// Not signed or signature invalid. empty result, not an error
+		// A file without a signed signature has no signer, which is not
+		// an error.
 		return FileSignature{}, nil
 	}
 
-	// Signature is valid. enumerate all signers
+	// The signature is valid, so its signers are worth reading.
 	return enumerateSigners(path)
 }
 
@@ -287,7 +288,7 @@ func findCertInStoreByIssuerAndSerial(hStore windows.Handle, issuerBytes, serial
 			}
 		}
 
-		// Both serial and issuer match. found the cert
+		// The issuer and the serial number identify the certificate.
 		return windows.CertDuplicateCertificateContext(cert)
 	}
 

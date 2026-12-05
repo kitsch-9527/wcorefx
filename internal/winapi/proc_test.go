@@ -32,7 +32,8 @@ func TestNewProc_GetTickCount(t *testing.T) {
 }
 
 func TestNewProc_NoPanicOnInvalidFuncName(t *testing.T) {
-	// NewProc should not panic at creation. load is deferred to Call/CallRet.
+	// NewProc does not panic at creation, because the load waits for the
+	// first call.
 	p := NewProc("kernel32.dll", "ThisProcDoesNotExist")
 	_, err := p.CallRet()
 	if err == nil {

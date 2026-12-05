@@ -15,7 +15,7 @@ func TestOpenKeyWithFlags_KnownKey(t *testing.T) {
 	}
 	defer k.Close()
 
-	// Verify the returned handle is usable. read a known value
+	// The handle is usable when it reads a value.
 	s, _, err := k.GetStringValue("SystemRoot")
 	if err != nil {
 		t.Fatalf("GetStringValue on opened key failed: %v", err)
