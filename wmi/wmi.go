@@ -11,10 +11,12 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	ole "github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows"
 )
 
 // Session 表示一个 WMI 连接会话
@@ -35,8 +37,8 @@ func Connect(namespace ...string) (s *Session, err error) {
 		ns = namespace[0]
 	}
 
-	if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err != nil {
-		return nil, fmt.Errorf("CoInitializeEx 失败: %w", err)
+	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && !comInitialized(err) {
+		return nil, fmt.Errorf("initialize COM: %w", err)
 	}
 	defer func() {
 		if err != nil {
@@ -409,4 +411,15 @@ func setFieldValue(field reflect.Value, val interface{}) {
 			field.SetBool(b)
 		}
 	}
+}
+
+// comInitialized reports whether err says that the thread has initialized
+// COM already: Windows reports S_FALSE, and the mode that the caller chose
+// stays.
+func comInitialized(err error) bool {
+	const (
+		sFalse      = syscall.Errno(1)          // S_FALSE
+		changedMode = syscall.Errno(0x80010106) // RPC_E_CHANGED_MODE
+	)
+	return errors.Is(err, sFalse) || errors.Is(err, changedMode)
 }

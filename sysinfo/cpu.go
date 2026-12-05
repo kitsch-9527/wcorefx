@@ -224,12 +224,12 @@ func countRelations(buffer []byte, relationship uint32) int {
 	var count int
 	for offset := 0; len(buffer)-offset >= relationHeaderSize; {
 		record := buffer[offset:]
-		if binary.LittleEndian.Uint32(record) == relationship {
-			count++
-		}
 		size := int(binary.LittleEndian.Uint32(record[4:]))
 		if size < relationHeaderSize || size > len(record) {
 			break
+		}
+		if binary.LittleEndian.Uint32(record) == relationship {
+			count++
 		}
 		offset += size
 	}

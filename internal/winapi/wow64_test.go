@@ -47,6 +47,9 @@ func TestNormalizeSystemPath_NoSystem32(t *testing.T) {
 }
 
 func TestNormalizeSystemPath_ReplaceSystem32(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
 	cases := []struct {
 		input string
 		want  string
@@ -65,6 +68,9 @@ func TestNormalizeSystemPath_ReplaceSystem32(t *testing.T) {
 }
 
 func TestNormalizeSystemPath_CaseInsensitive(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
 	cases := []struct {
 		input string
 		want  string
@@ -97,6 +103,9 @@ func TestNormalizeSystemPath_NoPartialMatch(t *testing.T) {
 }
 
 func TestNormalizeSystemPath_MultipleOccurrences(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
 	// If there are multiple \System32\ instances, all should be replaced.
 	input := `\System32\foo\System32\bar`
 	got := NormalizeSystemPath(input)

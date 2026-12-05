@@ -136,7 +136,10 @@ func serverName(v Version) string {
 		return "Windows Server 2022"
 	case v.Major == 10 && v.Build >= 17763:
 		return "Windows Server 2019"
-	case v.Major == 10 && v.Build >= 14393:
+	// Windows Server 2016 is build 14393. The releases between it and
+	// Windows Server 2019, 1709 and 1803 for example, carry no name of
+	// their own here.
+	case v.Major == 10 && v.Build >= 14393 && v.Build < 15063:
 		return "Windows Server 2016"
 	case v.Major == 6 && v.Minor == 3:
 		return "Windows Server 2012 R2"

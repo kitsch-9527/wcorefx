@@ -183,9 +183,19 @@ jobs:
               awk 'NR <= 40' test.log > summary.txt
               awk 'NR <= 120' test.log > details.txt
             fi
-            # An annotation is one line: % and line breaks are escaped.
-            encode() { sed 's/%/%25/g; s/\r//g' "$1" | awk '{ printf "%s%%0A", $0 }' | cut -c1-6000; }
-            echo "::error title=go test exited with code ${status}::$(encode summary.txt)"
-            echo "::error title=Output of the failing tests::$(encode details.txt)"
+            # An annotation is one line of at most 20000 characters: % and
+            # line breaks are escaped, and a long output is split.
+            encode() { sed 's/%/%25/g; s/\r//g' "$1" | awk '{ printf "%s%%0A", $0 }'; }
+            chunk() {
+              encode "$1" | cut -c"$2-$3"
+            }
+            echo "::error title=go test exited with code ${status}::$(chunk summary.txt 1 20000)"
+            for part in 1 2 3; do
+              from=$(( (part-1)*20000 + 1 ))
+              text="$(chunk details.txt "$from" $(( part*20000 )))"
+              if [ -n "$text" ]; then
+                echo "::error title=Output of the failing tests, part ${part}::${text}"
+              fi
+            done
           fi
           exit "$status"

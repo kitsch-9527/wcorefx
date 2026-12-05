@@ -61,18 +61,28 @@ func TestOpenKernel32_OptionalHeader(t *testing.T) {
 		t.Fatalf("Open() failed: %v", err)
 	}
 
-	// kernel32.dll on 64-bit Windows is PE32+
-	if !f.Is64 {
-		t.Fatal("kernel32.dll should be PE32+ (64-bit)")
+	// A 32-bit test process opens the 32-bit kernel32 of SysWOW64, and a
+	// 64-bit one the 64-bit image of System32.
+	if f.Is64 {
+		if f.OptionalHeader64 == nil {
+			t.Fatal("OptionalHeader64 is nil, expected a PE32+ optional header")
+		}
+		if f.OptionalHeader64.Magic != 0x20B {
+			t.Fatalf("OptionalHeader64.Magic = 0x%04X, want 0x20B", f.OptionalHeader64.Magic)
+		}
+		if f.OptionalHeader64.Subsystem == 0 {
+			t.Fatal("OptionalHeader64.Subsystem is zero")
+		}
+		return
 	}
-	if f.OptionalHeader64 == nil {
-		t.Fatal("OptionalHeader64 is nil, expected PE32+ optional header")
+	if f.OptionalHeader32 == nil {
+		t.Fatal("OptionalHeader32 is nil, expected a PE32 optional header")
 	}
-	if f.OptionalHeader64.Magic != 0x20B {
-		t.Fatalf("OptionalHeader64.Magic = 0x%04X, want 0x20B", f.OptionalHeader64.Magic)
+	if f.OptionalHeader32.Magic != 0x10B {
+		t.Fatalf("OptionalHeader32.Magic = 0x%04X, want 0x10B", f.OptionalHeader32.Magic)
 	}
-	if f.OptionalHeader64.Subsystem == 0 {
-		t.Fatal("OptionalHeader64.Subsystem is zero")
+	if f.OptionalHeader32.Subsystem == 0 {
+		t.Fatal("OptionalHeader32.Subsystem is zero")
 	}
 }
 
@@ -83,7 +93,12 @@ func TestOpenKernel32_RVAtoOffset(t *testing.T) {
 	}
 
 	// Convert entry point RVA to file offset
-	epRVA := f.OptionalHeader64.AddressOfEntryPoint
+	var epRVA uint32
+	if f.Is64 {
+		epRVA = f.OptionalHeader64.AddressOfEntryPoint
+	} else {
+		epRVA = f.OptionalHeader32.AddressOfEntryPoint
+	}
 	offset, err := f.RVAtoOffset(epRVA)
 	if err != nil {
 		t.Fatalf("RVAtoOffset(0x%X) failed: %v", epRVA, err)
