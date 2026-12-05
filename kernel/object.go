@@ -138,9 +138,9 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 
 	var entries []ObjectEntry
 	var context uint32
-	// The buffer is allocated on the heap, which keeps it aligned to the
-	// structures that Windows writes into it.
-	buf := make([]byte, 8192)
+	// The buffer holds 64-bit words, so that Windows finds the structures
+	// that it writes into it aligned.
+	buf := make([]uint64, 1024)
 
 	for {
 		var returnLen uint32
@@ -148,7 +148,7 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 		if context == 0 {
 			restartScan = 1
 		}
-		err := ntQueryDirectoryObject(uintptr(handle), unsafe.Pointer(&buf[0]), uint32(len(buf)), &returnLen, &context, 1, restartScan)
+		err := ntQueryDirectoryObject(uintptr(handle), unsafe.Pointer(&buf[0]), uint32(len(buf)*8), &returnLen, &context, 1, restartScan)
 		if errors.Is(err, windows.STATUS_NO_MORE_ENTRIES) {
 			break
 		}

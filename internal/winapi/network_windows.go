@@ -10,8 +10,8 @@ import "unsafe"
 
 var (
 	procGetIfEntry2            = NewProc("iphlpapi.dll", "GetIfEntry2", ConvErrnoReturn)
-	procGetIPNetTable2         = NewProc("iphlpapi.dll", "GetIPNetTable2", ConvErrnoReturn)
-	procGetIPForwardTable2     = NewProc("iphlpapi.dll", "GetIPForwardTable2", ConvErrnoReturn)
+	procGetIPNetTable2         = NewProc("iphlpapi.dll", "GetIpNetTable2", ConvErrnoReturn)
+	procGetIPForwardTable2     = NewProc("iphlpapi.dll", "GetIpForwardTable2", ConvErrnoReturn)
 	procFreeMibTable           = NewProc("iphlpapi.dll", "FreeMibTable")
 	procFwpmEngineOpen         = NewProc("fwpuclnt.dll", "FwpmEngineOpen0", ConvErrnoReturn)
 	procFwpmEngineClose        = NewProc("fwpuclnt.dll", "FwpmEngineClose0")

@@ -45,7 +45,7 @@ v1.1.0 removed them, and the library does not load code into other processes.
 | [`pefile`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/pefile) | the headers, exports and imports of PE files, on `debug/pe` |
 | [`kernel`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/kernel) | the drivers and the object directories of the kernel |
 | [`evtx`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/evtx) | the event logs, live and from `.evtx` files |
-| [`dns`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/dns) | the cache of the resolver |
+| [`dns`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/dns) | the cache of the resolver, whose table Windows does not document |
 | [`task`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/task) | the scheduled tasks |
 | [`wmi`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/wmi) | the classes of Windows Management Instrumentation |
 | [`timeline`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/timeline) | USB, BAM, UserAssist, LNK, Prefetch, Shimcache, Shellbags, Amcache and SRUM artifacts |
@@ -166,7 +166,7 @@ MIT, as [LICENSE](LICENSE) states.
 | `pefile` | 基于 `debug/pe` 的 PE 头、导出表、导入表 |
 | `kernel` | 内核驱动与对象目录 |
 | `evtx` | 事件日志，实时与 `.evtx` 文件 |
-| `dns` | 解析器缓存 |
+| `dns` | 解析器缓存（Windows 未公开其表结构） |
 | `task` | 计划任务 |
 | `wmi` | Windows Management Instrumentation 的类 |
 | `timeline` | USB、BAM、UserAssist、LNK、Prefetch、Shimcache、Shellbags、Amcache、SRUM |

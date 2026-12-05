@@ -149,21 +149,21 @@ func parseStats(buffer []byte) ([]Stat, error) {
 		if record.NextEntryOffset == 0 {
 			return stats, nil
 		}
-		next := int(record.NextEntryOffset)
+		next := uint64(record.NextEntryOffset)
 		// A record takes at least the size of the structure. A shorter
 		// distance would lead back into the record or around in a circle.
-		if next < size {
+		if next < uint64(size) {
 			return nil, fmt.Errorf("record at %d says that the next one starts %d bytes behind it, which is not a record", offset, next)
 		}
-		if offset+next > len(buffer)-size {
-			return nil, fmt.Errorf("the record at %d does not fit into the %d returned bytes", offset+next, len(buffer))
+		if uint64(offset)+next+uint64(size) > uint64(len(buffer)) {
+			return nil, fmt.Errorf("the record at %d does not fit into the %d returned bytes", uint64(offset)+next, len(buffer))
 		}
 		// A record starts at an aligned address, because its fields need
 		// one.
-		if next%int(unsafe.Alignof(systemProcessInfo{})) != 0 {
+		if next%uint64(unsafe.Alignof(systemProcessInfo{})) != 0 {
 			return nil, fmt.Errorf("record at %d says that the next one starts %d bytes behind it, which is not a record", offset, next)
 		}
-		offset += next
+		offset += int(next)
 	}
 }
 

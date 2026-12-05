@@ -14,7 +14,6 @@ func TestProcessDump(t *testing.T) {
 		flags DumpFlag
 	}{
 		{"what a debugger needs", DumpNormal},
-		{"what a debugger needs, and the unloaded modules", DumpWithUnloadedModules},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

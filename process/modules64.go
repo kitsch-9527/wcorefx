@@ -61,7 +61,20 @@ func loaderList(read reader, peb uint64) ([]Module, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the loader list at %#x: %w", loader+0x010, err)
 	}
-	return walkLoaderList(read, head)
+	if head == 0 {
+		return nil, errors.New("the process has no loader list")
+	}
+	// The head holds the links of the list itself, and its forward link is
+	// the first module.
+	first, err := readUint64(read, head)
+	if err != nil {
+		return nil, fmt.Errorf("read the first entry of the loader list at %#x: %w", head, err)
+	}
+	if first == head {
+		// The list points back at its head, so it holds no module.
+		return nil, nil
+	}
+	return walkLoaderList(read, first)
 }
 
 // walkLoaderList follows the list of loader entries that starts at head and

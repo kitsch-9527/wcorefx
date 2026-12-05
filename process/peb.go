@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -142,18 +143,16 @@ func (m *processMemory) environmentBlock() ([]byte, error) {
 		if rest := uint(maxSize - len(block)); size > rest {
 			size = rest
 		}
+		// A read that stops at the end of the memory of the process still
+		// returns the bytes before it, and the end of the block can be
+		// among them.
 		chunk, err := m.read(address, size)
-		if err != nil {
-			// The block ends where the memory of the process does.
-			if end := environmentEnd(block); end >= 0 {
-				return block[:end], nil
-			}
-			return nil, fmt.Errorf("read the environment at %#x: %w", address, err)
-		}
 		block = append(block, chunk...)
-		// The end can lie in two reads, so the block is searched whole.
 		if end := environmentEnd(block); end >= 0 {
 			return block[:end], nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read the environment at %#x: %w", address, err)
 		}
 	}
 	return nil, fmt.Errorf("the environment has no end within %d bytes", maxSize)
@@ -209,13 +208,13 @@ func decodeUTF16(data []byte) string {
 func readMemory32(handle windows.Handle, address uint32, size uint) ([]byte, error) {
 	buffer := make([]byte, size)
 	read, err := readInto32(handle, address, buffer)
-	if err != nil {
-		return nil, err
+	if read > len(buffer) {
+		read = len(buffer)
 	}
-	if read != int(size) {
-		return nil, fmt.Errorf("read %d of %d bytes", read, size)
+	if err == nil && read != len(buffer) {
+		err = io.ErrUnexpectedEOF
 	}
-	return buffer, nil
+	return buffer[:read], err
 }
 
 // readMemory64 returns the size bytes that lie at address in the 64-bit
@@ -223,13 +222,13 @@ func readMemory32(handle windows.Handle, address uint32, size uint) ([]byte, err
 func readMemory64(handle windows.Handle, address uint64, size uint) ([]byte, error) {
 	buffer := make([]byte, size)
 	read, err := readInto64(handle, address, buffer)
-	if err != nil {
-		return nil, err
+	if read > len(buffer) {
+		read = len(buffer)
 	}
-	if read != int(size) {
-		return nil, fmt.Errorf("read %d of %d bytes", read, size)
+	if err == nil && read != len(buffer) {
+		err = io.ErrUnexpectedEOF
 	}
-	return buffer, nil
+	return buffer[:read], err
 }
 
 // memory32 returns a reader for the 32-bit process that handle opens.
