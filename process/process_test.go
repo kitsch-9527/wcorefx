@@ -258,8 +258,12 @@ func TestProcessPriorityClass(t *testing.T) {
 			}
 			defer p.Close()
 
-			if got, err := p.PriorityClass(); err != nil || got != tt.want {
-				t.Errorf("PriorityClass() = %v, %v; want %v, <nil>", got, err, tt.want)
+			got, err := p.PriorityClass()
+			if err != nil {
+				t.Fatalf("PriorityClass() of the helper process, which started with the flags %#x, failed: %v", tt.created, err)
+			}
+			if got != tt.want {
+				t.Errorf("PriorityClass() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -290,7 +294,12 @@ func TestProcessWorkingDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WorkingDirectory() failed: %v", err)
 	}
-	if !strings.EqualFold(got, want) {
+	// The process parameters keep the directory with the separator that ends
+	// it, and Go takes the separator away.
+	trim := func(s string) string {
+		return strings.TrimRight(strings.TrimRight(s, `\`), "/")
+	}
+	if !strings.EqualFold(trim(got), trim(want)) {
 		t.Errorf("WorkingDirectory() = %q, want %q", got, want)
 	}
 }
