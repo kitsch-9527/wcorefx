@@ -1,6 +1,11 @@
 //go:build windows
 
 // Package dns reads the cache of the resolver of Windows.
+//
+// The function that returns the cache and the structures that it holds are
+// not documented, so Cache checks what it reads against the sizes that a
+// cache can have, and it reports a table of another layout as an error
+// rather than returning what the bytes happen to look like.
 package dns
 
 import (
