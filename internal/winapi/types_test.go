@@ -61,3 +61,29 @@ func TestUnicodeStringIn(t *testing.T) {
 		})
 	}
 }
+
+// The structures of the system information have the layout that Windows
+// lays out, which differs between 32-bit and 64-bit Windows where the
+// structure holds a pointer.
+func TestSystemInformationLayout(t *testing.T) {
+	pointer := unsafe.Sizeof(uintptr(0))
+	tests := []struct {
+		name string
+		got  uintptr
+		want uintptr
+	}{
+		{"Sizeof(SystemInfo)", unsafe.Sizeof(SystemInfo{}), 20 + 4*pointer},
+		{"Offsetof(SystemInfo.NumberOfProcessors)", unsafe.Offsetof(SystemInfo{}.NumberOfProcessors), 16 + 3*pointer},
+
+		{"Sizeof(MemoryStatusEx)", unsafe.Sizeof(MemoryStatusEx{}), 64},
+		{"Offsetof(MemoryStatusEx.AvailableExtendedVirtual)", unsafe.Offsetof(MemoryStatusEx{}.AvailableExtendedVirtual), 56},
+
+		{"Sizeof(PerformanceInformation)", unsafe.Sizeof(PerformanceInformation{}), 40 + 8*pointer},
+		{"Offsetof(PerformanceInformation.HandleCount)", unsafe.Offsetof(PerformanceInformation{}.HandleCount), 8 + 9*pointer},
+	}
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s = %#x, want %#x", tt.name, tt.got, tt.want)
+		}
+	}
+}

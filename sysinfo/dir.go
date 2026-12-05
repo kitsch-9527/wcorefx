@@ -4,7 +4,6 @@ package sysinfo
 
 import (
 	"fmt"
-	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
@@ -39,10 +38,7 @@ func System32Directory() (string, error) {
 // error on 32-bit Windows.
 func SysWOW64Directory() (string, error) {
 	buffer := make([]uint16, windows.MAX_PATH)
-	length, err := winapi.ProcGetSystemWow64DirectoryW.CallRet(
-		uintptr(unsafe.Pointer(&buffer[0])),
-		windows.MAX_PATH,
-	)
+	length, err := winapi.GetSystemWow64Directory(&buffer[0], windows.MAX_PATH)
 	if err != nil {
 		return "", fmt.Errorf("query SysWOW64 directory: %w", err)
 	}

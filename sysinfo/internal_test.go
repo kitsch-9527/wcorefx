@@ -5,40 +5,8 @@ package sysinfo
 import (
 	"bytes"
 	"encoding/binary"
-	"runtime"
 	"testing"
-	"unsafe"
 )
-
-// The structures that are passed to Windows must have the size that the C
-// compiler gives them, so that Windows finds the fields where Go put them.
-func TestStructureSizes(t *testing.T) {
-	tests := []struct {
-		name               string
-		size               uintptr
-		want386, wantAmd64 uintptr
-	}{
-		{"systemInfo", unsafe.Sizeof(systemInfo{}), 36, 48},
-		{"memoryStatusEx", unsafe.Sizeof(memoryStatusEx{}), 64, 64},
-		{"performanceInformation", unsafe.Sizeof(performanceInformation{}), 56, 104},
-	}
-	var want func(want386, wantAmd64 uintptr) uintptr
-	switch runtime.GOARCH {
-	case "386":
-		want = func(want386, _ uintptr) uintptr { return want386 }
-	case "amd64":
-		want = func(_, wantAmd64 uintptr) uintptr { return wantAmd64 }
-	default:
-		t.Skipf("no expected sizes for %s", runtime.GOARCH)
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if expected := want(tt.want386, tt.wantAmd64); tt.size != expected {
-				t.Errorf("unsafe.Sizeof(%s{}) = %d on %s, want %d", tt.name, tt.size, runtime.GOARCH, expected)
-			}
-		})
-	}
-}
 
 func TestCountRelations(t *testing.T) {
 	core := relationRecord(0, 0)

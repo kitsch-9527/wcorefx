@@ -43,19 +43,27 @@ var (
 	modntdll    = windows.NewLazySystemDLL("ntdll.dll")
 	modpsapi    = windows.NewLazySystemDLL("psapi.dll")
 	moduser32   = windows.NewLazySystemDLL("user32.dll")
+	modwtsapi32 = windows.NewLazySystemDLL("wtsapi32.dll")
 
-	procMiniDumpWriteDump     = moddbghelp.NewProc("MiniDumpWriteDump")
-	procGetConsoleProcessList = modkernel32.NewProc("GetConsoleProcessList")
-	procGetProcessHandleCount = modkernel32.NewProc("GetProcessHandleCount")
-	procGetProcessIoCounters  = modkernel32.NewProc("GetProcessIoCounters")
-	procNtQueryObject         = modntdll.NewProc("NtQueryObject")
-	procNtQueryVirtualMemory  = modntdll.NewProc("NtQueryVirtualMemory")
-	procNtReadVirtualMemory   = modntdll.NewProc("NtReadVirtualMemory")
-	procNtResumeProcess       = modntdll.NewProc("NtResumeProcess")
-	procNtSuspendProcess      = modntdll.NewProc("NtSuspendProcess")
-	procGetProcessMemoryInfo  = modpsapi.NewProc("GetProcessMemoryInfo")
-	procGetWindowTextLengthW  = moduser32.NewProc("GetWindowTextLengthW")
-	procGetWindowTextW        = moduser32.NewProc("GetWindowTextW")
+	procMiniDumpWriteDump           = moddbghelp.NewProc("MiniDumpWriteDump")
+	procGetConsoleProcessList       = modkernel32.NewProc("GetConsoleProcessList")
+	procGetNativeSystemInfo         = modkernel32.NewProc("GetNativeSystemInfo")
+	procGetProcessHandleCount       = modkernel32.NewProc("GetProcessHandleCount")
+	procGetProcessIoCounters        = modkernel32.NewProc("GetProcessIoCounters")
+	procGetSystemTimes              = modkernel32.NewProc("GetSystemTimes")
+	procGetSystemWow64DirectoryW    = modkernel32.NewProc("GetSystemWow64DirectoryW")
+	procGetTickCount                = modkernel32.NewProc("GetTickCount")
+	procGlobalMemoryStatusEx        = modkernel32.NewProc("GlobalMemoryStatusEx")
+	procNtQueryObject               = modntdll.NewProc("NtQueryObject")
+	procNtQueryVirtualMemory        = modntdll.NewProc("NtQueryVirtualMemory")
+	procNtReadVirtualMemory         = modntdll.NewProc("NtReadVirtualMemory")
+	procNtResumeProcess             = modntdll.NewProc("NtResumeProcess")
+	procNtSuspendProcess            = modntdll.NewProc("NtSuspendProcess")
+	procGetPerformanceInfo          = modpsapi.NewProc("GetPerformanceInfo")
+	procGetProcessMemoryInfo        = modpsapi.NewProc("GetProcessMemoryInfo")
+	procGetWindowTextLengthW        = moduser32.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW              = moduser32.NewProc("GetWindowTextW")
+	procWTSQuerySessionInformationW = modwtsapi32.NewProc("WTSQuerySessionInformationW")
 )
 
 func MiniDumpWriteDump(process Handle, processID uint32, file Handle, dumpType uint32, exceptionParam uintptr, userStreamParam uintptr, callbackParam uintptr) (err error) {
@@ -75,6 +83,11 @@ func GetConsoleProcessList(list *uint32, count uint32) (n uint32, err error) {
 	return
 }
 
+func GetNativeSystemInfo(info *SystemInfo) {
+	syscall.SyscallN(procGetNativeSystemInfo.Addr(), uintptr(unsafe.Pointer(info)))
+	return
+}
+
 func GetProcessHandleCount(process Handle, count *uint32) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetProcessHandleCount.Addr(), uintptr(process), uintptr(unsafe.Pointer(count)))
 	if r1 == 0 {
@@ -85,6 +98,37 @@ func GetProcessHandleCount(process Handle, count *uint32) (err error) {
 
 func GetProcessIoCounters(process Handle, counters *IOCounters) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetProcessIoCounters.Addr(), uintptr(process), uintptr(unsafe.Pointer(counters)))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetSystemTimes(idleTime *Filetime, kernelTime *Filetime, userTime *Filetime) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGetSystemTimes.Addr(), uintptr(unsafe.Pointer(idleTime)), uintptr(unsafe.Pointer(kernelTime)), uintptr(unsafe.Pointer(userTime)))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetSystemWow64Directory(buffer *uint16, size uint32) (n uint32, err error) {
+	r0, _, e1 := syscall.SyscallN(procGetSystemWow64DirectoryW.Addr(), uintptr(unsafe.Pointer(buffer)), uintptr(size))
+	n = uint32(r0)
+	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func GetTickCount() (ms uint32) {
+	r0, _, _ := syscall.SyscallN(procGetTickCount.Addr())
+	ms = uint32(r0)
+	return
+}
+
+func GlobalMemoryStatusEx(buffer *MemoryStatusEx) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGlobalMemoryStatusEx.Addr(), uintptr(unsafe.Pointer(buffer)))
 	if r1 == 0 {
 		err = errnoErr(e1)
 	}
@@ -131,6 +175,14 @@ func NtSuspendProcess(handle Handle) (ntstatus error) {
 	return
 }
 
+func GetPerformanceInfo(info *PerformanceInformation, size uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procGetPerformanceInfo.Addr(), uintptr(unsafe.Pointer(info)), uintptr(size))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
 func GetProcessMemoryInfo(process Handle, counters *ProcessMemoryCounters, size uint32) (err error) {
 	r1, _, e1 := syscall.SyscallN(procGetProcessMemoryInfo.Addr(), uintptr(process), uintptr(unsafe.Pointer(counters)), uintptr(size))
 	if r1 == 0 {
@@ -152,6 +204,14 @@ func GetWindowText(window HWND, text *uint16, maxCount int32) (n int32, err erro
 	r0, _, e1 := syscall.SyscallN(procGetWindowTextW.Addr(), uintptr(window), uintptr(unsafe.Pointer(text)), uintptr(maxCount))
 	n = int32(r0)
 	if n == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func WTSQuerySessionInformation(server Handle, sessionID uint32, infoClass uint32, buffer **uint16, bytesReturned *uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procWTSQuerySessionInformationW.Addr(), uintptr(server), uintptr(sessionID), uintptr(infoClass), uintptr(unsafe.Pointer(buffer)), uintptr(unsafe.Pointer(bytesReturned)))
+	if r1 == 0 {
 		err = errnoErr(e1)
 	}
 	return

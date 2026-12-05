@@ -5,7 +5,6 @@ package process
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 	"unsafe"
@@ -227,21 +226,36 @@ func finalPathName(handle windows.Handle) (string, error) {
 	return "", fmt.Errorf("the path does not fit into %d characters", len(buffer))
 }
 
-// finalPath returns the path of the file at path in the form in which
-// finalPathName names a file, so that the two compare. The form does not
-// depend on the name through which the file is reached, be it a short name,
-// another case or a link. Where the file cannot be opened, or Windows does
-// not report its name, the result is path itself, cleaned.
-func finalPath(path string) string {
+// fileIdentity names the file that a handle refers to: the volume that holds
+// it and the index that Windows gave it there. Two handles to one file have
+// the same identity, whichever name the caller used to open it.
+type fileIdentity struct {
+	volume uint32
+	index  uint64
+}
+
+// identityOf returns the identity of the file that handle refers to.
+func identityOf(handle windows.Handle) (fileIdentity, error) {
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(handle, &info); err != nil {
+		return fileIdentity{}, err
+	}
+	return fileIdentity{
+		volume: info.VolumeSerialNumber,
+		index:  uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow),
+	}, nil
+}
+
+// identityOfPath returns the identity of the file or directory at path. It
+// asks for no access to the content, which also opens a file that another
+// process keeps to itself.
+func identityOfPath(path string) (fileIdentity, error) {
 	file, err := openForQuery(path)
 	if err != nil {
-		return filepath.Clean(path)
+		return fileIdentity{}, err
 	}
 	defer windows.CloseHandle(file)
-	if full, err := finalPathName(file); err == nil {
-		return full
-	}
-	return filepath.Clean(path)
+	return identityOf(file)
 }
 
 // openForQuery opens the file or the directory at path in order to ask

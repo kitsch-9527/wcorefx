@@ -175,25 +175,27 @@ func TestStripPathPrefix(t *testing.T) {
 	}
 }
 
-func TestFinalPath(t *testing.T) {
-	skipBefore(t, 6, 0, "GetFinalPathNameByHandle")
-
+func TestIdentityOfPath(t *testing.T) {
 	file := openTempFile(t)
-	want := finalPath(file.Name())
-	if !strings.EqualFold(filepath.Base(want), filepath.Base(file.Name())) {
-		t.Errorf("finalPath(%q) = %q, want the name of the file at its end", file.Name(), want)
+	want, err := identityOfPath(file.Name())
+	if err != nil {
+		t.Fatalf("identityOfPath(%q) failed: %v", file.Name(), err)
 	}
-	if !filepath.IsAbs(want) || strings.HasPrefix(want, `\\?\`) {
-		t.Errorf("finalPath(%q) = %q, want a path with a drive letter", file.Name(), want)
+	// The identity does not depend on the name through which the file is
+	// reached.
+	through, err := identityOfPath(strings.ToUpper(file.Name()))
+	if err != nil {
+		t.Fatalf("identityOfPath() of the name in another case failed: %v", err)
 	}
-	// The path leads to the file through another case of its name.
-	if got := finalPath(strings.ToUpper(file.Name())); got != want {
-		t.Errorf("finalPath(%q) = %q, want %q", strings.ToUpper(file.Name()), got, want)
+	if through != want {
+		t.Errorf("the file has the identity %+v through one name and %+v through another, want the same", want, through)
+	}
+	if want.index == 0 {
+		t.Error("the identity of the file has the index 0")
 	}
 
-	// A file that cannot be opened gives its path back, cleaned.
-	missing := filepath.Join(os.TempDir(), "wcorefx-no-such-file.tmp")
-	if got := finalPath(missing + string(filepath.Separator) + "."); got != missing {
-		t.Errorf("finalPath() of a file that does not exist = %q, want %q", got, missing)
+	// A file that cannot be opened has no identity.
+	if _, err := identityOfPath(filepath.Join(os.TempDir(), "wcorefx-no-such-file.tmp")); err == nil {
+		t.Error("identityOfPath() of a file that does not exist returned no error")
 	}
 }

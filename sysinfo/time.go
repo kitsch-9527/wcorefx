@@ -3,7 +3,6 @@
 package sysinfo
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
@@ -15,12 +14,11 @@ import (
 // uptime is read from GetTickCount and is wrong once the system has run for
 // more than 49.7 days.
 func Uptime() (time.Duration, error) {
-	ticks, err := winapi.ProcGetTickCount64.CallRet()
+	ticks, err := winapi.GetTickCount64()
 	if err != nil {
-		ticks, err = winapi.ProcGetTickCount.CallRet()
-	}
-	if err != nil {
-		return 0, fmt.Errorf("query tick count: %w", err)
+		// Windows XP has no GetTickCount64, and GetTickCount wraps around
+		// after 49.7 days there.
+		ticks = uint64(winapi.GetTickCount())
 	}
 	return time.Duration(ticks) * time.Millisecond, nil
 }

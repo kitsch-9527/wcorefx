@@ -75,15 +75,19 @@ func Find(name string) ([]Entry, error) {
 }
 
 // FindByPath returns the IDs of the processes whose executable file is path,
-// which can be the file's through any of its names. It opens every process,
-// so processes that Open cannot open, among them the idle process and
-// System, are not found.
+// which can name the file through a short name, another case or a link. It
+// opens every process, so processes that Open cannot open, among them the
+// idle process and System, are not found.
 func FindByPath(path string) ([]uint32, error) {
+	target, err := identityOfPath(path)
+	if err != nil {
+		// No process runs a file that cannot be opened.
+		return nil, nil
+	}
 	entries, err := List()
 	if err != nil {
 		return nil, err
 	}
-	target := finalPath(path)
 
 	var pids []uint32
 	for _, entry := range entries {
@@ -96,7 +100,12 @@ func FindByPath(path string) ([]uint32, error) {
 		}
 		imagePath, err := p.Path()
 		p.Close()
-		if err == nil && strings.EqualFold(imagePath, target) {
+		if err != nil {
+			continue
+		}
+		// Windows reports the image of a process under the name that the
+		// process was started with, which can be a short one.
+		if image, err := identityOfPath(imagePath); err == nil && image == target {
 			pids = append(pids, entry.PID)
 		}
 	}

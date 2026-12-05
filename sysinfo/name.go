@@ -38,13 +38,7 @@ const CurrentSession uint32 = ^uint32(0) // WTS_CURRENT_SESSION
 func SessionUserName(sessionID uint32) (string, error) {
 	var name *uint16
 	var size uint32
-	err := winapi.ProcWTSQuerySessionInformationW.Call(
-		wtsCurrentServer,
-		uintptr(sessionID),
-		wtsUserName,
-		uintptr(unsafe.Pointer(&name)),
-		uintptr(unsafe.Pointer(&size)),
-	)
+	err := winapi.WTSQuerySessionInformation(wtsCurrentServer, sessionID, wtsUserName, &name, &size)
 	if err != nil {
 		return "", fmt.Errorf("query user of session %d: %w", sessionID, err)
 	}
@@ -56,10 +50,7 @@ func SessionUserName(sessionID uint32) (string, error) {
 // or "zh-CN".
 func LocaleName() (string, error) {
 	buffer := make([]uint16, localeNameMaxLength)
-	length, err := winapi.ProcGetSystemDefaultLocaleName.CallRet(
-		uintptr(unsafe.Pointer(&buffer[0])),
-		localeNameMaxLength,
-	)
+	length, err := winapi.GetSystemDefaultLocaleName(&buffer[0], localeNameMaxLength)
 	if err != nil {
 		return "", fmt.Errorf("query system locale: %w", err)
 	}

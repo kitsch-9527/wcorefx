@@ -34,6 +34,14 @@ jobs:
             echo "$files"
             exit 1
           fi
+      - name: generated files are current
+        run: |
+          # The generator parses the //sys declarations of the Windows files
+          # and runs on the host, so GOOS selects the files and the wrapper
+          # of the generator clears it.
+          GOOS=windows go generate ./...
+          git diff --exit-code
+
       - name: go.mod is tidy
         run: go mod tidy -diff
       - name: go vet (386 and amd64)

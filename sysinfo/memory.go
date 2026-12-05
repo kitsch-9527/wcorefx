@@ -81,26 +81,12 @@ func Swap() (SwapInfo, error) {
 	return swap, nil
 }
 
-// memoryStatusEx mirrors the Win32 MEMORYSTATUSEX structure.
-type memoryStatusEx struct {
-	Size                     uint32
-	Load                     uint32
-	TotalPhysical            uint64
-	AvailablePhysical        uint64
-	TotalPageFile            uint64
-	AvailablePageFile        uint64
-	TotalVirtual             uint64
-	AvailableVirtual         uint64
-	AvailableExtendedVirtual uint64
-}
-
 // queryMemoryStatus returns the memory status that GlobalMemoryStatusEx
 // reports.
-func queryMemoryStatus() (memoryStatusEx, error) {
-	status := memoryStatusEx{Size: uint32(unsafe.Sizeof(memoryStatusEx{}))}
-	err := winapi.ProcGlobalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&status)))
-	if err != nil {
-		return memoryStatusEx{}, fmt.Errorf("query memory status: %w", err)
+func queryMemoryStatus() (winapi.MemoryStatusEx, error) {
+	status := winapi.MemoryStatusEx{Size: uint32(unsafe.Sizeof(winapi.MemoryStatusEx{}))}
+	if err := winapi.GlobalMemoryStatusEx(&status); err != nil {
+		return winapi.MemoryStatusEx{}, fmt.Errorf("query memory status: %w", err)
 	}
 	return status, nil
 }
@@ -112,35 +98,10 @@ func bytesOf(pages, pageSize uintptr) uint64 {
 	return uint64(pages) * uint64(pageSize)
 }
 
-// performanceInformation mirrors the Win32 PERFORMANCE_INFORMATION structure.
-// Its counts and sizes are SIZE_T values in pages.
-type performanceInformation struct {
-	Size              uint32
-	CommitTotal       uintptr
-	CommitLimit       uintptr
-	CommitPeak        uintptr
-	PhysicalTotal     uintptr
-	PhysicalAvailable uintptr
-	SystemCache       uintptr
-	KernelTotal       uintptr
-	KernelPaged       uintptr
-	KernelNonpaged    uintptr
-	PageSize          uintptr
-	HandleCount       uint32
-	ProcessCount      uint32
-	ThreadCount       uint32
-}
-
-// queryPerformanceInfo returns the performance information that
-// GetPerformanceInfo reports.
-func queryPerformanceInfo() (performanceInformation, error) {
-	info := performanceInformation{Size: uint32(unsafe.Sizeof(performanceInformation{}))}
-	err := winapi.ProcGetPerformanceInfo.Call(
-		uintptr(unsafe.Pointer(&info)),
-		uintptr(info.Size),
-	)
-	if err != nil {
-		return performanceInformation{}, fmt.Errorf("query performance information: %w", err)
+func queryPerformanceInfo() (winapi.PerformanceInformation, error) {
+	info := winapi.PerformanceInformation{Size: uint32(unsafe.Sizeof(winapi.PerformanceInformation{}))}
+	if err := winapi.GetPerformanceInfo(&info, info.Size); err != nil {
+		return winapi.PerformanceInformation{}, fmt.Errorf("query performance information: %w", err)
 	}
 	return info, nil
 }

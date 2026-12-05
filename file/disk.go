@@ -25,18 +25,23 @@ type storageDeviceNumber struct {
 }
 
 type diskPerformance struct {
-	BytesRead           int64
-	BytesWritten        int64
-	ReadTime            int64
-	WriteTime           int64
-	IdleTime            int64
-	ReadCount           uint32
-	WriteCount          uint32
-	QueueDepth          uint32
-	SplitCount          uint32
+	BytesRead    int64
+	BytesWritten int64
+	ReadTime     int64
+	WriteTime    int64
+	IdleTime     int64
+	ReadCount    uint32
+	WriteCount   uint32
+	QueueDepth   uint32
+	SplitCount   uint32
+	// The C compiler aligns QueryTime at eight bytes on 32-bit Windows
+	// too, where Go aligns it at four.
+	_                   uint32
 	QueryTime           int64
 	StorageDeviceNumber uint32
 	StorageManagerName  [8]uint16
+	// The structure is 88 bytes on Windows of both widths.
+	_ [4]byte
 }
 
 // DiskIOCounters holds disk I/O performance counters.

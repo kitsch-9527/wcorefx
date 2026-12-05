@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 	"golang.org/x/sys/windows"
@@ -54,7 +53,7 @@ func (a Architecture) String() string {
 // process on 64-bit Windows gets the 64-bit architecture and not the one
 // that WoW64 presents to it.
 func CPUArchitecture() Architecture {
-	return nativeSystemInfo().ProcessorArchitecture
+	return Architecture(nativeSystemInfo().ProcessorArchitecture)
 }
 
 // Is64Bit reports whether the processor of the system has a 64-bit
@@ -130,13 +129,8 @@ type CPUTimes struct {
 // SystemTimes returns the time that the processors have spent in each state
 // since the system was started.
 func SystemTimes() (CPUTimes, error) {
-	var idle, kernel, user windows.Filetime
-	err := winapi.ProcGetSystemTimes.Call(
-		uintptr(unsafe.Pointer(&idle)),
-		uintptr(unsafe.Pointer(&kernel)),
-		uintptr(unsafe.Pointer(&user)),
-	)
-	if err != nil {
+	var idle, kernel, user winapi.Filetime
+	if err := winapi.GetSystemTimes(&idle, &kernel, &user); err != nil {
 		return CPUTimes{}, fmt.Errorf("query system times: %w", err)
 	}
 	// The kernel time includes the idle time.
@@ -147,27 +141,12 @@ func SystemTimes() (CPUTimes, error) {
 	}, nil
 }
 
-// systemInfo mirrors the Win32 SYSTEM_INFO structure.
-type systemInfo struct {
-	ProcessorArchitecture     Architecture
-	Reserved                  uint16
-	PageSize                  uint32
-	MinimumApplicationAddress uintptr
-	MaximumApplicationAddress uintptr
-	ActiveProcessorMask       uintptr
-	NumberOfProcessors        uint32
-	ProcessorType             uint32
-	AllocationGranularity     uint32
-	ProcessorLevel            uint16
-	ProcessorRevision         uint16
-}
-
 // nativeSystemInfo returns the information that GetNativeSystemInfo reports.
-func nativeSystemInfo() systemInfo {
-	var info systemInfo
+func nativeSystemInfo() winapi.SystemInfo {
+	var info winapi.SystemInfo
 	// GetNativeSystemInfo returns nothing, so the result of the call does
 	// not say anything about success.
-	_ = winapi.ProcGetNativeSystemInfo.Call(uintptr(unsafe.Pointer(&info)))
+	winapi.GetNativeSystemInfo(&info)
 	return info
 }
 
@@ -176,7 +155,7 @@ func nativeSystemInfo() systemInfo {
 // GetActiveProcessorCount; there the number is the one of the first
 // processor group.
 func logicalProcessors() int {
-	count, err := winapi.ProcGetActiveProcessorCount.CallRet(windows.ALL_PROCESSOR_GROUPS)
+	count, err := winapi.GetActiveProcessorCount(windows.ALL_PROCESSOR_GROUPS)
 	if err == nil && count > 0 {
 		return int(count)
 	}
@@ -196,22 +175,14 @@ const (
 // GetLogicalProcessorInformationEx; there the number is the one of the
 // logical processors.
 func physicalCores() int {
-	var size uint32
-	err := winapi.ProcGetLogicalProcessorInformationEx.Call(
-		relationProcessorCore,
-		0,
-		uintptr(unsafe.Pointer(&size)),
-	)
+	// The first call asks for the size of the buffer, which Windows reports
+	// with ERROR_INSUFFICIENT_BUFFER.
+	size, err := winapi.GetLogicalProcessorInformationEx(relationProcessorCore, nil, 0)
 	if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || size == 0 {
 		return logicalProcessors()
 	}
 	buffer := make([]byte, size)
-	err = winapi.ProcGetLogicalProcessorInformationEx.Call(
-		relationProcessorCore,
-		uintptr(unsafe.Pointer(&buffer[0])),
-		uintptr(unsafe.Pointer(&size)),
-	)
-	if err != nil {
+	if _, err := winapi.GetLogicalProcessorInformationEx(relationProcessorCore, &buffer[0], size); err != nil {
 		return logicalProcessors()
 	}
 	return countRelations(buffer, relationProcessorCore)

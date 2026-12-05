@@ -47,6 +47,57 @@ type IOCounters struct {
 	OtherTransferCount  uint64
 }
 
+// Filetime is the time that Windows records in a structure.
+type Filetime = windows.Filetime
+
+// SystemInfo mirrors the Win32 SYSTEM_INFO structure. The fields of the
+// union that Windows fills have the width of a pointer, so the structure has
+// the layout of the process.
+type SystemInfo struct {
+	ProcessorArchitecture     uint16
+	_                         uint16
+	PageSize                  uint32
+	MinimumApplicationAddress uintptr
+	MaximumApplicationAddress uintptr
+	ActiveProcessorMask       uintptr
+	NumberOfProcessors        uint32
+	ProcessorType             uint32
+	AllocationGranularity     uint32
+	ProcessorLevel            uint16
+	ProcessorRevision         uint16
+}
+
+// MemoryStatusEx mirrors the Win32 MEMORYSTATUSEX structure.
+type MemoryStatusEx struct {
+	Size                     uint32
+	Load                     uint32
+	TotalPhysical            uint64
+	AvailablePhysical        uint64
+	TotalPageFile            uint64
+	AvailablePageFile        uint64
+	TotalVirtual             uint64
+	AvailableVirtual         uint64
+	AvailableExtendedVirtual uint64
+}
+
+// PerformanceInformation mirrors the Win32 PERFORMANCE_INFORMATION structure.
+type PerformanceInformation struct {
+	Size              uint32
+	CommitTotal       uintptr
+	CommitLimit       uintptr
+	CommitPeak        uintptr
+	PhysicalTotal     uintptr
+	PhysicalAvailable uintptr
+	SystemCache       uintptr
+	KernelTotal       uintptr
+	KernelPaged       uintptr
+	KernelNonpaged    uintptr
+	PageSize          uintptr
+	HandleCount       uint32
+	ProcessCount      uint32
+	ThreadCount       uint32
+}
+
 // UnicodeString mirrors the NT UNICODE_STRING structure. Length and
 // MaximumLength count bytes.
 type UnicodeString struct {

@@ -21,10 +21,11 @@ const (
 // Hooks reports the functions of the process that lead somewhere else.
 //
 // For every module it compares the entry of every exported function with the
-// instructions that hooks leave there. With WithIATHooks it also reports the
-// import entries that lead outside every module that the process has loaded.
-// A module whose file cannot be read, or that has no exports, is not
-// examined.
+// instructions that hooks leave there. A function whose entry leads into a
+// module is a forwarder or a thunk that Windows placed there, not a hook.
+// With WithIATHooks it also reports the import entries that lead outside
+// every module that the process has loaded. A module whose file cannot be
+// read, or that has no exports, is not examined.
 func (s *Scanner) Hooks() []Hook {
 	var hooks []Hook
 	for _, module := range s.modules {
@@ -83,7 +84,13 @@ func (s *Scanner) inlineHooks(module process.Module, file *pefile.File, function
 		if !found {
 			continue
 		}
-		hook.Module, hook.Function, hook.Bytes = module.Name, function.Name, entry
+		// Windows forwards an export to another module with a jump at
+		// its entry, and inserts thunks of its own. A hook leads outside
+		// every module instead.
+		if s.ranges.contains(hook.Target) {
+			continue
+		}
+		hook.Address, hook.Module, hook.Function, hook.Bytes = address, module.Name, function.Name, entry
 		hooks = append(hooks, hook)
 	}
 	return hooks

@@ -5,7 +5,6 @@ package process
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"golang.org/x/sys/windows"
 )
@@ -47,7 +46,11 @@ func FileOwners(path string) ([]FileOwner, error) {
 	if err != nil {
 		return nil, err
 	}
-	target := finalPath(path)
+	target, err := identityOfPath(path)
+	if err != nil {
+		// No process holds a file that cannot be opened.
+		return nil, nil
+	}
 
 	duplicator := newHandleDuplicator()
 	defer duplicator.close()
@@ -58,8 +61,7 @@ func FileOwners(path string) ([]FileOwner, error) {
 		if isProtectedPID(pid) {
 			continue
 		}
-		openPath, isFile := duplicator.diskFilePath(pid, entry.HandleValue)
-		if isFile && strings.EqualFold(openPath, target) {
+		if duplicator.sameFile(pid, entry.HandleValue, target) {
 			owners = append(owners, FileOwner{
 				PID:    pid,
 				Name:   names[pid],
@@ -120,20 +122,23 @@ func (d *handleDuplicator) source(pid uint32) (windows.Handle, bool) {
 	return source, source != 0
 }
 
-// diskFilePath reports whether the handle with the value value that the
-// process pid holds refers to a file on a disk volume, and returns the path
-// of the file in that case.
-func (d *handleDuplicator) diskFilePath(pid uint32, value uintptr) (string, bool) {
+// sameFile reports whether the handle with the value value that the process
+// pid holds refers to the file with the identity target.
+func (d *handleDuplicator) sameFile(pid uint32, value uintptr, target fileIdentity) bool {
 	source, ok := d.source(pid)
 	if !ok {
-		return "", false
+		return false
 	}
 	duplicate, err := duplicateHandle(source, value)
 	if err != nil {
-		return "", false
+		return false
 	}
 	defer windows.CloseHandle(duplicate)
-	return diskFilePath(duplicate)
+	if kind, _ := windows.GetFileType(duplicate); kind != fileTypeDisk {
+		return false
+	}
+	identity, err := identityOf(duplicate)
+	return err == nil && identity == target
 }
 
 // CloseHandle closes the handle with the value value in the process.

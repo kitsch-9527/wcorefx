@@ -38,3 +38,19 @@ package winapi
 //sys NtQueryVirtualMemory(handle Handle, base uintptr, class uint32, info unsafe.Pointer, size uintptr, returned *uintptr) (ntstatus error) = ntdll.NtQueryVirtualMemory
 //sys NtSuspendProcess(handle Handle) (ntstatus error) = ntdll.NtSuspendProcess
 //sys NtResumeProcess(handle Handle) (ntstatus error) = ntdll.NtResumeProcess
+
+// kernel32.dll, the calls of the system information
+
+//sys GetSystemTimes(idleTime *Filetime, kernelTime *Filetime, userTime *Filetime) (err error)
+//sys GetNativeSystemInfo(info *SystemInfo)
+//sys GlobalMemoryStatusEx(buffer *MemoryStatusEx) (err error)
+//sys GetSystemWow64Directory(buffer *uint16, size uint32) (n uint32, err error) = kernel32.GetSystemWow64DirectoryW
+//sys GetTickCount() (ms uint32)
+
+// psapi.dll
+
+//sys GetPerformanceInfo(info *PerformanceInformation, size uint32) (err error) = psapi.GetPerformanceInfo
+
+// wtsapi32.dll
+
+//sys WTSQuerySessionInformation(server Handle, sessionID uint32, infoClass uint32, buffer **uint16, bytesReturned *uint32) (err error) = wtsapi32.WTSQuerySessionInformationW

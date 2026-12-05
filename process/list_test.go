@@ -121,7 +121,7 @@ func TestFindByPath(t *testing.T) {
 				if self != nil {
 					imagePath, _ := self.Path()
 					self.Close()
-					t.Logf("the test process has the image %q, and FindByPath compared with %q", imagePath, finalPath(path))
+					t.Logf("the test process has the image %q", imagePath)
 				}
 				t.Errorf("FindByPath(%q) finds the test process = %v, want %v", path, listed, tt.wantSelf)
 			}
