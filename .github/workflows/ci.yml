@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "refactor/**"]
+    tags-ignore: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  lint:
+    name: Format, module and vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "These files are not formatted with gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - name: go.mod is tidy
+        run: go mod tidy -diff
+      - name: go vet (386 and amd64)
+        run: |
+          GOOS=windows GOARCH=386 go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+
+  language:
+    name: Go 1.20 language level
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Compile as Go 1.20 (exec=true links the test binaries without running them)
+        run: |
+          GOOS=windows GOARCH=386 go build -gcflags=-lang=go1.20 ./...
+          GOOS=windows GOARCH=386 go test -exec=true -gcflags=-lang=go1.20 ./...
+
+  staticcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+      - name: staticcheck (386 and amd64)
+        run: |
+          GOOS=windows GOARCH=386 staticcheck ./...
+          GOOS=windows GOARCH=amd64 staticcheck ./...
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: govulncheck (windows/amd64)
+        run: GOOS=windows GOARCH=amd64 govulncheck ./...
+
+  test:
+    name: Test windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goarch: "386"
+            go: stable
+          - goarch: amd64
+            go: "1.24.0"
+          - goarch: amd64
+            go: stable
+          - goarch: amd64
+            go: stable
+            race: -race
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - name: go test
+        shell: bash
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          status=0
+          go test ${{ matrix.race }} -count=1 -timeout 15m -v -coverprofile=coverage.out ./... > test.log 2>&1 || status=$?
+          passed=$(grep -cE '^--- PASS:' test.log || true)
+          failed=$(grep -cE '^--- FAIL:' test.log || true)
+          skipped=$(grep -cE '^--- SKIP:' test.log || true)
+          {
+            echo "## windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}"
+            echo
+            echo "| passed | failed | skipped |"
+            echo "| ---: | ---: | ---: |"
+            echo "| $passed | $failed | $skipped |"
+            echo
+            echo "Statement coverage: $(go tool cover -func=coverage.out | tail -1)"
+            echo
+            echo "<details><summary>Skipped tests</summary>"
+            echo
+            grep -E '^--- SKIP:' test.log | sort | sed 's/^/    /' || true
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            cat test.log
+          fi
+          exit "$status"
