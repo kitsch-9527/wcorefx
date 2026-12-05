@@ -32,6 +32,7 @@ const (
 	fakePEB     = 0x000000007ffdf000
 	fakeLoader  = 0x0000000077120000
 	fakeStrings = 0x0000000010000000
+	fakeHead    = 0x0000000077121000
 	fakeSize    = 0x100
 )
 
@@ -86,26 +87,30 @@ func (s *fakeSpace) addEntry(e fakeEntry) {
 }
 
 // list makes the loader list that starts with the first of the entries,
-// and returns its modules. Every entry says which one comes after it.
+// and returns its modules. The list has a head of its own, as the one in a
+// process has, and every entry says which one comes after it.
 func (s *fakeSpace) list(entries ...fakeEntry) ([]Module, error) {
 	peb := make([]byte, fakeSize)
 	loader := make([]byte, fakeSize)
+	head := make([]byte, 16)
 	s.memory[fakePEB] = peb
 	s.memory[fakeLoader] = loader
+	s.memory[fakeHead] = head
 	for _, entry := range entries {
 		s.addEntry(entry)
 	}
 	// The process environment block records the loader data, which records
 	// the list of modules in load order.
 	binary.LittleEndian.PutUint64(peb[0x18:], fakeLoader)
-	binary.LittleEndian.PutUint64(loader[0x10:], entries[0].address)
+	binary.LittleEndian.PutUint64(loader[0x10:], fakeHead)
+	binary.LittleEndian.PutUint64(head[0:], entries[0].address)
 	return loaderList(s.memory.read, fakePEB)
 }
 
 func TestLoaderList(t *testing.T) {
 	// Two entries that form a circle, as a loader list ends.
-	first := fakeEntry{address: 0x77121000, next: 0x77122000, base: 0x140000000, size: 0x1000, path: `C:\Windows\notepad.exe`, name: "notepad.exe"}
-	second := fakeEntry{address: 0x77122000, next: 0x77121000, base: 0x7ffa0000, size: 0x1a0000, path: `C:\Windows\SYSTEM32\ntdll.dll`, name: "ntdll.dll"}
+	first := fakeEntry{address: 0x77121100, next: 0x77122200, base: 0x140000000, size: 0x1000, path: `C:\Windows\notepad.exe`, name: "notepad.exe"}
+	second := fakeEntry{address: 0x77122200, next: 0x0000000077121000, base: 0x7ffa0000, size: 0x1a0000, path: `C:\Windows\SYSTEM32\ntdll.dll`, name: "ntdll.dll"}
 
 	t.Run("two modules in the order of their entries", func(t *testing.T) {
 		got, err := newFakeSpace().list(first, second)
@@ -195,9 +200,13 @@ func TestLoaderList(t *testing.T) {
 		space := newFakeSpace()
 		entries := make([]fakeEntry, maxLoaderEntries)
 		for i := range entries {
-			// Every entry leads to the next, and the last one out of the
-			// memory of the process.
-			entries[i] = fakeEntry{address: 0x20000000 + uint64(i)*fakeSize, next: 0x20000000 + uint64(i+1)*fakeSize, name: "m.dll"}
+			// Every entry leads to the next, and the last one back to the
+			// first, so that the list has no end.
+			next := 0x20000000 + uint64(i+1)*fakeSize
+			if i == len(entries)-1 {
+				next = 0x20000000
+			}
+			entries[i] = fakeEntry{address: 0x20000000 + uint64(i)*fakeSize, next: next, name: "m.dll"}
 		}
 		_, err := space.list(entries...)
 		if err == nil || !strings.Contains(err.Error(), "more than") {

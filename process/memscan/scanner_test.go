@@ -120,6 +120,7 @@ func TestPermissionIssues(t *testing.T) {
 	issues := s.PermissionIssues()
 	want := []PermissionIssue{
 		{Address: 0x100000, Size: 0x1000, Protect: process.ProtectExecuteReadWrite, Type: IssueWritableExecutable, Severity: SeverityHigh},
+		{Address: 0x200000, Size: 0x1000, Protect: process.ProtectExecuteReadWrite, Type: IssueWritableExecutable, Severity: SeverityHigh},
 		{Address: 0x200000, Size: 0x1000, Protect: process.ProtectExecuteReadWrite, AllocationProtect: process.ProtectReadWrite, Type: IssueExecuteAdded, Severity: SeverityCritical},
 	}
 	if len(issues) != len(want) {

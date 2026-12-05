@@ -85,8 +85,8 @@ package winapi
 
 // iphlpapi.dll, the tables of the endpoints
 
-//sys GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) = iphlpapi.GetExtendedTcpTable
-//sys GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) = iphlpapi.GetExtendedUdpTable
+//sys GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (ret uint32) = iphlpapi.GetExtendedTcpTable
+//sys GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (ret uint32) = iphlpapi.GetExtendedUdpTable
 
 // dnsapi.dll, the cache of the resolver
 

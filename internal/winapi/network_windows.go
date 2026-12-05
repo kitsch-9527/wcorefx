@@ -9,45 +9,36 @@ import "unsafe"
 // of Windows without them must report the absence as an error.
 
 var (
-	procGetIfEntry2            = NewProc("iphlpapi.dll", "GetIfEntry2")
-	procGetIPNetTable2         = NewProc("iphlpapi.dll", "GetIPNetTable2")
-	procGetIPForwardTable2     = NewProc("iphlpapi.dll", "GetIPForwardTable2")
+	procGetIfEntry2            = NewProc("iphlpapi.dll", "GetIfEntry2", ConvErrnoReturn)
+	procGetIPNetTable2         = NewProc("iphlpapi.dll", "GetIPNetTable2", ConvErrnoReturn)
+	procGetIPForwardTable2     = NewProc("iphlpapi.dll", "GetIPForwardTable2", ConvErrnoReturn)
 	procFreeMibTable           = NewProc("iphlpapi.dll", "FreeMibTable")
-	procFwpmEngineOpen         = NewProc("fwpuclnt.dll", "FwpmEngineOpen0")
+	procFwpmEngineOpen         = NewProc("fwpuclnt.dll", "FwpmEngineOpen0", ConvErrnoReturn)
 	procFwpmEngineClose        = NewProc("fwpuclnt.dll", "FwpmEngineClose0")
 	procFwpmFreeMemory         = NewProc("fwpuclnt.dll", "FwpmFreeMemory0")
-	procFwpmCalloutCreateEnum  = NewProc("fwpuclnt.dll", "FwpmCalloutCreateEnumHandle0")
+	procFwpmCalloutCreateEnum  = NewProc("fwpuclnt.dll", "FwpmCalloutCreateEnumHandle0", ConvErrnoReturn)
 	procFwpmCalloutDestroyEnum = NewProc("fwpuclnt.dll", "FwpmCalloutDestroyEnumHandle0")
-	procFwpmCalloutEnum        = NewProc("fwpuclnt.dll", "FwpmCalloutEnum0")
-	procFwpmCalloutGetByKey    = NewProc("fwpuclnt.dll", "FwpmCalloutGetByKey0")
-	procFwpmFilterCreateEnum   = NewProc("fwpuclnt.dll", "FwpmFilterCreateEnumHandle0")
+	procFwpmCalloutEnum        = NewProc("fwpuclnt.dll", "FwpmCalloutEnum0", ConvErrnoReturn)
+	procFwpmCalloutGetByKey    = NewProc("fwpuclnt.dll", "FwpmCalloutGetByKey0", ConvErrnoReturn)
+	procFwpmFilterCreateEnum   = NewProc("fwpuclnt.dll", "FwpmFilterCreateEnumHandle0", ConvErrnoReturn)
 	procFwpmFilterDestroyEnum  = NewProc("fwpuclnt.dll", "FwpmFilterDestroyEnumHandle0")
-	procFwpmFilterEnum         = NewProc("fwpuclnt.dll", "FwpmFilterEnum0")
-	procFwpmFilterGetByKey     = NewProc("fwpuclnt.dll", "FwpmFilterGetByKey0")
+	procFwpmFilterEnum         = NewProc("fwpuclnt.dll", "FwpmFilterEnum0", ConvErrnoReturn)
+	procFwpmFilterGetByKey     = NewProc("fwpuclnt.dll", "FwpmFilterGetByKey0", ConvErrnoReturn)
 )
 
 // GetIfEntry2 fills row with the state of the interface that it names.
 func GetIfEntry2(row unsafe.Pointer) error {
-	if err := procGetIfEntry2.Call(uintptr(row)); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	return procGetIfEntry2.Call(uintptr(row))
 }
 
 // GetIPNetTable2 fills table with the neighbours of the address family.
 func GetIPNetTable2(family uint32, table *unsafe.Pointer) error {
-	if err := procGetIPNetTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	return procGetIPNetTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table)))
 }
 
 // GetIPForwardTable2 fills table with the routes of the address family.
 func GetIPForwardTable2(family uint32, table *unsafe.Pointer) error {
-	if err := procGetIPForwardTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table))); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	return procGetIPForwardTable2.Call(uintptr(family), uintptr(unsafe.Pointer(table)))
 }
 
 // FreeMibTable releases the table that one of the calls of iphlpapi
@@ -58,16 +49,13 @@ func FreeMibTable(table unsafe.Pointer) {
 
 // FwpmEngineOpen opens a session with the filter engine.
 func FwpmEngineOpen(serverName *uint16, authnService uint32, authIdentity *byte, session unsafe.Pointer, engine *Handle) error {
-	if err := procFwpmEngineOpen.Call(
+	return procFwpmEngineOpen.Call(
 		uintptr(unsafe.Pointer(serverName)),
 		uintptr(authnService),
 		uintptr(unsafe.Pointer(authIdentity)),
 		uintptr(session),
 		uintptr(unsafe.Pointer(engine)),
-	); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	)
 }
 
 // FwpmEngineClose closes a session with the filter engine.
@@ -83,14 +71,11 @@ func FwpmFreeMemory(p unsafe.Pointer) {
 // FwpmCalloutCreateEnumHandle returns an enumeration of the callouts of the
 // engine.
 func FwpmCalloutCreateEnumHandle(engine Handle, template unsafe.Pointer, enum *Handle) error {
-	if err := procFwpmCalloutCreateEnum.Call(
+	return procFwpmCalloutCreateEnum.Call(
 		uintptr(engine),
 		uintptr(template),
 		uintptr(unsafe.Pointer(enum)),
-	); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	)
 }
 
 // FwpmCalloutDestroyEnumHandle closes an enumeration of callouts.
@@ -121,14 +106,11 @@ func FwpmCalloutGetByKey(engine Handle, key unsafe.Pointer, callout unsafe.Point
 // FwpmFilterCreateEnumHandle returns an enumeration of the filters of the
 // engine.
 func FwpmFilterCreateEnumHandle(engine Handle, template unsafe.Pointer, enum *Handle) error {
-	if err := procFwpmFilterCreateEnum.Call(
+	return procFwpmFilterCreateEnum.Call(
 		uintptr(engine),
 		uintptr(template),
 		uintptr(unsafe.Pointer(enum)),
-	); err != nil {
-		return unsupported(err)
-	}
-	return nil
+	)
 }
 
 // FwpmFilterDestroyEnumHandle closes an enumeration of filters.

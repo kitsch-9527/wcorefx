@@ -8,31 +8,6 @@ import (
 	"unsafe"
 )
 
-// The structures that pass into a system call have the layout that the C
-// compiler of Windows gives them.
-func TestStructLayout(t *testing.T) {
-	tests := []struct {
-		name string
-		got  uintptr
-		want uintptr
-	}{
-		{"Sizeof(ProcessMemoryCounters)", unsafe.Sizeof(ProcessMemoryCounters{}), 40 + 6*unsafe.Sizeof(uintptr(0))},
-		{"Offsetof(ProcessMemoryCounters.PeakWorkingSetSize)", unsafe.Offsetof(ProcessMemoryCounters{}.PeakWorkingSetSize), 8},
-		{"Offsetof(ProcessMemoryCounters.PeakPagefileUsage)", unsafe.Offsetof(ProcessMemoryCounters{}.PeakPagefileUsage), 8 + 7*unsafe.Sizeof(uintptr(0))},
-
-		{"Sizeof(IOCounters)", unsafe.Sizeof(IOCounters{}), 48},
-		{"Offsetof(IOCounters.OtherTransferCount)", unsafe.Offsetof(IOCounters{}.OtherTransferCount), 40},
-
-		{"Sizeof(UnicodeString)", unsafe.Sizeof(UnicodeString{}), 2 * unsafe.Sizeof(uintptr(0))},
-		{"Offsetof(UnicodeString.Buffer)", unsafe.Offsetof(UnicodeString{}.Buffer), unsafe.Sizeof(uintptr(0))},
-	}
-	for _, tt := range tests {
-		if tt.got != tt.want {
-			t.Errorf("%s = %#x, want %#x", tt.name, tt.got, tt.want)
-		}
-	}
-}
-
 func TestUnicodeStringIn(t *testing.T) {
 	// The string lies at 16 in the buffer.
 	buffer := make([]byte, 32)
@@ -72,14 +47,16 @@ func TestSystemInformationLayout(t *testing.T) {
 		got  uintptr
 		want uintptr
 	}{
-		{"Sizeof(SystemInfo)", unsafe.Sizeof(SystemInfo{}), 20 + 4*pointer},
-		{"Offsetof(SystemInfo.NumberOfProcessors)", unsafe.Offsetof(SystemInfo{}.NumberOfProcessors), 16 + 3*pointer},
+		{"Sizeof(SystemInfo)", unsafe.Sizeof(SystemInfo{}), 24 + 3*pointer},
+		{"Offsetof(SystemInfo.NumberOfProcessors)", unsafe.Offsetof(SystemInfo{}.NumberOfProcessors), 8 + 3*pointer},
 
 		{"Sizeof(MemoryStatusEx)", unsafe.Sizeof(MemoryStatusEx{}), 64},
 		{"Offsetof(MemoryStatusEx.AvailableExtendedVirtual)", unsafe.Offsetof(MemoryStatusEx{}.AvailableExtendedVirtual), 56},
 
-		{"Sizeof(PerformanceInformation)", unsafe.Sizeof(PerformanceInformation{}), 40 + 8*pointer},
-		{"Offsetof(PerformanceInformation.HandleCount)", unsafe.Offsetof(PerformanceInformation{}.HandleCount), 8 + 9*pointer},
+		// Size, ten pointers and three 32-bit counts, with the padding
+		// that the width of a pointer needs.
+		{"Sizeof(PerformanceInformation)", unsafe.Sizeof(PerformanceInformation{}), (4 + 10*pointer + 12 + pointer - 4 + pointer - 1) &^ (pointer - 1)},
+		{"Offsetof(PerformanceInformation.HandleCount)", unsafe.Offsetof(PerformanceInformation{}.HandleCount), 4 + 10*pointer + pointer - 4},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {

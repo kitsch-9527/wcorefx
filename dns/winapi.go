@@ -2,6 +2,14 @@
 
 package dns
 
+// The limits of what the package reads from the cache, which Windows does
+// not document: a cache has thousands of entries at most, and an entry a few
+// records of each type.
+const (
+	maxCacheEntries    = 1 << 16
+	maxRecordsPerEntry = 1 << 10
+)
+
 // dnsRecord mirrors the Win32 DNS_RECORDW structure of a 64-bit process.
 type dnsRecord struct {
 	pNext      *dnsRecord

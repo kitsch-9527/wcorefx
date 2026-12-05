@@ -188,9 +188,9 @@ func TestImageName(t *testing.T) {
 			for i, unit := range units {
 				binary.LittleEndian.PutUint16(buffer[8+2*i:], unit)
 			}
-			name := winapi.UnicodeString{
-				Length: uint16(2 * len(units)),
-				Buffer: (*uint16)(unsafe.Pointer(&buffer[8])),
+			name := winapi.UnicodeString{Length: uint16(2 * len(units))}
+			if len(units) > 0 {
+				name.Buffer = (*uint16)(unsafe.Pointer(&buffer[8]))
 			}
 			gotName, gotPath := imageName(name, buffer)
 			if gotName != tt.wantName || gotPath != tt.wantPath {

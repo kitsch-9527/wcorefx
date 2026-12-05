@@ -30,15 +30,26 @@ func Cache() ([]DNSEntry, error) {
 		return nil, nil
 	}
 
+	// The layout of the table is not documented, so the package checks
+	// what it reads against the sizes that a cache can have.
 	cacheTable := (*dnsCacheTable)(table)
+	if cacheTable.Count > maxCacheEntries || (cacheTable.Count > 0 && cacheTable.Entries == nil) {
+		return nil, fmt.Errorf("the cache table reports %d entries, which is not a cache that this package reads", cacheTable.Count)
+	}
 
 	entries := make([]DNSEntry, 0, cacheTable.Count)
 	for i := uint32(0); i < cacheTable.Count; i++ {
 		entry := unsafe.Slice(cacheTable.Entries, cacheTable.Count)[i]
+		if entry.Name == nil {
+			continue
+		}
 		name := windows.UTF16PtrToString(entry.Name)
 
 		rec := entry.Entries
-		for rec != nil {
+		for count := 0; rec != nil; count++ {
+			if count == maxRecordsPerEntry {
+				break
+			}
 			data := net.IP(nil)
 			dataPtr := unsafe.Add(unsafe.Pointer(rec), unsafe.Sizeof(dnsRecord{}))
 

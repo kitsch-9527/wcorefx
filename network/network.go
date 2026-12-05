@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"net"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -231,8 +232,8 @@ func tcpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 		if len(buf) > 0 {
 			p = &buf[0]
 		}
-		err := winapi.GetExtendedTcpTable(unsafe.Pointer(p), &size, 0, uint32(af), uint32(tableClass), 0)
-		if err != nil {
+		if code := winapi.GetExtendedTcpTable(unsafe.Pointer(p), &size, 0, uint32(af), uint32(tableClass), 0); code != 0 {
+			err := syscall.Errno(code)
 			if winapi.IsErrInsufficientBuffer(err) {
 				return 0, &winapi.ErrInsufficientBuffer{Size: int(size)}
 			}
@@ -266,8 +267,8 @@ func udpEndpoints[T any](_ T, af, tableClass int) ([]T, error) {
 		if len(buf) > 0 {
 			p = &buf[0]
 		}
-		err := winapi.GetExtendedUdpTable(unsafe.Pointer(p), &size, 0, uint32(af), uint32(tableClass), 0)
-		if err != nil {
+		if code := winapi.GetExtendedUdpTable(unsafe.Pointer(p), &size, 0, uint32(af), uint32(tableClass), 0); code != 0 {
+			err := syscall.Errno(code)
 			if winapi.IsErrInsufficientBuffer(err) {
 				return 0, &winapi.ErrInsufficientBuffer{Size: int(size)}
 			}

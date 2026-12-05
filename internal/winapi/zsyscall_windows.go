@@ -174,19 +174,15 @@ func GetObject(handle Handle, size int32, object unsafe.Pointer) (n int32, err e
 	return
 }
 
-func GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) {
-	r1, _, e1 := syscall.SyscallN(procGetExtendedTcpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
-	if r1 == 0 {
-		err = errnoErr(e1)
-	}
+func GetExtendedTcpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (ret uint32) {
+	r0, _, _ := syscall.SyscallN(procGetExtendedTcpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
+	ret = uint32(r0)
 	return
 }
 
-func GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (err error) {
-	r1, _, e1 := syscall.SyscallN(procGetExtendedUdpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
-	if r1 == 0 {
-		err = errnoErr(e1)
-	}
+func GetExtendedUdpTable(table unsafe.Pointer, size *uint32, sort uint32, family uint32, class uint32, reserved uint32) (ret uint32) {
+	r0, _, _ := syscall.SyscallN(procGetExtendedUdpTable.Addr(), uintptr(table), uintptr(unsafe.Pointer(size)), uintptr(sort), uintptr(family), uintptr(class), uintptr(reserved))
+	ret = uint32(r0)
 	return
 }
 

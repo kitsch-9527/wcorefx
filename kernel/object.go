@@ -138,7 +138,9 @@ func ObjectDirectory(objectName string) ([]ObjectEntry, error) {
 
 	var entries []ObjectEntry
 	var context uint32
-	var buf [8192]byte
+	// The buffer is allocated on the heap, which keeps it aligned to the
+	// structures that Windows writes into it.
+	buf := make([]byte, 8192)
 
 	for {
 		var returnLen uint32

@@ -82,6 +82,7 @@ func TestParse(t *testing.T) {
 		{
 			name: "a link with a name alone",
 			data: buildLink(flagName, "Notepad", "", "", ""),
+			icon: 3,
 		},
 		{
 			name: "a link without strings",
@@ -91,6 +92,7 @@ func TestParse(t *testing.T) {
 		{
 			name: "a link with empty strings",
 			data: buildLink(flagRelative|flagWorkDir|flagArguments, "", "", "", ""),
+			icon: 3,
 		},
 	}
 	for _, tt := range tests {

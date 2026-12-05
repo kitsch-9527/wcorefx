@@ -16,7 +16,7 @@ func TestErrInsufficientBuffer_Error(t *testing.T) {
 		want string
 	}{
 		{"with size and cause", &ErrInsufficientBuffer{Size: 1024, Cause: syscall.Errno(122)}, "The data area passed to a system call is too small."},
-		{"with size only", &ErrInsufficientBuffer{Size: 512}, "insufficient buffer: need 512"},
+		{"with size only", &ErrInsufficientBuffer{Size: 512}, "insufficient buffer: the call needs 512 bytes"},
 		{"with cause only", &ErrInsufficientBuffer{Cause: errors.New("buffer too small")}, "buffer too small"},
 		{"empty", &ErrInsufficientBuffer{}, "insufficient buffer"},
 	}

@@ -34,9 +34,9 @@ const (
 	exportOrds    = textRVA + 0x50
 	exportDLLName = textRVA + 0x60
 	importRVA     = textRVA + 0x80
-	importINT     = textRVA + 0xA0
-	importIAT     = textRVA + 0xB0
-	importName    = textRVA + 0xC0
+	importINT     = textRVA + 0xC0
+	importIAT     = textRVA + 0xD0
+	importName    = textRVA + 0xE0
 	importDLLName = textRVA + 0x100
 	exportedName  = textRVA + 0x120
 	exportedCode  = textRVA + 0x130

@@ -61,7 +61,10 @@ type MemoryUsage struct {
 func (p *Process) MemoryUsage() (MemoryUsage, error) {
 	var counters winapi.ProcessMemoryCounters
 	counters.Size = uint32(unsafe.Sizeof(counters))
-	if err := winapi.GetProcessMemoryInfo(p.handle, &counters, counters.Size); err != nil {
+	err := p.withAccess(windows.PROCESS_QUERY_INFORMATION, func(handle windows.Handle) error {
+		return winapi.GetProcessMemoryInfo(handle, &counters, counters.Size)
+	})
+	if err != nil {
 		return MemoryUsage{}, fmt.Errorf("query memory of process %d: %w", p.pid, err)
 	}
 	return MemoryUsage{
@@ -95,7 +98,10 @@ type IOCounters struct {
 // performed.
 func (p *Process) IOCounters() (IOCounters, error) {
 	var counters winapi.IOCounters
-	if err := winapi.GetProcessIoCounters(p.handle, &counters); err != nil {
+	err := p.withAccess(windows.PROCESS_QUERY_INFORMATION, func(handle windows.Handle) error {
+		return winapi.GetProcessIoCounters(handle, &counters)
+	})
+	if err != nil {
 		return IOCounters{}, fmt.Errorf("query I/O counters of process %d: %w", p.pid, err)
 	}
 	return IOCounters{
@@ -111,7 +117,10 @@ func (p *Process) IOCounters() (IOCounters, error) {
 // HandleCount returns the number of handles that the process has open.
 func (p *Process) HandleCount() (uint32, error) {
 	var count uint32
-	if err := winapi.GetProcessHandleCount(p.handle, &count); err != nil {
+	err := p.withAccess(windows.PROCESS_QUERY_INFORMATION, func(handle windows.Handle) error {
+		return winapi.GetProcessHandleCount(handle, &count)
+	})
+	if err != nil {
 		return 0, fmt.Errorf("query handle count of process %d: %w", p.pid, err)
 	}
 	return count, nil

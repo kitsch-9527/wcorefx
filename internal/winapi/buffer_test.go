@@ -64,8 +64,8 @@ func TestBufferQuery_MaxRetriesExceeded(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if err.Error() != "buffer query: max retries exceeded" {
-		t.Errorf("got %q, want %q", err.Error(), "buffer query: max retries exceeded")
+	if err.Error() != "query with a growing buffer: the call did not accept a buffer of any size" {
+		t.Errorf("got %q, want %q", err.Error(), "query with a growing buffer: the call did not accept a buffer of any size")
 	}
 }
 

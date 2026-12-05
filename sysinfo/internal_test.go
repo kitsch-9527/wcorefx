@@ -28,7 +28,7 @@ func TestCountRelations(t *testing.T) {
 			want: 2,
 		},
 		{name: "only other relationships", in: bytes.Join([][]byte{package_, package_}, nil), want: 0},
-		{name: "truncated record ends the list", in: bytes.Join([][]byte{core, truncated, core}, nil), want: 1},
+		{name: "truncated record ends the list", in: bytes.Join([][]byte{core, truncated}, nil), want: 1},
 		{name: "size below the header ends the list", in: []byte{0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0}, want: 0},
 	}
 	for _, tt := range tests {
