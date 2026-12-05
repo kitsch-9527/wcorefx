@@ -1,275 +1,227 @@
-# WCoreFx - Windows Core Framework for Go
+# wcorefx
 
-[![Go Version](https://img.shields.io/badge/Go-1.20+-blue.svg)](https://golang.org)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+Windows system programming for Go: the parts of the Windows API that the
+standard library does not cover, written in the style of the standard
+library and of [`golang.org/x/sys/windows`](https://pkg.go.dev/golang.org/x/sys/windows).
 
-## 简介
+[![CI](https://github.com/kitsch-9527/wcorefx/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/kitsch-9527/wcorefx/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/kitsch-9527/wcorefx.svg)](https://pkg.go.dev/github.com/kitsch-9527/wcorefx)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-WCoreFx 是一个专为 Go 语言设计的 Windows 系统核心框架库。"W" 代表 Windows，"Core" 对应核心（kernel），"Fx" 代表框架（Framework）。
+## What it is
 
-该库提供了 Go 标准库之外的 Windows 系统 API 封装，涵盖系统信息、进程管理、安全权限、文件版本、网络端点、注册表操作、事件日志等多个领域。
+A library of small packages, each of which answers one question about a
+Windows machine: which version it runs, which processes and services are
+running, which files a process holds open, which drivers the kernel loaded,
+what the event log records, and what the forensic artifacts of a system say
+about what ran on it.
 
-## 包功能总览
+The packages follow the conventions of the standard library:
 
-| 包 | 功能领域 | 核心能力 |
-|----|---------|---------|
-| [os](#os--系统信息模块) | 系统信息 | 版本、用户、目录、环境变量、系统运行时间、关机控制 |
-| [ps](#ps--进程模块) | 进程管理 | 进程枚举、命令行、内存、时间、模块、令牌查询 |
-| [sec](#sec--安全模块) | 安全权限 | 管理员检测、令牌提权、权限调整、签名验证、SID 查询 |
-| [fs](#fs--文件模块) | 文件信息 | 文件时间戳、版本资源信息 |
-| [obj](#obj--对象模块) | 内核对象 | 设备驱动枚举、NT 路径转换 |
-| [reg](#reg--注册表模块) | 注册表 | 注册表路径检查、值查询（支持 HKLM/HKCU 等根键缩写） |
-| [netapi](#netapi--网络模块) | 网络 | TCP/UDP 端点查询、WFP 调用/过滤枚举、地址转换 |
-| [event](#event--事件类型模块) | 事件类型 | Windows Event Log XML 解析、SID 解析、WinMeta 元数据 |
-| [evtx](#evtx--事件日志读取模块) | 事件读取 | 实时订阅、历史查询、日志通道枚举、书签、渲染 |
+- every call that can fail returns an `error`, and the errors say what failed
+  in lower-case English;
+- exported types that hold a handle implement `io.Closer`;
+- the results are types of this module, not structures of the Windows API;
+- the comments are godoc, so `go doc` is the reference for the API.
 
----
+## What it is not
 
-## os — 系统信息模块
+It is not a toolkit for hiding from endpoint protection. Earlier versions
+carried obfuscated API names, a direct syscall path and a DLL injector;
+v1.1.0 removed them, and the library does not load code into other processes.
 
-提供 Windows 操作系统版本、用户、目录、环境变量和运行状态信息。
+## Packages
 
-```go
-import "github.com/kitsch-9527/wcorefx/os"
-```
+| Package | What it reads or does |
+| --- | --- |
+| [`sysinfo`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/sysinfo) | the version of Windows, the processor, the memory, the host |
+| [`process`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/process) | the processes, their handles, modules, memory, command lines and control |
+| [`process/memscan`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/process/memscan) | executable memory outside the modules of a process and the hooks in them |
+| [`file`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/file) | the times, attributes, version information and hashes of files |
+| [`security`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/security) | tokens, privileges, the accounts of SIDs and the signatures of files |
+| [`registry`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/registry) | the registry, with both views of a 64-bit system |
+| [`service`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/service) | the services and drivers of Windows |
+| [`network`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/network) | the TCP and UDP endpoints, the interfaces and the filter platform |
+| [`pefile`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/pefile) | the headers, exports and imports of PE files, on `debug/pe` |
+| [`kernel`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/kernel) | the drivers and the object directories of the kernel |
+| [`evtx`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/evtx) | the event logs, live and from `.evtx` files |
+| [`dns`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/dns) | the cache of the resolver, whose table Windows does not document |
+| [`task`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/task) | the scheduled tasks |
+| [`wmi`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/wmi) | the classes of Windows Management Instrumentation |
+| [`timeline`](https://pkg.go.dev/github.com/kitsch-9527/wcorefx/timeline) | USB, BAM, UserAssist, LNK, Prefetch, Shimcache, Shellbags, Amcache and SRUM artifacts |
 
-| 函数 | 说明 |
-|------|------|
-| `Is64()` | 返回操作系统是否为 64 位 |
-| `IsVistaUpper()` | 返回系统版本是否为 Vista 或更高 |
-| `MajorVersion()` | 返回内核主版本号 |
-| `MinorVersion()` | 返回内核副版本号 |
-| `BuildNumber()` | 返回内核构建号 |
-| `ReleaseID()` | 返回 Windows 发行标识符（如 "22H2"） |
-| `VersionInfo()` | 返回人类可读的 Windows 版本字符串（如 "Windows 11"） |
-| `CPUCount()` | 返回逻辑处理器数量 |
-| `TickCount()` | 返回系统运行时间（毫秒） |
-| `StartupTime()` | 返回系统启动时间 |
-| `NetBiosName()` | 返回 NetBIOS 计算机名 |
-| `HostName()` | 返回 DNS 主机名 |
-| `UserName()` | 返回当前用户完整域名\用户名 |
-| `SessionUserName(sessionID)` | 返回指定会话 ID 的用户名 |
-| `WinDir()` | 返回 Windows 目录（如 C:\Windows） |
-| `SystemDir()` | 返回系统目录（64 位系统返回 SysWOW64） |
-| `System32Dir()` | 返回 System32 目录 |
-| `Syswow64Dir()` | 返回 SysWOW64 目录 |
-| `Getenv(name)` | 返回环境变量值（支持 %PATH% 展开） |
-| `Environ()` | 返回全部环境变量（map[string]string） |
-| `CPUModel()` | 返回 CPU 型号名称（如 "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz"） |
-| `Memory()` | 返回系统物理内存和虚拟内存信息（`MemoryInfo`：总量/可用/已用/使用率） |
-| `Drives()` | 返回所有逻辑驱动器信息（`DriveInfo`：盘符/类型/总空间/可用空间） |
-| `DosErrorMsg(code)` | 返回 Windows 错误码对应的描述文本 |
-| `Reboot()` | 重启系统（需 SE_SHUTDOWN_NAME 权限） |
-| `Poweroff()` | 关闭系统（需 SE_SHUTDOWN_NAME 权限） |
-
----
-
-## ps — 进程模块
-
-提供进程枚举、查询和诊断信息。
+## Quick start
 
 ```go
-import "github.com/kitsch-9527/wcorefx/ps"
+package main
+
+import (
+	"fmt"
+	"log"
+
+	"github.com/kitsch-9527/wcorefx/process"
+)
+
+func main() {
+	entries, err := process.List()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, entry := range entries {
+		fmt.Printf("%6d %s\n", entry.PID, entry.Name)
+	}
+}
 ```
 
-| 函数 | 说明 |
-|------|------|
-| `List()` | 返回所有正在运行的进程快照 |
-| `Find(name)` | 根据可执行文件名模糊匹配查找进程 |
-| `CommandLine(pid)` | 返回指定 PID 进程的命令行参数 |
-| `MemoryInfo(pid)` | 返回进程内存计数器信息 |
-| `Times(pid)` | 返回进程创建/退出/内核/用户时间 |
-| `Path(pid)` | 返回进程可执行文件完整路径 |
-| `User(pid)` | 返回进程所属域\用户名 |
-| `IsTerminated(pid)` | 检查进程是否已终止 |
-| `ParentID(pid)` | 返回父进程 ID |
-| `SessionID(pid)` | 返回进程所属会话 ID |
-| `Modules(pid)` | 返回进程加载的模块列表 |
+The directories [`examples/sysinfo`](examples/sysinfo) and
+[`examples/processes`](examples/processes) hold programs that print what their
+packages report.
+
+## Build targets
+
+```
+GOOS=windows GOARCH=386    // primary: one binary for 32-bit Windows and for
+                           // WoW64 on 64-bit Windows
+GOOS=windows GOARCH=amd64  // native 64-bit builds
+```
+
+A 32-bit binary reads a 64-bit process through the `NtWow64*` calls of the
+ntdll of 64-bit Windows: its modules, its memory and its command line.
+
+The module declares Go 1.24 in `go.mod` and stays at the language level of Go
+1.20, so that the community `go1.20-nt51` toolchain of
+[BieHDC/go-backports](https://github.com/BieHDC/go-backports) can build it for
+Windows XP. Programs of the official Go toolchain do not run on Windows XP.
+
+## Supported versions of Windows
+
+- Windows Vista and later: every package.
+- Windows XP: the packages whose calls exist there, built with the community
+  toolchain. A call that the version lacks returns an error that matches
+  `ErrUnsupported` of its package instead of crashing.
+- Windows 7: the timeline packages, which read the artifacts that it wrote.
+
+CI runs the tests on Windows Server 2025 for 386 and amd64, with the race
+detector on amd64.
+
+## Version
+
+`v1.1.0` restructures the module. The package names, the API and the
+implementation differ from `v0.x`, and the earlier tags are withdrawn:
+neither their code nor the README that describes them applies.
+
+See [CHANGELOG.md](CHANGELOG.md) for the API changes and the defects that this
+version fixes.
+
+## Security
+
+The parsers of PE files, LNK files, Prefetch files and Shimcache blobs treat
+their input as hostile: they cap the counts that a file records, check the
+offsets against its size and bound their loops. Each has a fuzz target.
+
+Report a vulnerability as [SECURITY.md](SECURITY.md) describes, not in a
+public issue.
+
+## License
+
+MIT, as [LICENSE](LICENSE) states.
 
 ---
 
-## sec — 安全模块
+# wcorefx（中文）
 
-提供权限提升、令牌操作、数字签名验证等安全相关功能。
+用 Go 编写 Windows 系统编程：标准库没有覆盖的那部分 Windows API，按标准库和
+[`golang.org/x/sys/windows`](https://pkg.go.dev/golang.org/x/sys/windows) 的写法实现。
+
+## 定位
+
+这是一组小包，每个回答一个关于 Windows 机器的问题：运行的是哪个版本、哪些进程和
+服务在运行、哪个进程占着某个文件、内核加载了哪些驱动、事件日志记录了什么、取证
+痕迹说明了什么程序运行过。
+
+各包遵循标准库的约定：
+
+- 可能失败的系统调用都返回 `error`，错误信息为英文小写并说明失败的操作；
+- 持有句柄的导出类型实现 `io.Closer`；
+- 结果类型是本模块自己的结构体，而不是 Windows API 的结构体；
+- 注释即 godoc，API 以 `go doc` 为准。
+
+## 不是什么
+
+它不是用来躲开终端防护的工具。早期版本带有混淆的 API 名、直接系统调用和 DLL
+注入，`v1.1.0` 已删除；本库不会把代码加载进其他进程。
+
+## 包一览
+
+| 包 | 读取或执行的内容 |
+| --- | --- |
+| `sysinfo` | Windows 版本、处理器、内存、主机信息 |
+| `process` | 进程、句柄、模块、内存、命令行与控制 |
+| `process/memscan` | 模块之外的可执行内存与其中的钩子 |
+| `file` | 文件时间、属性、版本信息、哈希 |
+| `security` | 令牌、权限、SID 对应的账户、文件签名 |
+| `registry` | 注册表，支持 64 位系统的两个视图 |
+| `service` | Windows 的服务与驱动 |
+| `network` | TCP/UDP 端点、网络接口、过滤平台 |
+| `pefile` | 基于 `debug/pe` 的 PE 头、导出表、导入表 |
+| `kernel` | 内核驱动与对象目录 |
+| `evtx` | 事件日志，实时与 `.evtx` 文件 |
+| `dns` | 解析器缓存（Windows 未公开其表结构） |
+| `task` | 计划任务 |
+| `wmi` | Windows Management Instrumentation 的类 |
+| `timeline` | USB、BAM、UserAssist、LNK、Prefetch、Shimcache、Shellbags、Amcache、SRUM |
+
+## 快速上手
 
 ```go
-import "github.com/kitsch-9527/wcorefx/sec"
+entries, err := process.List()
+if err != nil {
+    return err
+}
+for _, entry := range entries {
+    fmt.Printf("%6d %s\n", entry.PID, entry.Name)
+}
 ```
 
-| 函数 | 说明 |
-|------|------|
-| `IsAdmin()` | 检测当前进程是否以管理员权限运行 |
-| `TokenElevation(procHandle)` | 获取指定进程的令牌提权状态 |
-| `EnableDebugPrivilege(useNative)` | 启用 SeDebugPrivilege（API 或原生路径） |
-| `DisableDebugPrivilege(useNative)` | 禁用 SeDebugPrivilege |
-| `EnablePrivilege(name, number)` | 启用指定权限（名称或编号方式） |
-| `DisablePrivilege(name, number)` | 禁用指定权限 |
-| `GetTokenGroupsAndPrivileges(token)` | 获取令牌的组和权限信息 |
-| `GetTokenPrivilegeNames(groups)` | 获取令牌中权限的名称和状态列表 |
-| `GetTokenAccountSIDs(type, count, sids)` | 获取令牌中 SID 对应的账户名列表 |
-| `LookupSIDAccount(sid)` | 将 SID 解析为域名\账户名 |
-| `LookupPrivilegeNameByLUID(luid)` | 将 LUID 权限值解析为权限名称 |
-| `GetTokenInformation(token, class)` | 获取令牌的原始信息数据 |
-| `VerifyFileSignature(path)` | 验证文件的数字签名（WinVerifyTrust） |
-| `GetDomainJoinInfo()` | 获取系统域加入状态信息 |
-| `CheckTokenMembership(handle, sid)` | 检查令牌是否属于指定 SID 组 |
-| `RtlAdjustPrivilege(privilege, enable, current)` | 通过 ntdll 原生 API 调整权限 |
-| `FormatSIDAttributes(label, attr)` | 格式化 SID 属性标志为可读文本 |
-| `FormatPrivilegeStatus(attr)` | 格式化权限属性标志为可读文本 |
-| `FormatJoinStatus(status)` | 格式化域加入状态为可读文本 |
+`examples/sysinfo` 与 `examples/processes` 是两个可以直接运行的小程序。
 
----
+## 构建目标
 
-## fs — 文件模块
-
-提供文件时间戳和版本资源信息查询。
-
-```go
-import "github.com/kitsch-9527/wcorefx/fs"
+```
+GOOS=windows GOARCH=386    // 主要目标：一个 32 位二进制，既跑 32 位 Windows，
+                           // 也在 64 位 Windows 的 WoW64 下运行
+GOOS=windows GOARCH=amd64  // 原生 64 位
 ```
 
-| 函数 | 说明 |
-|------|------|
-| `CreateTime(path)` | 返回文件创建时间（Unix 时间戳） |
-| `AccessTime(path)` | 返回文件最后访问时间（Unix 时间戳） |
-| `ModifyTime(path)` | 返回文件最后修改时间（Unix 时间戳） |
-| `VersionInfo(path)` | 返回文件版本字符串（major.minor.build.revision） |
-| `Info(path, infoType, translation)` | 返回文件版本资源中指定的信息字段 |
+32 位进程通过 64 位 Windows ntdll 的 `NtWow64*` 调用读取 64 位进程的模块、内存和
+命令行。
 
-支持的版本信息类型（`InfoType`）：
-- `FileDescription`、`CompanyName`、`OriginalFileName`
-- `LegalCopyright`、`ProductName`、`ProductVersion`
+`go.mod` 声明 Go 1.24，代码保持在 Go 1.20 语言级别，以便社区的
+[BieHDC/go-backports](https://github.com/BieHDC/go-backports) `go1.20-nt51`
+工具链为 Windows XP 构建。官方 Go 工具链生成的程序不能在 XP 上运行。
 
----
+## 支持的 Windows 版本
 
-## obj — 对象模块
+- Windows Vista 及以后：全部包。
+- Windows XP：用上述社区工具链构建后，调用在 XP 上存在的包；版本缺失的 API 返回
+  可用 `errors.Is` 匹配该包 `ErrUnsupported` 的错误，而不是崩溃。
+- Windows 7：timeline 各包读取它写下的痕迹。
 
-提供内核对象查询和 NT 路径转换功能。
+CI 在 Windows Server 2025 上运行 386 与 amd64 的测试，amd64 另开 race 检测。
 
-```go
-import "github.com/kitsch-9527/wcorefx/obj"
-```
+## 版本
 
-| 函数 | 说明 |
-|------|------|
-| `DriverList()` | 返回所有已加载设备驱动的基础地址列表 |
-| `DriverName(driver)` | 返回指定驱动地址对应的驱动文件名 |
-| `DriverPath(driver)` | 返回指定驱动地址对应的驱动文件路径 |
-| `NativePathToDosPath(nativePath)` | 将 NT 原生路径转换为 DOS 路径（如 \SystemRoot → C:\Windows） |
+`v1.1.0` 重整了本模块：包名、API 和实现都与 `v0.x` 不同，早期 tag 作废，它们的
+代码和描述它们的 README 都不再适用。API 变更与本版修复的缺陷见
+[CHANGELOG.md](CHANGELOG.md)。
 
----
+## 安全
 
-## reg — 注册表模块
+PE、LNK、Prefetch 与 Shimcache 解析器把输入当作不可信数据：限制文件记录的数量、
+校验偏移、限定循环，每个解析器都有 fuzz 目标。
 
-提供 Windows 注册表查询功能，支持所有标准根键缩写。
-
-```go
-import "github.com/kitsch-9527/wcorefx/reg"
-```
-
-支持的根键：`HKLM` / `HKCU` / `HKU` / `HKCR` / `HKCC`（含全称和缩写）
-
-| 函数 | 说明 |
-|------|------|
-| `CheckPath(path)` | 检查注册表路径是否存在 |
-| `GetValue(path, key)` | 获取注册表指定路径下键的字符串值 |
-
----
-
-## netapi — 网络模块
-
-提供 TCP/UDP 端点查询和 Windows Filtering Platform 枚举。
-
-```go
-import "github.com/kitsch-9527/wcorefx/netapi"
-```
-
-| 函数 | 说明 |
-|------|------|
-| `Tcp4Endpoints()` | 返回所有 IPv4 TCP 端点 |
-| `Tcp6Endpoints()` | 返回所有 IPv6 TCP 端点 |
-| `Udp4Endpoints()` | 返回所有 IPv4 UDP 端点 |
-| `Udp6Endpoints()` | 返回所有 IPv6 UDP 端点 |
-| `TCPState(state)` | 将 TCP 状态码转换为可读字符串 |
-| `InetNtoa(addr)` | 将 uint32 网络字节序地址转为 IPv4 字符串 |
-| `InetNtoa6(addr)` | 将 16 字节数组转为 IPv6 字符串 |
-| `Ntohs(port)` | 将网络字节序端口转为主机字节序 |
-| `WfpCallouts()` | 枚举 WFP 标注（Callout） |
-| `WfpFilters()` | 枚举 WFP 过滤规则 |
-
-WFP 底层函数（`fwpuclnt.go`）：
-- `FwpmEngineOpen/Close` — 打开/关闭 WFP 引擎会话
-- `FwpmCalloutCreateEnumHandle/Enum/GetByKey` — 标注枚举与查询
-- `FwpmFilterCreateEnumHandle/Enum/GetByKey` — 过滤规则枚举与查询
-- `FwpmFreeMemory` — 释放 WFP 内存
-
----
-
-## event — 事件类型模块
-
-提供 Windows Event Log XML 解析、SID 解析和元数据映射（WinMeta）。
-
-```go
-import "github.com/kitsch-9527/wcorefx/event"
-```
-
-| 类型 | 说明 |
-|------|------|
-| `Event` | 事件完整结构，包含 System/EventData/RenderingInfo 等 |
-| `Record` | `Event` 包装，附加 API 来源和原始 XML |
-| `Provider` | 事件提供商标识（Name + GUID） |
-| `Execution` | 进程 ID、线程 ID、会话 ID 等执行上下文 |
-| `SID` / `SIDType` | 安全标识符及其类型枚举 |
-| `WinMeta` | 事件元数据（Keywords/Opcodes/Levels/Tasks）映射 |
-
-| 函数 | 说明 |
-|------|------|
-| `UnmarshalXML(rawXML)` | 解析原始 XML 为 `Event` 结构体 |
-| `EnrichRawValuesWithNames(meta, event)` | 将原始值（KeywordsRaw/LevelRaw 等）填充为人可读名称 |
-| `PopulateAccount(sid)` | 通过系统查找填充 SID 的账户名和类型 |
-| `RemoveWindowsLineEndings(s)` | 将 CRLF 替换为 LF 并去除尾部换行 |
-| `Format(records, fn)` | 将 `Record` 列表格式化为精简输出结构 |
-
-等级原值映射（LevelRaw → Level）：0=Information、1=Critical、2=Error、3=Warning、4=Information、5=Verbose
-
----
-
-## evtx — 事件日志读取模块
-
-提供 Windows Event Log 的实时订阅、历史查询、日志通道枚举和 XML 渲染。
-
-```go
-import "github.com/kitsch-9527/wcorefx/evtx"
-```
-
-| 函数 | 说明 |
-|------|------|
-| `NewReader(target, eventID)` | 创建事件日志读取器（支持通道名或 .evtx 文件） |
-| `Reader.Open(recordNumber)` | 打开日志开始读取 |
-| `Reader.Read()` | 读取一批事件记录 |
-| `Reader.Close()` | 关闭读取器 |
-| `GetEvents(target, eventID)` | 一次性查询获取事件记录列表 |
-| `Subscribe(session, signal, path, query, bookmark, flags)` | 实时订阅事件日志 |
-| `EventHandles(subscription, max)` | 从订阅中获取事件句柄 |
-| `RenderEventXML(eventHandle, buf, out)` | 将事件句柄渲染为 XML |
-| `RenderEvent(eventHandle, lang, buf, out)` | 使用指定语言渲染事件 |
-| `FormatEventString(flag, handle, ...)` | 格式化事件消息字符串 |
-| `IsAvailable()` | 检测 wevtapi 是否可用 |
-| `EvtQuery(session, path, query, flags)` | 执行事件日志查询 |
-| `EvtOpenLog(session, path, flags)` | 打开事件日志 |
-| `Channels()` | 枚举所有事件日志通道 |
-| `Publishers()` | 枚举所有事件发布者 |
-| `OpenPublisherMetadata(session, name, lang)` | 打开发布者元数据 |
-| `CreateBookmarkFromXML(xml)` | 从 XML 创建书签 |
-| `CreateRenderContext(paths, flag)` | 创建渲染上下文 |
-| `NewByteBuffer(initialSize)` | 创建动态字节缓冲区（用于渲染） |
-| `EvtVariantData(variant, buf)` | 将 `EvtVariant` 解析为 Go 类型 |
-
-支持的查询标志：`EvtQueryReverseDirection`、`EvtQueryTolerateQueryErrors` 等
-支持的订阅标志：`EvtSubscribeToFutureEvents`、`EvtSubscribeStartAtOldestRecord`、`EvtSubscribeStartAfterBookmark` 等
-
----
+漏洞请按 [SECURITY.md](SECURITY.md) 的方式报告，不要开公开 issue。
 
 ## 许可证
 
-本项目采用 MIT 许可证 - 详见 [LICENSE](LICENSE) 文件。
+MIT，见 [LICENSE](LICENSE)。

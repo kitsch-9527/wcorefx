@@ -1,126 +1,157 @@
 //go:build windows
 
-// Package wmi 提供 Windows Management Instrumentation 查询功能。
+// Package wmi queries Windows Management Instrumentation, the interface
+// through which Windows reports the hardware, the operating system and the
+// software of a computer.
+//
+// A session is the connection to a namespace of WMI, root\cimv2 by default:
+//
+//	s, err := wmi.Connect()
+//	if err != nil {
+//		return err
+//	}
+//	defer s.Close()
+//	bios, err := s.QueryBIOS()
+//
+// The query functions of the package fill the types of the package. Query
+// returns a table of untyped values, and QueryStruct fills a slice of the
+// caller's structures.
 package wmi
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	ole "github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
+	"golang.org/x/sys/windows"
 )
 
-// Session 表示一个 WMI 连接会话
+// Session is a connection to a namespace of WMI. The caller closes it.
 type Session struct {
 	mu      sync.Mutex
 	service *ole.IDispatch
 	closed  bool
 }
 
-// Connect 建立 WMI 连接会话
-//   namespace - 可选参数，WMI 命名空间（默认 root\cimv2）
-//   返回 - WMI 会话对象
-//   返回 - 错误信息
-func Connect(namespace ...string) (*Session, error) {
+// Connect opens a session with a namespace of WMI, root\cimv2 unless the
+// caller names another one. The caller closes the session.
+func Connect(namespace ...string) (s *Session, err error) {
 	ns := `root\cimv2`
 	if len(namespace) > 0 && namespace[0] != "" {
 		ns = namespace[0]
 	}
 
-	if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err != nil {
-		return nil, fmt.Errorf("CoInitializeEx 失败: %w", err)
+	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && !comInitialized(err) {
+		return nil, fmt.Errorf("initialize COM: %w", err)
 	}
+	defer func() {
+		if err != nil {
+			ole.CoUninitialize()
+		}
+	}()
 
 	unknown, err := oleutil.CreateObject("WbemScripting.SWbemLocator")
 	if err != nil {
-		ole.CoUninitialize()
-		return nil, fmt.Errorf("创建 SWbemLocator 失败: %w", err)
+		return nil, fmt.Errorf("create the WMI locator: %w", err)
 	}
 	defer unknown.Release()
 
 	locator, err := unknown.QueryInterface(ole.IID_IDispatch)
 	if err != nil {
-		ole.CoUninitialize()
-		return nil, fmt.Errorf("QueryInterface SWbemLocator 失败: %w", err)
+		return nil, fmt.Errorf("query the dispatch interface of the locator: %w", err)
 	}
 	defer locator.Release()
 
-	serviceVar, err := oleutil.CallMethod(locator, "ConnectServer", ns)
+	// ConnectServer takes the server, the namespace, the user, the
+	// password, the locale, the authority and the security flags. The empty
+	// server selects the local computer, and the empty user the account of
+	// the calling process.
+	serviceVar, err := oleutil.CallMethod(locator, "ConnectServer", "", ns)
 	if err != nil {
-		ole.CoUninitialize()
-		return nil, fmt.Errorf("ConnectServer 失败: %w", err)
+		return nil, fmt.Errorf("connect to the namespace %s: %w", ns, err)
 	}
 
 	service := serviceVar.ToIDispatch()
-	serviceVar.Clear()
-
 	if service == nil {
-		ole.CoUninitialize()
-		return nil, fmt.Errorf("ConnectServer 返回空的 service 对象")
+		serviceVar.Clear()
+		return nil, errors.New("the namespace returned no service object")
 	}
+	// ToIDispatch returns the pointer without adding a reference, so the
+	// session takes its own before the variant goes.
+	service.AddRef()
+	serviceVar.Clear()
 
 	return &Session{service: service}, nil
 }
 
-// Close 关闭 WMI 连接并释放 COM 资源
-func (s *Session) Close() {
+// Close releases the connection and the COM library of the thread.
+func (s *Session) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return
+		return nil
 	}
 	s.closed = true
 	if s.service != nil {
 		s.service.Release()
 	}
 	ole.CoUninitialize()
+	return nil
 }
 
-// QueryResult 存储 WMI 查询结果
+var _ io.Closer = (*Session)(nil)
+
+// QueryResult is the table that a query returns.
 type QueryResult struct {
-	// Columns 列名列表
+	// Columns holds the names of the columns.
 	Columns []string
-	// Rows 查询结果行数据，每行为列名到值的映射
+	// Rows holds one map for each row, from the column name to the value.
 	Rows []map[string]interface{}
 }
 
-// Query 执行 WQL 查询并返回动态结果
-//   wql - WQL 查询语句
-//   返回 - 查询结果
-//   返回 - 错误信息
+// Query runs a WQL statement and returns its result as a table.
 func (s *Session) Query(wql string) (*QueryResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, fmt.Errorf("session 已关闭")
+		return nil, errors.New("the session is closed")
+	}
+	// A goroutine can run on another thread than the one that Connect
+	// initialized, and COM belongs to the thread. The apartment of the
+	// session is the multithreaded one, in which a thread that joins it can
+	// call the objects of the others.
+	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && !comInitialized(err) {
+		return nil, fmt.Errorf("initialize COM on the thread of the query: %w", err)
 	}
 
 	resultVar, err := oleutil.CallMethod(s.service, "ExecQuery", wql)
 	if err != nil {
-		return nil, fmt.Errorf("ExecQuery 失败: %w", err)
+		return nil, fmt.Errorf("run the query %q: %w", wql, err)
 	}
 	defer resultVar.Clear()
 
 	objectSet := resultVar.ToIDispatch()
 	if objectSet == nil {
-		return nil, fmt.Errorf("ExecQuery 返回空结果集")
+		return nil, errors.New("the query returned no result set")
 	}
-	defer objectSet.Release()
 
 	newEnum, err := objectSet.GetProperty("_NewEnum")
 	if err != nil {
-		return nil, fmt.Errorf("获取 _NewEnum 失败: %w", err)
+		return nil, fmt.Errorf("query the enumeration of the result set: %w", err)
 	}
 	defer newEnum.Clear()
 
 	enum, err := newEnum.ToIUnknown().IEnumVARIANT(ole.IID_IEnumVariant)
 	if err != nil {
-		return nil, fmt.Errorf("获取 IEnumVARIANT 失败: %w", err)
+		return nil, fmt.Errorf("query the enumerator of the result set: %w", err)
 	}
 	defer enum.Release()
 
@@ -144,9 +175,8 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 
 		if columns == nil {
 			if err := discoverColumns(obj, &columns); err != nil {
-				obj.Release()
 				item.Clear()
-				return nil, fmt.Errorf("发现列名失败: %w", err)
+				return nil, fmt.Errorf("read the columns of the result: %w", err)
 			}
 		}
 
@@ -161,36 +191,35 @@ func (s *Session) Query(wql string) (*QueryResult, error) {
 		}
 		rows = append(rows, row)
 
-		obj.Release()
 		item.Clear()
 	}
 
 	return &QueryResult{Columns: columns, Rows: rows}, nil
 }
 
-// discoverColumns 从 WMI 对象的 Properties_ 集合中提取所有属性名称
+// discoverColumns appends the names of the properties of a WMI object to
+// columns.
 func discoverColumns(obj *ole.IDispatch, columns *[]string) error {
 	propsVar, err := oleutil.GetProperty(obj, "Properties_")
 	if err != nil {
-		return fmt.Errorf("获取 Properties_ 失败: %w", err)
+		return fmt.Errorf("query the properties of the object: %w", err)
 	}
 	defer propsVar.Clear()
 
 	props := propsVar.ToIDispatch()
 	if props == nil {
-		return fmt.Errorf("Properties_ 返回空集合")
+		return errors.New("the object has no Properties_ collection")
 	}
-	defer props.Release()
 
 	newEnum, err := props.GetProperty("_NewEnum")
 	if err != nil {
-		return fmt.Errorf("获取 Properties_._NewEnum 失败: %w", err)
+		return fmt.Errorf("query the enumeration of the properties: %w", err)
 	}
 	defer newEnum.Clear()
 
 	enum, err := newEnum.ToIUnknown().IEnumVARIANT(ole.IID_IEnumVariant)
 	if err != nil {
-		return fmt.Errorf("获取 Properties_ IEnumVARIANT 失败: %w", err)
+		return fmt.Errorf("query the enumerator of the properties: %w", err)
 	}
 	defer enum.Release()
 
@@ -211,21 +240,20 @@ func discoverColumns(obj *ole.IDispatch, columns *[]string) error {
 
 		nameVar, err := oleutil.GetProperty(pObj, "Name")
 		if err != nil {
-			pObj.Release()
 			pItem.Clear()
 			continue
 		}
 		*columns = append(*columns, nameVar.ToString())
 		nameVar.Clear()
 
-		pObj.Release()
 		pItem.Clear()
 	}
 
 	return nil
 }
 
-// variantToValue 将 VARIANT 转换为对应的 Go 类型值
+// variantToValue converts the value of a VARIANT to a value of Go. It
+// returns nil for a type that it does not know.
 func variantToValue(v *ole.VARIANT) interface{} {
 	if v == nil {
 		return nil
@@ -257,31 +285,28 @@ func variantToValue(v *ole.VARIANT) interface{} {
 	case ole.VT_NULL, ole.VT_EMPTY:
 		return nil
 	default:
-		// 不支持的 VARTYPE 返回零值
 		return nil
 	}
 }
 
-// QueryStruct 执行 WQL 查询并将结果映射到结构体切片
-//   wql - WQL 查询语句
-//   dest - 目标结构体切片指针，如 &[]Process{}
-//   返回 - 错误信息
-//
-// 映射规则：优先使用 wmi 结构体标签，否则按字段名不区分大小写匹配
+// QueryStruct runs a WQL statement and fills dest, which points at a slice
+// of structures. A field takes the column of its wmi tag, or the column whose
+// name is its own without regard to the case. A column that no field takes
+// is left out, and a value that does not fit its field is dropped.
 func (s *Session) QueryStruct(wql string, dest interface{}) error {
 	destVal := reflect.ValueOf(dest)
 	if destVal.Kind() != reflect.Ptr || destVal.IsNil() {
-		return fmt.Errorf("dest 必须是非空指针")
+		return errors.New("the destination is not a non-nil pointer")
 	}
 
 	sliceVal := destVal.Elem()
 	if sliceVal.Kind() != reflect.Slice {
-		return fmt.Errorf("dest 必须指向切片")
+		return errors.New("the destination does not point at a slice")
 	}
 
 	elemType := sliceVal.Type().Elem()
 	if elemType.Kind() != reflect.Struct {
-		return fmt.Errorf("切片元素必须是结构体")
+		return errors.New("the elements of the destination are not structures")
 	}
 
 	result, err := s.Query(wql)
@@ -294,7 +319,7 @@ func (s *Session) QueryStruct(wql string, dest interface{}) error {
 		return nil
 	}
 
-	// 构建列名到结构体字段索引的映射
+	// Map each column name to the field of the structure that takes it.
 	fieldMap := make(map[string]int)
 	for i := 0; i < elemType.NumField(); i++ {
 		f := elemType.Field(i)
@@ -328,79 +353,95 @@ func (s *Session) QueryStruct(wql string, dest interface{}) error {
 	return nil
 }
 
-// setFieldValue 尝试将值设置到结构体字段中，自动处理类型转换
+// setFieldValue stores val in field, converting a number to the kind of the
+// field. A value that does not fit the field leaves it as it was.
 func setFieldValue(field reflect.Value, val interface{}) {
 	if val == nil {
 		return
 	}
-
-	v := reflect.ValueOf(val)
-	vt := v.Type()
-
-	// 直接可赋值
-	if vt.AssignableTo(field.Type()) {
+	if v := reflect.ValueOf(val); v.Type().AssignableTo(field.Type()) {
 		field.Set(v)
 		return
 	}
-
-	// 尝试类型转换
 	switch field.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		switch x := val.(type) {
-		case int32:
-			field.SetInt(int64(x))
-		case int64:
-			field.SetInt(x)
-		case uint32:
-			field.SetInt(int64(x))
-		case uint64:
-			field.SetInt(int64(x))
-		case float32:
-			field.SetInt(int64(x))
-		case float64:
-			field.SetInt(int64(x))
-		}
-
+		setInt(field, val)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		switch x := val.(type) {
-		case int32:
-			field.SetUint(uint64(x))
-		case int64:
-			field.SetUint(uint64(x))
-		case uint32:
-			field.SetUint(uint64(x))
-		case uint64:
-			field.SetUint(x)
-		case float32:
-			field.SetUint(uint64(x))
-		case float64:
-			field.SetUint(uint64(x))
-		}
-
+		setUint(field, val)
 	case reflect.Float32, reflect.Float64:
-		switch x := val.(type) {
-		case int32:
-			field.SetFloat(float64(x))
-		case int64:
-			field.SetFloat(float64(x))
-		case uint32:
-			field.SetFloat(float64(x))
-		case uint64:
-			field.SetFloat(float64(x))
-		case float32:
-			field.SetFloat(float64(x))
-		case float64:
-			field.SetFloat(x)
-		}
-
+		setFloat(field, val)
 	case reflect.String:
 		if s, ok := val.(string); ok {
 			field.SetString(s)
 		}
-
 	case reflect.Bool:
 		if b, ok := val.(bool); ok {
 			field.SetBool(b)
 		}
 	}
+}
+
+// setInt stores a number in an integer field of a signed kind.
+func setInt(field reflect.Value, val interface{}) {
+	switch x := val.(type) {
+	case int32:
+		field.SetInt(int64(x))
+	case int64:
+		field.SetInt(x)
+	case uint32:
+		field.SetInt(int64(x))
+	case uint64:
+		field.SetInt(int64(x))
+	case float32:
+		field.SetInt(int64(x))
+	case float64:
+		field.SetInt(int64(x))
+	}
+}
+
+// setUint stores a number in a field of an unsigned kind.
+func setUint(field reflect.Value, val interface{}) {
+	switch x := val.(type) {
+	case int32:
+		field.SetUint(uint64(x))
+	case int64:
+		field.SetUint(uint64(x))
+	case uint32:
+		field.SetUint(uint64(x))
+	case uint64:
+		field.SetUint(x)
+	case float32:
+		field.SetUint(uint64(x))
+	case float64:
+		field.SetUint(uint64(x))
+	}
+}
+
+// setFloat stores a number in a field of a floating-point kind.
+func setFloat(field reflect.Value, val interface{}) {
+	switch x := val.(type) {
+	case int32:
+		field.SetFloat(float64(x))
+	case int64:
+		field.SetFloat(float64(x))
+	case uint32:
+		field.SetFloat(float64(x))
+	case uint64:
+		field.SetFloat(float64(x))
+	case float32:
+		field.SetFloat(float64(x))
+	case float64:
+		field.SetFloat(x)
+	}
+}
+
+// comInitialized reports whether err says that the thread has initialized
+// COM already: Windows reports S_FALSE, and the mode that the caller chose
+// stays.
+func comInitialized(err error) bool {
+	const (
+		sFalse      = syscall.Errno(1)          // S_FALSE
+		changedMode = syscall.Errno(0x80010106) // RPC_E_CHANGED_MODE
+	)
+	return errors.Is(err, sFalse) || errors.Is(err, changedMode)
 }

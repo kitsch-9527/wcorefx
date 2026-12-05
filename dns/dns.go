@@ -1,66 +1,46 @@
 //go:build windows
 
-// Package dns 提供 Windows DNS 缓存信息查询功能。
+// Package dns reads the cache of the resolver of Windows.
+//
+// The function that returns the cache and the structures that it holds are
+// not documented, and the layout that they have differs between the
+// versions of Windows: Cache reports a table that does not match the
+// structure that this package knows as ErrLayout instead of reading what
+// the bytes happen to look like.
 package dns
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"unsafe"
 
-	"golang.org/x/sys/windows"
+	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// DNSEntry 表示 DNS 缓存条目。
+// DNSEntry is an entry of the cache of the resolver.
 type DNSEntry struct {
 	Name string
-	Data string
+	Data net.IP
 	Type uint16
 	TTL  uint32
 }
 
-// Cache 返回当前 DNS 缓存内容。
+// ErrLayout reports a cache table whose layout this package does not read.
+var ErrLayout = errors.New("the DNS cache table has a layout that this package does not read")
+
+// Cache returns the entries of the cache of the resolver.
+//
+// The table that Windows returns has a layout of its own for each version of
+// Windows, and none of them is documented. Until the package reads the
+// layout of a version, Cache reports ErrLayout.
 func Cache() ([]DNSEntry, error) {
 	var table unsafe.Pointer
-	_, err := procDnsGetCacheDataTable.CallRet(uintptr(unsafe.Pointer(&table)))
-	if err != nil {
-		return nil, fmt.Errorf("DnsGetCacheDataTable failed: %w", err)
+	if err := winapi.DnsGetCacheDataTable(&table); err != nil {
+		return nil, fmt.Errorf("query the DNS cache: %w", err)
 	}
 	if table == nil {
 		return nil, nil
 	}
-
-	cacheTable := (*dnsCacheTable)(table)
-
-	entries := make([]DNSEntry, 0, cacheTable.Count)
-	for i := uint32(0); i < cacheTable.Count; i++ {
-		entry := unsafe.Slice(cacheTable.Entries, cacheTable.Count)[i]
-		name := windows.UTF16PtrToString(entry.Name)
-
-		rec := entry.Entries
-		for rec != nil {
-			data := ""
-			dataPtr := unsafe.Pointer(uintptr(unsafe.Pointer(rec)) + unsafe.Sizeof(dnsRecord{}))
-
-			switch {
-			case rec.DataType == 1 && rec.DataLength >= 4:
-				ipData := (*[4]byte)(dataPtr)
-				data = fmt.Sprintf("%d.%d.%d.%d", ipData[0], ipData[1], ipData[2], ipData[3])
-			case rec.DataType == 28 && rec.DataLength >= 16:
-				ipData := (*[16]byte)(dataPtr)
-				data = net.IP(ipData[:]).String()
-			}
-
-			entries = append(entries, DNSEntry{
-				Name: name,
-				Data: data,
-				Type: rec.DataType,
-				TTL:  rec.dwTtl,
-			})
-
-			rec = rec.pNext
-		}
-	}
-
-	return entries, nil
+	return nil, ErrLayout
 }

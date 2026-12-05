@@ -1,9 +1,15 @@
 //go:build windows
 
+//lint:file-ignore ST1003 the names of the Windows API keep their spelling
+
+// Package evtx reads the event logs of Windows: the channels of the running
+// system, the .evtx files that a copy holds, and the records in them.
 package evtx
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"syscall"
 	"time"
 	"unsafe"
@@ -13,16 +19,26 @@ import (
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
 )
 
-// EvtHandle 是事件日志API的句柄。
+// ErrNoMoreItems reports that an enumeration of events reached its end.
+// Callers compare it with errors.Is.
+var ErrNoMoreItems = error(ERROR_NO_MORE_ITEMS)
+
+// ErrUnsupported reports that the version of Windows does not have the
+// event log API.
+var ErrUnsupported = errors.New("not supported on this version of Windows")
+
+// EvtHandle is a handle of the event log API.
 type EvtHandle uintptr
 
-// NilHandle 表示一个空的EvtHandle值。
+// NilHandle is the empty handle of the event log API.
 const NilHandle EvtHandle = 0
 
-// Close 关闭EvtHandle句柄。
+// Close releases the handle.
 func (h EvtHandle) Close() error {
 	return evtClose(h)
 }
+
+var _ io.Closer = EvtHandle(0)
 
 // Error codes.
 const (
@@ -35,28 +51,28 @@ const (
 	ERROR_EVT_CHANNEL_NOT_FOUND syscall.Errno = 15007
 )
 
-// EvtSubscribeFlag 定义订阅开始的时间点。
+// EvtSubscribeFlag selects where a subscription starts.
 type EvtSubscribeFlag uint32
 
 const (
-	EvtSubscribeToFutureEvents          EvtSubscribeFlag = 1
-	EvtSubscribeStartAtOldestRecord     EvtSubscribeFlag = 2
-	EvtSubscribeStartAfterBookmark      EvtSubscribeFlag = 3
-	EvtSubscribeOriginMask              EvtSubscribeFlag = 0x3
-	EvtSubscribeTolerateQueryErrors     EvtSubscribeFlag = 0x1000
-	EvtSubscribeStrict                  EvtSubscribeFlag = 0x10000
+	EvtSubscribeToFutureEvents      EvtSubscribeFlag = 1
+	EvtSubscribeStartAtOldestRecord EvtSubscribeFlag = 2
+	EvtSubscribeStartAfterBookmark  EvtSubscribeFlag = 3
+	EvtSubscribeOriginMask          EvtSubscribeFlag = 0x3
+	EvtSubscribeTolerateQueryErrors EvtSubscribeFlag = 0x1000
+	EvtSubscribeStrict              EvtSubscribeFlag = 0x10000
 )
 
-// EvtRenderFlag 定义渲染内容类型。
+// EvtRenderFlag selects what EvtRender renders.
 type EvtRenderFlag uint32
 
 const (
 	EvtRenderEventValues EvtRenderFlag = iota
-	EvtRenderEventXml
+	EvtRenderEventXML
 	EvtRenderBookmark
 )
 
-// EvtRenderContextFlag 定义渲染上下文访问类型。
+// EvtRenderContextFlag selects what a render context allows.
 type EvtRenderContextFlag uint32
 
 const (
@@ -65,7 +81,7 @@ const (
 	EvtRenderContextUser
 )
 
-// EvtFormatMessageFlag 定义消息格式类型。
+// EvtFormatMessageFlag selects the part of an event that EvtFormatMessage formats.
 type EvtFormatMessageFlag uint32
 
 const (
@@ -76,22 +92,22 @@ const (
 	EvtFormatMessageKeyword
 	EvtFormatMessageChannel
 	EvtFormatMessageProvider
-	EvtFormatMessageId
-	EvtFormatMessageXml
+	EvtFormatMessageID
+	EvtFormatMessageXML
 )
 
-// EvtQueryFlag 定义查询行为选项。
+// EvtQueryFlag selects how EvtQuery reads the log.
 type EvtQueryFlag uint32
 
 const (
-	EvtQueryChannelPath          EvtQueryFlag = 0x1
-	EvtQueryFilePath             EvtQueryFlag = 0x2
-	EvtQueryForwardDirection     EvtQueryFlag = 0x100
-	EvtQueryReverseDirection     EvtQueryFlag = 0x200
-	EvtQueryTolerateQueryErrors  EvtQueryFlag = 0x1000
+	EvtQueryChannelPath         EvtQueryFlag = 0x1
+	EvtQueryFilePath            EvtQueryFlag = 0x2
+	EvtQueryForwardDirection    EvtQueryFlag = 0x100
+	EvtQueryReverseDirection    EvtQueryFlag = 0x200
+	EvtQueryTolerateQueryErrors EvtQueryFlag = 0x1000
 )
 
-// EvtOpenLogFlag 定义打开日志的类型。
+// EvtOpenLogFlag says whether the path of EvtOpenLog names a channel or a file.
 type EvtOpenLogFlag uint32
 
 const (
@@ -99,7 +115,7 @@ const (
 	EvtOpenFilePath    EvtOpenLogFlag = 0x2
 )
 
-// EvtSeekFlag 定义搜索方向。
+// EvtSeekFlag selects the direction in which EvtSeek searches.
 type EvtSeekFlag uint32
 
 const (
@@ -111,12 +127,12 @@ const (
 	EvtSeekStrict             EvtSeekFlag = 0x10000
 )
 
-// EvtSystemPropertyID 标识系统属性的类型。
+// EvtSystemPropertyID identifies a property of the system of an event.
 type EvtSystemPropertyID uint32
 
 const (
-	EvtSystemProviderName         EvtSystemPropertyID = iota
-	EvtSystemProviderGuid
+	EvtSystemProviderName EvtSystemPropertyID = iota
+	EvtSystemProviderGUID
 	EvtSystemEventID
 	EvtSystemQualifiers
 	EvtSystemLevel
@@ -124,7 +140,7 @@ const (
 	EvtSystemOpcode
 	EvtSystemKeywords
 	EvtSystemTimeCreated
-	EvtSystemEventRecordId
+	EvtSystemEventRecordID
 	EvtSystemActivityID
 	EvtSystemRelatedActivityID
 	EvtSystemProcessID
@@ -133,60 +149,60 @@ const (
 	EvtSystemComputer
 	EvtSystemUserID
 	EvtSystemVersion
-	EvtSystemPropertyIdEND
+	EvtSystemPropertyIDEND
 )
 
-// EvtVariantType 定义EVT_VARIANT类型。
+// EvtVariantType is the type of the value of an EVT_VARIANT.
 type EvtVariantType uint32
 
 const (
-	EvtVarTypeNull    EvtVariantType = 0
-	EvtVarTypeString  EvtVariantType = 1
-	EvtVarTypeSByte   EvtVariantType = 2
-	EvtVarTypeByte    EvtVariantType = 3
-	EvtVarTypeInt16   EvtVariantType = 4
-	EvtVarTypeUInt16  EvtVariantType = 5
-	EvtVarTypeInt32   EvtVariantType = 6
-	EvtVarTypeUInt32  EvtVariantType = 7
-	EvtVarTypeInt64   EvtVariantType = 8
-	EvtVarTypeUInt64  EvtVariantType = 9
-	EvtVarTypeSingle  EvtVariantType = 10
-	EvtVarTypeDouble  EvtVariantType = 11
-	EvtVarTypeBoolean EvtVariantType = 12
-	EvtVarTypeBinary  EvtVariantType = 13
-	EvtVarTypeGuid    EvtVariantType = 14
-	EvtVarTypeSizeT   EvtVariantType = 15
-	EvtVarTypeFileTime EvtVariantType = 16
-	EvtVarTypeSysTime EvtVariantType = 17
-	EvtVarTypeSid     EvtVariantType = 18
-	EvtVarTypeHexInt32 EvtVariantType = 19
-	EvtVarTypeHexInt64 EvtVariantType = 20
+	EvtVarTypeNull      EvtVariantType = 0
+	EvtVarTypeString    EvtVariantType = 1
+	EvtVarTypeSByte     EvtVariantType = 2
+	EvtVarTypeByte      EvtVariantType = 3
+	EvtVarTypeInt16     EvtVariantType = 4
+	EvtVarTypeUInt16    EvtVariantType = 5
+	EvtVarTypeInt32     EvtVariantType = 6
+	EvtVarTypeUInt32    EvtVariantType = 7
+	EvtVarTypeInt64     EvtVariantType = 8
+	EvtVarTypeUInt64    EvtVariantType = 9
+	EvtVarTypeSingle    EvtVariantType = 10
+	EvtVarTypeDouble    EvtVariantType = 11
+	EvtVarTypeBoolean   EvtVariantType = 12
+	EvtVarTypeBinary    EvtVariantType = 13
+	EvtVarTypeGUID      EvtVariantType = 14
+	EvtVarTypeSizeT     EvtVariantType = 15
+	EvtVarTypeFileTime  EvtVariantType = 16
+	EvtVarTypeSysTime   EvtVariantType = 17
+	EvtVarTypeSid       EvtVariantType = 18
+	EvtVarTypeHexInt32  EvtVariantType = 19
+	EvtVarTypeHexInt64  EvtVariantType = 20
 	EvtVarTypeEvtHandle EvtVariantType = 32
-	EvtVarTypeEvtXml  EvtVariantType = 35
-	EvtVariantTypeMask EvtVariantType = 0x7f
+	EvtVarTypeEvtXML    EvtVariantType = 35
+	EvtVariantTypeMask  EvtVariantType = 0x7f
 	EvtVariantTypeArray EvtVariantType = 128
 )
 
-// EvtVariant 对应Windows的EVT_VARIANT结构。
+// EvtVariant mirrors the Win32 EVT_VARIANT structure.
 type EvtVariant struct {
 	Value [8]byte
 	Count uint32
 	Type  EvtVariantType
 }
 
-func (v EvtVariant) ValueAsUint64() uint64 { return *(*uint64)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint32() uint32 { return *(*uint32)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint16() uint16 { return *(*uint16)(unsafe.Pointer(&v.Value)) }
-func (v EvtVariant) ValueAsUint8() uint8   { return *(*uint8)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint64() uint64   { return *(*uint64)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint32() uint32   { return *(*uint32)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint16() uint16   { return *(*uint16)(unsafe.Pointer(&v.Value)) }
+func (v EvtVariant) ValueAsUint8() uint8     { return *(*uint8)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsUintPtr() uintptr { return *(*uintptr)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsFloat32() float32 { return *(*float32)(unsafe.Pointer(&v.Value)) }
 func (v EvtVariant) ValueAsFloat64() float64 { return *(*float64)(unsafe.Pointer(&v.Value)) }
 
-// EvtPublisherMetadataPropertyID 定义发布者元数据属性。
+// EvtPublisherMetadataPropertyID identifies a property of the metadata of a publisher.
 type EvtPublisherMetadataPropertyID uint32
 
 const (
-	EvtPublisherMetadataPublisherGuid           EvtPublisherMetadataPropertyID = iota
+	EvtPublisherMetadataPublisherGUID EvtPublisherMetadataPropertyID = iota
 	EvtPublisherMetadataResourceFilePath
 	EvtPublisherMetadataParameterFilePath
 	EvtPublisherMetadataMessageFilePath
@@ -204,7 +220,7 @@ const (
 	EvtPublisherMetadataLevelMessageID
 	EvtPublisherMetadataTasks
 	EvtPublisherMetadataTaskName
-	EvtPublisherMetadataTaskEventGuid
+	EvtPublisherMetadataTaskEventGUID
 	EvtPublisherMetadataTaskValue
 	EvtPublisherMetadataTaskMessageID
 	EvtPublisherMetadataOpcodes
@@ -217,11 +233,11 @@ const (
 	EvtPublisherMetadataKeywordMessageID
 )
 
-// EvtEventMetadataPropertyID 定义事件元数据属性。
+// EvtEventMetadataPropertyID identifies a property of the metadata of an event.
 type EvtEventMetadataPropertyID uint32
 
 const (
-	EventMetadataEventID        EvtEventMetadataPropertyID = iota
+	EventMetadataEventID EvtEventMetadataPropertyID = iota
 	EventMetadataEventVersion
 	EventMetadataEventChannel
 	EventMetadataEventLevel
@@ -232,18 +248,20 @@ const (
 	EventMetadataEventTemplate
 )
 
-// EvtObjectArrayPropertyHandle 数组属性句柄。
+// EvtObjectArrayPropertyHandle is the handle of an array property of the event log API.
 type EvtObjectArrayPropertyHandle uint32
 
 func (h EvtObjectArrayPropertyHandle) Close() error {
 	return evtClose(EvtHandle(h))
 }
 
-// EventLevel 标识事件的六个级别。
+var _ io.Closer = EvtObjectArrayPropertyHandle(0)
+
+// EventLevel is the level of an event, from critical to verbose.
 type EventLevel uint16
 
 const (
-	EVENTLOG_LOGALWAYS_LEVEL   EventLevel = iota
+	EVENTLOG_LOGALWAYS_LEVEL EventLevel = iota
 	EVENTLOG_CRITICAL_LEVEL
 	EVENTLOG_ERROR_LEVEL
 	EVENTLOG_WARNING_LEVEL
@@ -268,295 +286,125 @@ func (et EventLevel) String() string {
 	return fmt.Sprintf("Level(%d)", et)
 }
 
-// EVT_EXPORTLOG_FLAGS 用于EvtExportLog的标志。
+// EVT_EXPORTLOG_FLAGS holds the flags of EvtExportLog.
 type EVT_EXPORTLOG_FLAGS uint32
 
 const (
-	EvtExportLogChannelPath          EVT_EXPORTLOG_FLAGS = 0x1
-	EvtExportLogFilePath             EVT_EXPORTLOG_FLAGS = 0x2
-	EvtExportLogTolerateQueryErrors  EVT_EXPORTLOG_FLAGS = 0x1000
-	EvtExportLogOverwrite            EVT_EXPORTLOG_FLAGS = 0x2000
+	EvtExportLogChannelPath         EVT_EXPORTLOG_FLAGS = 0x1
+	EvtExportLogFilePath            EVT_EXPORTLOG_FLAGS = 0x2
+	EvtExportLogTolerateQueryErrors EVT_EXPORTLOG_FLAGS = 0x1000
+	EvtExportLogOverwrite           EVT_EXPORTLOG_FLAGS = 0x2000
 )
-
-// Proc declarations.
-var (
-	procEvtClearLog                     = winapi.NewProc("wevtapi.dll", "EvtClearLog")
-	procEvtClose                        = winapi.NewProc("wevtapi.dll", "EvtClose")
-	procEvtCreateBookmark               = winapi.NewProc("wevtapi.dll", "EvtCreateBookmark")
-	procEvtCreateRenderContext          = winapi.NewProc("wevtapi.dll", "EvtCreateRenderContext")
-	procEvtExportLog                    = winapi.NewProc("wevtapi.dll", "EvtExportLog")
-	procEvtFormatMessage                = winapi.NewProc("wevtapi.dll", "EvtFormatMessage")
-	procEvtGetEventMetadataProperty     = winapi.NewProc("wevtapi.dll", "EvtGetEventMetadataProperty")
-	procEvtGetObjectArrayProperty       = winapi.NewProc("wevtapi.dll", "EvtGetObjectArrayProperty")
-	procEvtGetObjectArraySize           = winapi.NewProc("wevtapi.dll", "EvtGetObjectArraySize")
-	procEvtGetPublisherMetadataProperty = winapi.NewProc("wevtapi.dll", "EvtGetPublisherMetadataProperty")
-	procEvtNext                         = winapi.NewProc("wevtapi.dll", "EvtNext")
-	procEvtNextChannelPath              = winapi.NewProc("wevtapi.dll", "EvtNextChannelPath")
-	procEvtNextEventMetadata            = winapi.NewProc("wevtapi.dll", "EvtNextEventMetadata")
-	procEvtNextPublisherId              = winapi.NewProc("wevtapi.dll", "EvtNextPublisherId")
-	procEvtOpenChannelEnum              = winapi.NewProc("wevtapi.dll", "EvtOpenChannelEnum")
-	procEvtOpenEventMetadataEnum        = winapi.NewProc("wevtapi.dll", "EvtOpenEventMetadataEnum")
-	procEvtOpenLog                      = winapi.NewProc("wevtapi.dll", "EvtOpenLog")
-	procEvtOpenPublisherEnum            = winapi.NewProc("wevtapi.dll", "EvtOpenPublisherEnum")
-	procEvtOpenPublisherMetadata        = winapi.NewProc("wevtapi.dll", "EvtOpenPublisherMetadata")
-	procEvtQuery                        = winapi.NewProc("wevtapi.dll", "EvtQuery")
-	procEvtRender                       = winapi.NewProc("wevtapi.dll", "EvtRender")
-	procEvtSeek                         = winapi.NewProc("wevtapi.dll", "EvtSeek")
-	procEvtSubscribe                    = winapi.NewProc("wevtapi.dll", "EvtSubscribe")
-	procEvtUpdateBookmark               = winapi.NewProc("wevtapi.dll", "EvtUpdateBookmark")
-)
-
-func evtClearLog(session EvtHandle, channelPath, targetFilePath *uint16, flags uint32) error {
-	return procEvtClearLog.Call(
-		uintptr(session),
-		uintptr(unsafe.Pointer(channelPath)),
-		uintptr(unsafe.Pointer(targetFilePath)),
-		uintptr(flags),
-	)
-}
 
 func evtClose(object EvtHandle) error {
-	return procEvtClose.Call(uintptr(object))
+	return winapi.EvtClose(winapi.Handle(object))
 }
 
 func evtCreateBookmark(bookmarkXML *uint16) (EvtHandle, error) {
-	h, err := procEvtCreateBookmark.CallRet(uintptr(unsafe.Pointer(bookmarkXML)))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtCreateBookmark(bookmarkXML)
+	return EvtHandle(h), err
 }
 
 func evtCreateRenderContext(valuePathsCount uint32, valuePaths **uint16, flags EvtRenderContextFlag) (EvtHandle, error) {
-	h, err := procEvtCreateRenderContext.CallRet(
-		uintptr(valuePathsCount),
-		uintptr(unsafe.Pointer(valuePaths)),
-		uintptr(flags),
-	)
+	h, err := winapi.EvtCreateRenderContext(valuePathsCount, valuePaths, uint32(flags))
+	return EvtHandle(h), err
+}
+
+// ExportLog writes events of a log to the file targetFilePath.
+//
+// The session selects the computer, and zero the local one. The path names a
+// channel, such as "System", or a file, and flags says which. The query
+// selects the events, and an empty query exports every event.
+func ExportLog(session EvtHandle, path, targetFilePath, query string, flags EVT_EXPORTLOG_FLAGS) error {
+	pathPtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	return EvtHandle(h), nil
+	targetPtr, err := windows.UTF16PtrFromString(targetFilePath)
+	if err != nil {
+		return err
+	}
+	queryPtr, err := windows.UTF16PtrFromString(query)
+	if err != nil {
+		return err
+	}
+	return evtExportLog(session, pathPtr, targetPtr, queryPtr, flags)
 }
 
 func evtExportLog(session EvtHandle, path, targetFilePath, query *uint16, flags EVT_EXPORTLOG_FLAGS) error {
-	return procEvtExportLog.Call(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(unsafe.Pointer(targetFilePath)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(flags),
-	)
+	return winapi.EvtExportLog(winapi.Handle(session), path, targetFilePath, query, uint32(flags))
 }
 
 func evtFormatMessage(publisherMetadata, event EvtHandle, messageID uint32, valueCount uint32, values *EvtVariant, flags EvtFormatMessageFlag, bufferSize uint32, buffer *byte, bufferUsed *uint32) error {
-	return procEvtFormatMessage.Call(
-		uintptr(publisherMetadata),
-		uintptr(event),
-		uintptr(messageID),
-		uintptr(valueCount),
-		uintptr(unsafe.Pointer(values)),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
-}
-
-func evtGetEventMetadataProperty(eventMetadata EvtHandle, propertyID EvtEventMetadataPropertyID, flags uint32, bufferSize uint32, variant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetEventMetadataProperty.Call(
-		uintptr(eventMetadata),
-		uintptr(propertyID),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(variant)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
-}
-
-func evtGetObjectArrayProperty(objectArray EvtObjectArrayPropertyHandle, propertyID EvtPublisherMetadataPropertyID, arrayIndex uint32, flags uint32, bufferSize uint32, evtVariant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetObjectArrayProperty.Call(
-		uintptr(objectArray),
-		uintptr(propertyID),
-		uintptr(arrayIndex),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(evtVariant)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
-}
-
-func evtGetObjectArraySize(objectArray EvtObjectArrayPropertyHandle, arraySize *uint32) error {
-	return procEvtGetObjectArraySize.Call(
-		uintptr(objectArray),
-		uintptr(unsafe.Pointer(arraySize)),
-	)
-}
-
-func evtGetPublisherMetadataProperty(publisherMetadata EvtHandle, propertyID EvtPublisherMetadataPropertyID, flags uint32, bufferSize uint32, variant *EvtVariant, bufferUsed *uint32) error {
-	return procEvtGetPublisherMetadataProperty.Call(
-		uintptr(publisherMetadata),
-		uintptr(propertyID),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(variant)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+	var valuePtr unsafe.Pointer
+	if values != nil {
+		valuePtr = unsafe.Pointer(values)
+	}
+	return winapi.EvtFormatMessage(winapi.Handle(publisherMetadata), winapi.Handle(event), messageID, valueCount, valuePtr, uint32(flags), bufferSize, buffer, bufferUsed)
 }
 
 func evtNext(resultSet EvtHandle, eventArraySize uint32, eventArray *EvtHandle, timeout uint32, flags uint32, numReturned *uint32) error {
-	return procEvtNext.Call(
-		uintptr(resultSet),
-		uintptr(eventArraySize),
-		uintptr(unsafe.Pointer(eventArray)),
-		uintptr(timeout),
-		uintptr(flags),
-		uintptr(unsafe.Pointer(numReturned)),
-	)
+	return winapi.EvtNext(winapi.Handle(resultSet), eventArraySize, (*winapi.Handle)(unsafe.Pointer(eventArray)), timeout, flags, numReturned)
 }
 
 func evtNextChannelPath(channelEnum EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return procEvtNextChannelPath.Call(
-		uintptr(channelEnum),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+	return winapi.EvtNextChannelPath(winapi.Handle(channelEnum), bufferSize, buffer, bufferUsed)
 }
 
-func evtNextEventMetadata(enumerator EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtNextEventMetadata.CallRet(uintptr(enumerator), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
-}
-
-func evtNextPublisherId(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
-	return procEvtNextPublisherId.Call(
-		uintptr(enumerator),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-	)
+func evtNextPublisherID(enumerator EvtHandle, bufferSize uint32, buffer *uint16, bufferUsed *uint32) error {
+	return winapi.EvtNextPublisherID(winapi.Handle(enumerator), bufferSize, buffer, bufferUsed)
 }
 
 func evtOpenChannelEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenChannelEnum.CallRet(uintptr(session), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
-}
-
-func evtOpenEventMetadataEnum(publisherMetadata EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenEventMetadataEnum.CallRet(uintptr(publisherMetadata), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenChannelEnum(winapi.Handle(session), flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenLog(session EvtHandle, path *uint16, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenLog.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenLog(winapi.Handle(session), path, flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenPublisherEnum(session EvtHandle, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenPublisherEnum.CallRet(uintptr(session), uintptr(flags))
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenPublisherEnum(winapi.Handle(session), flags)
+	return EvtHandle(h), err
 }
 
 func evtOpenPublisherMetadata(session EvtHandle, publisherIdentity, logFilePath *uint16, locale uint32, flags uint32) (EvtHandle, error) {
-	h, err := procEvtOpenPublisherMetadata.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(publisherIdentity)),
-		uintptr(unsafe.Pointer(logFilePath)),
-		uintptr(locale),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtOpenPublisherMetadata(winapi.Handle(session), publisherIdentity, logFilePath, locale, flags)
+	return EvtHandle(h), err
 }
 
 func evtQuery(session EvtHandle, path, query *uint16, flags uint32) (EvtHandle, error) {
-	h, err := procEvtQuery.CallRet(
-		uintptr(session),
-		uintptr(unsafe.Pointer(path)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtQuery(winapi.Handle(session), path, query, flags)
+	return EvtHandle(h), err
 }
 
 func evtRender(context, fragment EvtHandle, flags EvtRenderFlag, bufferSize uint32, buffer *byte, bufferUsed, propertyCount *uint32) error {
-	return procEvtRender.Call(
-		uintptr(context),
-		uintptr(fragment),
-		uintptr(flags),
-		uintptr(bufferSize),
-		uintptr(unsafe.Pointer(buffer)),
-		uintptr(unsafe.Pointer(bufferUsed)),
-		uintptr(unsafe.Pointer(propertyCount)),
-	)
-}
-
-func evtSeek(resultSet EvtHandle, position int64, bookmark EvtHandle, timeout uint32, flags uint32) error {
-	return procEvtSeek.Call(
-		uintptr(resultSet),
-		uintptr(position),
-		uintptr(bookmark),
-		uintptr(timeout),
-		uintptr(flags),
-	)
+	return winapi.EvtRender(winapi.Handle(context), winapi.Handle(fragment), uint32(flags), bufferSize, buffer, bufferUsed, propertyCount)
 }
 
 func evtSubscribe(session EvtHandle, signalEvent uintptr, channelPath, query *uint16, bookmark EvtHandle, context uintptr, callback syscall.Handle, flags EvtSubscribeFlag) (EvtHandle, error) {
-	h, err := procEvtSubscribe.CallRet(
-		uintptr(session),
-		uintptr(signalEvent),
-		uintptr(unsafe.Pointer(channelPath)),
-		uintptr(unsafe.Pointer(query)),
-		uintptr(bookmark),
-		uintptr(context),
-		uintptr(callback),
-		uintptr(flags),
-	)
-	if err != nil {
-		return 0, err
-	}
-	return EvtHandle(h), nil
+	h, err := winapi.EvtSubscribe(winapi.Handle(session), signalEvent, channelPath, query, winapi.Handle(bookmark), context, winapi.Handle(callback), uint32(flags))
+	return EvtHandle(h), err
 }
 
-func evtUpdateBookmark(bookmark, event EvtHandle) error {
-	return procEvtUpdateBookmark.Call(uintptr(bookmark), uintptr(event))
-}
-
-// IsAvailable 检查wevtapi DLL是否可加载。
+// IsAvailable reports whether Windows has the event log API, which Windows
+// Vista and later have.
 func IsAvailable() (bool, error) {
-	err := windows.NewLazySystemDLL("wevtapi.dll").Load()
+	h, err := syscall.LoadLibrary("wevtapi.dll")
 	if err != nil {
+		if errors.Is(err, syscall.Errno(2)) || errors.Is(err, syscall.Errno(126)) {
+			// Windows XP and Windows Server 2003 do not have the library.
+			return false, fmt.Errorf("load wevtapi.dll: %w", ErrUnsupported)
+		}
 		return false, err
 	}
+	syscall.FreeLibrary(h)
 	return true, nil
 }
 
-// EvtQuery 对通道或日志文件执行查询。
+// EvtQuery runs a query on a channel or a log file and returns a result set.
 func EvtQuery(session EvtHandle, path, query string, flags EvtQueryFlag) (EvtHandle, error) {
 	var pathPtr, queryPtr *uint16
 	var err error
@@ -575,7 +423,7 @@ func EvtQuery(session EvtHandle, path, query string, flags EvtQueryFlag) (EvtHan
 	return evtQuery(session, pathPtr, queryPtr, uint32(flags))
 }
 
-// Subscribe 创建事件订阅。
+// Subscribe subscribes to the events that a query selects.
 func Subscribe(session EvtHandle, signalEvent windows.Handle, channelPath, query string, bookmark EvtHandle, flags EvtSubscribeFlag) (EvtHandle, error) {
 	var cp, q *uint16
 	var err error
@@ -594,7 +442,7 @@ func Subscribe(session EvtHandle, signalEvent windows.Handle, channelPath, query
 	return evtSubscribe(session, uintptr(signalEvent), cp, q, bookmark, 0, 0, flags)
 }
 
-// EventHandles 从订阅中读取事件句柄。
+// EventHandles reads the next events of a subscription.
 func EventHandles(subscription EvtHandle, maxHandles int) ([]EvtHandle, error) {
 	if maxHandles < 1 {
 		return nil, fmt.Errorf("maxHandles must be > 0")
@@ -611,10 +459,10 @@ func EventHandles(subscription EvtHandle, maxHandles int) ([]EvtHandle, error) {
 	return handles[:numRead], nil
 }
 
-// RenderEventXML 将事件句柄渲染为XML。
+// RenderEventXML writes the event as XML into out.
 func RenderEventXML(eventHandle EvtHandle, renderBuf []byte, out *ByteBuffer) error {
 	var bufferUsed, propertyCount uint32
-	err := evtRender(0, eventHandle, EvtRenderEventXml,
+	err := evtRender(0, eventHandle, EvtRenderEventXML,
 		uint32(len(renderBuf)), &renderBuf[0], &bufferUsed, &propertyCount)
 	if err == ERROR_INSUFFICIENT_BUFFER {
 		return &winapi.ErrInsufficientBuffer{Size: int(bufferUsed)}
@@ -631,7 +479,7 @@ func RenderEventXML(eventHandle EvtHandle, renderBuf []byte, out *ByteBuffer) er
 	return err
 }
 
-// CreateBookmarkFromXML 从XML创建书签。
+// CreateBookmarkFromXML returns the bookmark that the XML of a bookmark records.
 func CreateBookmarkFromXML(bookmarkXML string) (EvtHandle, error) {
 	utf16, err := syscall.UTF16PtrFromString(bookmarkXML)
 	if err != nil {
@@ -640,7 +488,8 @@ func CreateBookmarkFromXML(bookmarkXML string) (EvtHandle, error) {
 	return evtCreateBookmark(utf16)
 }
 
-// CreateRenderContext 创建渲染上下文。
+// CreateRenderContext returns the context that selects the properties that
+// EvtRender renders.
 func CreateRenderContext(valuePaths []string, flag EvtRenderContextFlag) (EvtHandle, error) {
 	paths := make([]*uint16, len(valuePaths))
 	for i, p := range valuePaths {
@@ -657,7 +506,7 @@ func CreateRenderContext(valuePaths []string, flag EvtRenderContextFlag) (EvtHan
 	return evtCreateRenderContext(uint32(len(paths)), pathsAddr, flag)
 }
 
-// OpenPublisherMetadata 打开发布者的元数据。
+// OpenPublisherMetadata opens the metadata of a publisher.
 func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32) (EvtHandle, error) {
 	p, err := syscall.UTF16PtrFromString(publisherName)
 	if err != nil {
@@ -666,7 +515,47 @@ func OpenPublisherMetadata(session EvtHandle, publisherName string, lang uint32)
 	return evtOpenPublisherMetadata(session, p, nil, lang, 0)
 }
 
-// Channels 列出所有已注册的通道。
+// FormatMessageByID returns the template of the message of an event, with
+// its placeholders such as %1 and %2. It needs no event handle: the name of
+// the publisher and the identifier of the event lead to the message in the
+// metadata of the publisher. lang is the LCID of the language, such as 1033
+// for en-US.
+func FormatMessageByID(publisherName string, eventID uint32, lang uint32) (string, error) {
+	ph, err := OpenPublisherMetadata(0, publisherName, lang)
+	if err != nil {
+		return "", fmt.Errorf("OpenPublisherMetadata(%s, %d): %w", publisherName, lang, err)
+	}
+	defer ph.Close()
+
+	// First call: get required buffer size
+	var bufferUsed uint32
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageID, 0, nil, &bufferUsed)
+	if err != nil && err != ERROR_INSUFFICIENT_BUFFER {
+		return "", fmt.Errorf("EvtFormatMessage(%s, %d) size: %w", publisherName, eventID, err)
+	}
+
+	// A length of zero means that the event has no message.
+	if bufferUsed == 0 {
+		return "", nil
+	}
+
+	// Second call: get the actual message
+	bufferUsed *= 2 // UTF-16 bytes
+	buffer := make([]byte, bufferUsed)
+	bufferUsed = 0
+	err = evtFormatMessage(ph, 0, eventID, 0, nil, EvtFormatMessageID,
+		uint32(len(buffer)/2), &buffer[0], &bufferUsed)
+	if err != nil {
+		return "", fmt.Errorf("EvtFormatMessage(%s, %d): %w", publisherName, eventID, err)
+	}
+
+	// Convert UTF-16 bytes to Go string
+	if bufferUsed == 0 {
+		return "", nil
+	}
+	u16 := unsafe.Slice((*uint16)(unsafe.Pointer(&buffer[0])), bufferUsed)
+	return windows.UTF16ToString(u16), nil
+}
 func Channels() ([]string, error) {
 	handle, err := evtOpenChannelEnum(0, 0)
 	if err != nil {
@@ -694,7 +583,8 @@ func Channels() ([]string, error) {
 	return channels, nil
 }
 
-// EvtVariantData 从EvtVariant中读取类型化数据。
+// EvtVariantData returns the value of an EVT_VARIANT as a value of Go. The
+// buffer holds the data that a pointer variant refers to.
 func EvtVariantData(v EvtVariant, buf []byte) (any, error) {
 	typ := v.Type & EvtVariantTypeMask
 	switch typ {
@@ -724,7 +614,7 @@ func EvtVariantData(v EvtVariant, buf []byte) (any, error) {
 		return v.ValueAsFloat64(), nil
 	case EvtVarTypeBoolean:
 		return v.ValueAsUint8() != 0, nil
-	case EvtVarTypeGuid:
+	case EvtVarTypeGUID:
 		return readVariantGUID(v, buf)
 	case EvtVarTypeFileTime:
 		ft := (*windows.Filetime)(unsafe.Pointer(&v.Value))
@@ -768,7 +658,7 @@ func readVariantSID(v EvtVariant, buf []byte) (*windows.SID, error) {
 	return sidPtr.Copy()
 }
 
-// Publishers 返回排序后的事件发布者列表。
+// Publishers returns the names of the publishers of the event log, sorted.
 func Publishers() ([]string, error) {
 	enumerator, err := evtOpenPublisherEnum(0, 0)
 	if err != nil {
@@ -780,7 +670,7 @@ func Publishers() ([]string, error) {
 	buf := make([]uint16, 1024)
 	for {
 		var used uint32
-		err := evtNextPublisherId(enumerator, uint32(len(buf)), &buf[0], &used)
+		err := evtNextPublisherID(enumerator, uint32(len(buf)), &buf[0], &used)
 		if err != nil {
 			if err == ERROR_NO_MORE_ITEMS {
 				break
@@ -789,7 +679,7 @@ func Publishers() ([]string, error) {
 				buf = make([]uint16, used)
 				continue
 			}
-			return nil, fmt.Errorf("EvtNextPublisherId: %w", err)
+			return nil, fmt.Errorf("EvtNextPublisherID: %w", err)
 		}
 		publishers = append(publishers, windows.UTF16ToString(buf))
 	}

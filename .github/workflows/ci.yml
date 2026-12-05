@@ -1,0 +1,210 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev, "refactor/**"]
+    tags-ignore: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+
+jobs:
+  lint:
+    name: Format, module and vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "These files are not formatted with gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - name: generated files are current
+        run: |
+          # The generator parses the //sys declarations of the Windows files
+          # and runs on the host, so GOOS selects the files and the wrapper
+          # of the generator clears it.
+          GOOS=windows go generate ./...
+          git diff --exit-code
+
+      - name: go.mod is tidy
+        run: go mod tidy -diff
+      - name: go vet (386 and amd64)
+        run: |
+          GOOS=windows GOARCH=386 go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+
+  go120:
+    name: Builds with Go 1.20
+    runs-on: ubuntu-latest
+    env:
+      GO120_SHA256: ff445e48af27f93f66bd949ae060d97991c83e11289009d311f25426258f9c44
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Go 1.20.14
+        run: |
+          curl -fsSL -o go1.20.14.tgz https://go.dev/dl/go1.20.14.linux-amd64.tar.gz
+          echo "${GO120_SHA256}  go1.20.14.tgz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/go1.20"
+          tar -xzf go1.20.14.tgz -C "${RUNNER_TEMP}/go1.20"
+      - name: Build, vet and compile the tests with Go 1.20
+        run: |
+          # The source stays at the Go 1.20 level for the toolchains that
+          # still target Windows XP. A compiler of that version is the only
+          # check that covers the standard library as well as the language.
+          # Go 1.20 accepts just a two-part go directive and refuses to
+          # compile a module that declares a newer Go version, so the
+          # directive is lowered here, in this module and in a copy of
+          # golang.org/x/sys, whose code builds with Go 1.20.
+          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' go.mod
+          go="${RUNNER_TEMP}/go1.20/go/bin/go"
+          export GOFLAGS=-mod=mod
+          "${go}" mod download golang.org/x/sys
+          xsys="${RUNNER_TEMP}/xsys"
+          mkdir -p "${xsys}"
+          cp -r "$("${go}" list -m -f '{{.Dir}}' golang.org/x/sys)/." "${xsys}/"
+          chmod -R u+w "${xsys}"
+          sed -i 's/^go 1\.[0-9.]*$/go 1.20/' "${xsys}/go.mod"
+          "${go}" mod edit -replace "golang.org/x/sys=${xsys}"
+          for arch in 386 amd64; do
+            export GOOS=windows GOARCH="${arch}"
+            "${go}" build ./...
+            "${go}" vet ./...
+            "${go}" test -exec=true ./...
+          done
+
+  staticcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+      - name: staticcheck (386 and amd64)
+        run: |
+          GOOS=windows GOARCH=386 staticcheck ./...
+          GOOS=windows GOARCH=amd64 staticcheck ./...
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: govulncheck (windows/amd64)
+        run: GOOS=windows GOARCH=amd64 govulncheck ./...
+
+  test:
+    name: Test windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}
+    runs-on: windows-latest
+    env:
+      # The race detector needs cgo and a C toolchain, which the image has.
+      CGO_ENABLED: ${{ matrix.race && '1' || '0' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goarch: "386"
+            go: stable
+          - goarch: amd64
+            go: "1.24.0"
+          - goarch: amd64
+            go: stable
+          - goarch: amd64
+            go: stable
+            race: -race
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+      - name: go test
+        shell: bash
+        env:
+          GOOS: windows
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          status=0
+          go test ${{ matrix.race }} -count=1 -timeout 15m -v -coverprofile=coverage.out ./... > test.log 2>&1 || status=$?
+          # The step summary counts every test that ran, the subtests of a
+          # table-driven test included.
+          passed=$(grep -cE '^ *--- PASS:' test.log || true)
+          failed=$(grep -cE '^ *--- FAIL:' test.log || true)
+          skipped=$(grep -cE '^ *--- SKIP:' test.log || true)
+          {
+            echo "## windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}"
+            echo
+            echo "| passed | failed | skipped |"
+            echo "| ---: | ---: | ---: |"
+            echo "| $passed | $failed | $skipped |"
+            echo
+            echo "Statement coverage: $(go tool cover -func=coverage.out | tail -1)"
+            echo
+            echo "<details><summary>Skipped tests</summary>"
+            echo
+            grep -E '^ *--- SKIP:' test.log | sort | sed 's/^/    /' || true
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            cat test.log
+            # The annotations of the check show what failed, so that a reader
+            # finds the failing tests without opening the log. The shell runs
+            # with pipefail, so no command may write into a closed pipe.
+            cat > failing.awk <<'AWK'
+              # Prints the names of the failing tests, and under each the
+              # lines that it wrote before it failed, in the verbose output
+              # of go test.
+              /^=== RUN +/ { current = $3; output[current] = ""; next }
+              /^=== CONT +/ { current = $3; next }
+              /^=== PAUSE +/ { current = ""; next }
+              # The result line of a subtest has the indentation of its output.
+              /^ *--- FAIL: / { print; print output[$3]; next }
+              /^ +(WARNING: DATA RACE|testing.go: race detected)/ { print; next }
+              # The trace of a panic, and the report of a fatal error or of an exception.
+              /^panic: |^fatal error: |^exception [0-9a-fx]+ |^runtime: fatal |^signal 0x/ { trace = 40 }
+              trace > 0 { print; trace--; next }
+              /^ +/ { if (current != "") output[current] = output[current] "\n" $0 }
+          AWK
+            if grep -q '^=== RUN' test.log; then
+              grep -E '^( *--- FAIL|FAIL|ok +.*\[build failed\]|panic:|fatal error:|exception [0-9a-fx]+ )' test.log > summary.txt || true
+              awk -f failing.awk test.log > details.txt || true
+            else
+              # No test ran: the cause lies at the start of the log.
+              awk 'NR <= 40' test.log > summary.txt
+              awk 'NR <= 120' test.log > details.txt
+            fi
+            # An annotation is one line of at most 20000 characters: % and
+            # line breaks are escaped, and a long output is split.
+            encode() { sed 's/%/%25/g; s/\r//g' "$1" | awk '{ printf "%s%%0A", $0 }'; }
+            chunk() {
+              encode "$1" | cut -c"$2-$3"
+            }
+            echo "::error title=go test exited with code ${status}::$(chunk summary.txt 1 20000)"
+            for part in 1 2 3; do
+              from=$(( (part-1)*20000 + 1 ))
+              text="$(chunk details.txt "$from" $(( part*20000 )))"
+              if [ -n "$text" ]; then
+                echo "::error title=Output of the failing tests, part ${part}::${text}"
+              fi
+            done
+          fi
+          exit "$status"

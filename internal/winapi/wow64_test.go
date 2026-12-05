@@ -1,0 +1,106 @@
+//go:build windows
+
+package winapi
+
+import (
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestIsWow64(t *testing.T) {
+	// A 64-bit program is not a program under WoW64, and a 32-bit program
+	// is one where Windows is 64-bit.
+	if got := IsWow64(); runtime.GOARCH == "amd64" && got {
+		t.Errorf("IsWow64() = true on an amd64 build")
+	}
+}
+
+func TestNormalizeSystemPath_NoSystem32(t *testing.T) {
+	cases := []string{
+		`C:\Windows`,
+		`D:\temp\file.txt`,
+		`\\.\pipe\test`,
+		`\\server\share\path`,
+		``,
+		`C:\Windows\Sysnative\drivers\etc`,
+		`C:\Windows\system32`, // no trailing backslash. no \System32\ pattern
+	}
+	for _, p := range cases {
+		got := NormalizeSystemPath(p)
+		if got != p {
+			t.Errorf("NormalizeSystemPath(%q) = %q, want %q", p, got, p)
+		}
+	}
+}
+
+func TestNormalizeSystemPath_ReplaceSystem32(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{`C:\Windows\System32\drivers\ntfs.sys`, `C:\Windows\Sysnative\drivers\ntfs.sys`},
+		{`\System32\config\SAM`, `\Sysnative\config\SAM`},
+		{`C:\Windows\System32\`, `C:\Windows\Sysnative\`},
+		{`System32\file.dll`, `System32\file.dll`}, // no leading backslash
+	}
+	for _, c := range cases {
+		got := NormalizeSystemPath(c.input)
+		if got != c.want {
+			t.Errorf("NormalizeSystemPath(%q) = %q, want %q", c.input, got, c.want)
+		}
+	}
+}
+
+func TestNormalizeSystemPath_CaseInsensitive(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{`C:\Windows\SYSTEM32\drivers\ntfs.sys`, `C:\Windows\Sysnative\drivers\ntfs.sys`},
+		{`C:\Windows\system32\drivers\ntfs.sys`, `C:\Windows\Sysnative\drivers\ntfs.sys`},
+		{`C:\Windows\System32\drivers\ntfs.sys`, `C:\Windows\Sysnative\drivers\ntfs.sys`},
+	}
+	for _, c := range cases {
+		got := NormalizeSystemPath(c.input)
+		if got != c.want {
+			t.Errorf("NormalizeSystemPath(%q) = %q, want %q", c.input, got, c.want)
+		}
+	}
+}
+
+func TestNormalizeSystemPath_NoPartialMatch(t *testing.T) {
+	// Paths containing System32 as part of a longer component should NOT match.
+	cases := []string{
+		`C:\Windows\System32XX\file.dll`,
+		`C:\Windows\System32xxx\`,
+		`C:\PreSystem32\file.dll`,
+	}
+	for _, p := range cases {
+		got := NormalizeSystemPath(p)
+		if got != p {
+			t.Errorf("NormalizeSystemPath(%q) altered path to %q. should not match partial", p, got)
+		}
+	}
+}
+
+func TestNormalizeSystemPath_MultipleOccurrences(t *testing.T) {
+	if !IsWow64() {
+		t.Skip("a 32-bit process on 64-bit Windows is the only one whose System32 Windows redirects")
+	}
+	// If there are multiple \System32\ instances, all should be replaced.
+	input := `\System32\foo\System32\bar`
+	got := NormalizeSystemPath(input)
+	if strings.Contains(got, `\System32`) {
+		t.Errorf("NormalizeSystemPath(%q) = %q, still contains \\System32", input, got)
+	}
+	if !strings.Contains(got, `\Sysnative`) {
+		t.Errorf("NormalizeSystemPath(%q) = %q, expected \\Sysnative", input, got)
+	}
+}

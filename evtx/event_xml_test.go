@@ -163,4 +163,3 @@ func TestFormat(t *testing.T) {
 		t.Errorf("EventID = %d, want 100", results[0].EventID)
 	}
 }
-

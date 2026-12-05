@@ -1,0 +1,3 @@
+# Store text files with LF line endings and check them out as LF on every
+# platform, so that gofmt, staticcheck and CI see identical bytes everywhere.
+* text=auto eol=lf
