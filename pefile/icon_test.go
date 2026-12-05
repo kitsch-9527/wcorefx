@@ -9,8 +9,20 @@ import (
 	"testing"
 )
 
+// requireShell32 skips the test when the machine does not have the library
+// whose icon it reads.
+func requireShell32(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(shell32); err != nil {
+		t.Skipf("the test reads %s, which this machine does not have: %v", shell32, err)
+	}
+}
+
+const shell32 = `C:\Windows\System32\shell32.dll`
+
 func TestExtractIconBytes_KnownFile(t *testing.T) {
 	requireWindows(t)
+	requireShell32(t)
 	data, err := ExtractIconBytes("C:\\Windows\\System32\\shell32.dll")
 	if err != nil {
 		t.Fatalf("ExtractIconBytes(shell32.dll) failed: %v", err)
@@ -22,6 +34,7 @@ func TestExtractIconBytes_KnownFile(t *testing.T) {
 
 func TestExtractIconBytes_ICOMagic(t *testing.T) {
 	requireWindows(t)
+	requireShell32(t)
 	data, err := ExtractIconBytes("C:\\Windows\\System32\\shell32.dll")
 	if err != nil || data == nil {
 		t.Skip("No icon extracted from shell32.dll")

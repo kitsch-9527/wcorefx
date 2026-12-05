@@ -15,6 +15,15 @@ import (
 
 const versionFile = "C:\\Windows\\System32\\kernel32.dll"
 
+// requireVersionFile skips the test when the machine does not have the file
+// whose version information the test reads.
+func requireVersionFile(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(versionFile); err != nil {
+		t.Skipf("the test reads %s, which this machine does not have: %v", versionFile, err)
+	}
+}
+
 func TestCreateTime(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -61,6 +70,8 @@ func TestModifyTime(t *testing.T) {
 }
 
 func TestVersionInfo(t *testing.T) {
+	requireVersionFile(t)
+
 	tests := []struct {
 		name string
 		path string
@@ -83,6 +94,8 @@ func TestVersionInfo(t *testing.T) {
 }
 
 func TestInfo(t *testing.T) {
+	requireVersionFile(t)
+
 	tests := []struct {
 		name     string
 		path     string
@@ -136,6 +149,8 @@ func TestInfo(t *testing.T) {
 }
 
 func TestInfoCustomTranslation(t *testing.T) {
+	requireVersionFile(t)
+
 	// Discover available translations from the file instead of hardcoding.
 	versionInfo, err := getResourceVersionInfo(versionFile)
 	if err != nil {
@@ -214,6 +229,8 @@ func TestCreateTimeInvalidPath(t *testing.T) {
 }
 
 func TestFileTimesValidRange(t *testing.T) {
+	requireVersionFile(t)
+
 	// Verify timestamps for a well-known system file.
 	path := versionFile
 
@@ -308,6 +325,8 @@ func TestVolumes(t *testing.T) {
 // TestSha1KnownFile checks the hash of a file of the system, which is 40
 // hexadecimal characters.
 func TestSha1_KnownFile(t *testing.T) {
+	requireVersionFile(t)
+
 	hash, err := Sha1(versionFile)
 	if err != nil {
 		t.Fatalf("Sha1(%q) failed: %v", versionFile, err)
