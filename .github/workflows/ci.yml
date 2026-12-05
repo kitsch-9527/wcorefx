@@ -144,10 +144,11 @@ jobs:
         run: |
           status=0
           go test ${{ matrix.race }} -count=1 -timeout 15m -v -coverprofile=coverage.out ./... > test.log 2>&1 || status=$?
-          # The step summary counts the tests of the log, without their subtests.
-          passed=$(grep -cE '^--- PASS:' test.log || true)
-          failed=$(grep -cE '^--- FAIL:' test.log || true)
-          skipped=$(grep -cE '^--- SKIP:' test.log || true)
+          # The step summary counts every test that ran, the subtests of a
+          # table-driven test included.
+          passed=$(grep -cE '^ *--- PASS:' test.log || true)
+          failed=$(grep -cE '^ *--- FAIL:' test.log || true)
+          skipped=$(grep -cE '^ *--- SKIP:' test.log || true)
           {
             echo "## windows/${{ matrix.goarch }}, Go ${{ matrix.go }}${{ matrix.race && ' with -race' || '' }}"
             echo
@@ -159,7 +160,7 @@ jobs:
             echo
             echo "<details><summary>Skipped tests</summary>"
             echo
-            grep -E '^--- SKIP:' test.log | sort | sed 's/^/    /' || true
+            grep -E '^ *--- SKIP:' test.log | sort | sed 's/^/    /' || true
             echo
             echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
