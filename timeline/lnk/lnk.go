@@ -379,8 +379,13 @@ func readStringData(r *bytes.Reader, flags uint32, info *Info) error {
 		}
 	}
 	if flags&flagHasRelativePath != 0 {
-		if _, err := readCountedString(r); err != nil {
+		relativePath, err := readCountedString(r)
+		if err != nil {
 			return err
+		}
+		// A link without LinkInfo records its target only here.
+		if info.TargetPath == "" {
+			info.TargetPath = relativePath
 		}
 	}
 	if flags&flagHasWorkingDir != 0 {
