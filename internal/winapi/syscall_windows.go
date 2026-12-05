@@ -55,6 +55,11 @@ package winapi
 
 //sys WTSQuerySessionInformation(server Handle, sessionID uint32, infoClass uint32, buffer **uint16, bytesReturned *uint32) (err error) = wtsapi32.WTSQuerySessionInformationW
 
+// crypt32.dll, the messages of the signature API
+
+//sys CryptMsgClose(message Handle) (err error) = crypt32.CryptMsgClose
+//sys CryptMsgGetParam(message Handle, paramType uint32, index uint32, data unsafe.Pointer, dataSize *uint32) (err error) = crypt32.CryptMsgGetParam
+
 // advapi32.dll
 
 //sys LookupPrivilegeName(systemName *uint16, luid *LUID, name *uint16, size *uint32) (n uint32, err error) = advapi32.LookupPrivilegeNameW

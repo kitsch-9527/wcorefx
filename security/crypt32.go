@@ -8,39 +8,34 @@ import (
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"golang.org/x/sys/windows"
 )
 
-// crypt32.dll procedure wrappers, lazily loaded.
+const (
+	// _CMSG_SIGNER_INFO_PARAM is the parameter that holds the signers of a
+	// message, and _CMSG_SIGNER_UNAUTH_ATTR_PARAM the one that holds the
+	// attributes that no signer signed.
+	_CMSG_SIGNER_INFO_PARAM        = 6
+	_CMSG_SIGNER_UNAUTH_ATTR_PARAM = 10
+)
 
-var procCryptMsgClose = winapi.NewProc("crypt32.dll", "CryptMsgClose")
-
-// closeCryptMsg closes an HCRYPTMSG handle.
+// closeCryptMsg releases a message of the signature API.
 func closeCryptMsg(hMsg uintptr) {
-	procCryptMsgClose.Call(hMsg)
+	_ = winapi.CryptMsgClose(windows.Handle(hMsg))
 }
 
-var procCryptMsgGetParam = winapi.NewProc("crypt32.dll", "CryptMsgGetParam")
-
-const _CMSG_SIGNER_UNAUTH_ATTR_PARAM = 10
-const _CMSG_SIGNER_INFO_PARAM = 6
-
-// cryptMsgGetParam calls CryptMsgGetParam and returns the raw parameter data.
+// cryptMsgGetParam returns the raw parameter data of a message. The first
+// call asks for the size of the data, and the second one fetches it.
 func cryptMsgGetParam(hMsg uintptr, paramType uint32, index uint32) ([]byte, error) {
 	var size uint32
-	_, err := procCryptMsgGetParam.CallRet(
-		hMsg, uintptr(paramType), uintptr(index),
-		0, uintptr(unsafe.Pointer(&size)))
-	if err != nil {
+	if err := winapi.CryptMsgGetParam(windows.Handle(hMsg), paramType, index, nil, &size); err != nil {
 		return nil, err
 	}
 	if size == 0 {
 		return nil, nil
 	}
 	buf := make([]byte, size)
-	_, err = procCryptMsgGetParam.CallRet(
-		hMsg, uintptr(paramType), uintptr(index),
-		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
-	if err != nil {
+	if err := winapi.CryptMsgGetParam(windows.Handle(hMsg), paramType, index, unsafe.Pointer(&buf[0]), &size); err != nil {
 		return nil, err
 	}
 	return buf[:size], nil

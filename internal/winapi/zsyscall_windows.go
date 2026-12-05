@@ -39,6 +39,7 @@ func errnoErr(e syscall.Errno) error {
 
 var (
 	modadvapi32 = windows.NewLazySystemDLL("advapi32.dll")
+	modcrypt32  = windows.NewLazySystemDLL("crypt32.dll")
 	moddbghelp  = windows.NewLazySystemDLL("dbghelp.dll")
 	moddnsapi   = windows.NewLazySystemDLL("dnsapi.dll")
 	modgdi32    = windows.NewLazySystemDLL("gdi32.dll")
@@ -53,6 +54,8 @@ var (
 	procCloseEventLog               = modadvapi32.NewProc("CloseEventLog")
 	procLookupPrivilegeNameW        = modadvapi32.NewProc("LookupPrivilegeNameW")
 	procOpenEventLogW               = modadvapi32.NewProc("OpenEventLogW")
+	procCryptMsgClose               = modcrypt32.NewProc("CryptMsgClose")
+	procCryptMsgGetParam            = modcrypt32.NewProc("CryptMsgGetParam")
 	procMiniDumpWriteDump           = moddbghelp.NewProc("MiniDumpWriteDump")
 	procDnsGetCacheDataTable        = moddnsapi.NewProc("DnsGetCacheDataTable")
 	procCreateCompatibleDC          = modgdi32.NewProc("CreateCompatibleDC")
@@ -118,6 +121,22 @@ func OpenEventLog(serverName *uint16, sourceName *uint16) (handle Handle, err er
 	r0, _, e1 := syscall.SyscallN(procOpenEventLogW.Addr(), uintptr(unsafe.Pointer(serverName)), uintptr(unsafe.Pointer(sourceName)))
 	handle = Handle(r0)
 	if handle == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func CryptMsgClose(message Handle) (err error) {
+	r1, _, e1 := syscall.SyscallN(procCryptMsgClose.Addr(), uintptr(message))
+	if r1 == 0 {
+		err = errnoErr(e1)
+	}
+	return
+}
+
+func CryptMsgGetParam(message Handle, paramType uint32, index uint32, data unsafe.Pointer, dataSize *uint32) (err error) {
+	r1, _, e1 := syscall.SyscallN(procCryptMsgGetParam.Addr(), uintptr(message), uintptr(paramType), uintptr(index), uintptr(data), uintptr(unsafe.Pointer(dataSize)))
+	if r1 == 0 {
 		err = errnoErr(e1)
 	}
 	return
