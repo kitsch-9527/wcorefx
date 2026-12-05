@@ -1,4 +1,4 @@
-﻿# WCoreFx - Windows Core Framework for Go
+# WCoreFx - Windows Core Framework for Go
 
 [![Go Version](https://img.shields.io/badge/Go-1.20+-blue.svg)](https://golang.org)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
