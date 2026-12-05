@@ -9,30 +9,36 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// MiniDumpType specifies the amount of information to include in the dump file.
-type MiniDumpType uint32
+// DumpFlag selects what a dump of a process contains. The flags combine with
+// a bitwise OR.
+type DumpFlag uint32
 
 const (
-	MiniDumpNormal              MiniDumpType = 0
-	MiniDumpWithFullMemory      MiniDumpType = 0x2
-	MiniDumpWithHandleData      MiniDumpType = 0x400
-	MiniDumpWithUnloadedModules MiniDumpType = 0x80
-	MiniDumpWithFullMemoryInfo  MiniDumpType = 0x800
+	// DumpNormal takes the data that a debugger needs to identify the
+	// modules of the process and the stacks of its threads.
+	DumpNormal DumpFlag = 0
+	// DumpWithFullMemory takes the whole memory of the process.
+	DumpWithFullMemory DumpFlag = 0x00000002
+	// DumpWithHandleData takes what Windows knows about the handles of the
+	// process.
+	DumpWithHandleData DumpFlag = 0x00000400
+	// DumpWithUnloadedModules takes the modules that the process has
+	// loaded and unloaded.
+	DumpWithUnloadedModules DumpFlag = 0x00000080
+	// DumpWithFullMemoryInfo takes the layout of the virtual memory of the
+	// process.
+	DumpWithFullMemoryInfo DumpFlag = 0x00000800
 )
 
-// MiniDump writes a minidump of the specified process to the specified file.
-func MiniDump(pid uint32, file string, dumpType MiniDumpType) error {
-	hProcess, err := windows.OpenProcess(
-		windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ,
-		false, pid,
-	)
+// Dump writes a dump of the process, with the content that flags select, to
+// the file at path. It replaces a file that exists at path.
+func (p *Process) Dump(path string, flags DumpFlag) error {
+	pathPtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return fmt.Errorf("OpenProcess failed: %w", err)
+		return fmt.Errorf("dump process %d: %w", p.pid, err)
 	}
-	defer windows.CloseHandle(hProcess)
-
-	hFile, err := windows.CreateFile(
-		windows.StringToUTF16Ptr(file),
+	file, err := windows.CreateFile(
+		pathPtr,
 		windows.GENERIC_WRITE,
 		0,
 		nil,
@@ -41,19 +47,23 @@ func MiniDump(pid uint32, file string, dumpType MiniDumpType) error {
 		0,
 	)
 	if err != nil {
-		return fmt.Errorf("CreateFile failed: %w", err)
+		return fmt.Errorf("dump process %d: create %s: %w", p.pid, path, err)
 	}
-	defer windows.CloseHandle(hFile)
+	defer windows.CloseHandle(file)
 
-	err = winapi.ProcMiniDumpWriteDump.Call(
-		uintptr(hProcess),
-		uintptr(pid),
-		uintptr(hFile),
-		uintptr(dumpType),
-		0, 0, 0,
-	)
+	err = p.withAccess(readAccess, func(handle windows.Handle) error {
+		return winapi.ProcMiniDumpWriteDump.Call(
+			uintptr(handle),
+			uintptr(p.pid),
+			uintptr(file),
+			uintptr(flags),
+			0,
+			0,
+			0,
+		)
+	})
 	if err != nil {
-		return fmt.Errorf("MiniDumpWriteDump failed: %w", err)
+		return fmt.Errorf("dump process %d to %s: %w", p.pid, path, err)
 	}
 	return nil
 }

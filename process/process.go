@@ -1,432 +1,404 @@
 //go:build windows
 
-// Package process provides Windows process information functions.
+// Package process lists the running processes of Windows, queries them and
+// controls them.
+//
+// Open returns a Process for a process ID. Its methods query and control the
+// process through a handle that Close releases:
+//
+//	p, err := process.Open(pid)
+//	if err != nil {
+//		return err
+//	}
+//	defer p.Close()
+//	path, err := p.Path()
+//
+// List and Stats report every process, also those that Open cannot open,
+// such as protected system processes.
 package process
 
 import (
+	"errors"
 	"fmt"
-	"strings"
-	"syscall"
+	"io/fs"
+	"sync"
 	"unsafe"
 
-	"github.com/kitsch-9527/wcorefx/file"
-	"github.com/kitsch-9527/wcorefx/internal/nttypes"
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"github.com/kitsch-9527/wcorefx/security"
+	"github.com/kitsch-9527/wcorefx/sysinfo"
 	"golang.org/x/sys/windows"
 )
 
-// List 返回所有正在运行的进程列表
+// Process is a running process.
 //
-//	返回 - 进程条目列表
-//	返回 - 错误信息
-func List() ([]windows.ProcessEntry32, error) {
-	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil, fmt.Errorf("CreateToolhelp32Snapshot failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
-
-	var pe windows.ProcessEntry32
-	pe.Size = uint32(unsafe.Sizeof(pe))
-	err = windows.Process32First(h, &pe)
-	if err != nil {
-		return nil, fmt.Errorf("Process32First failed: %w", err)
-	}
-
-	var procs []windows.ProcessEntry32
-	for {
-		procs = append(procs, pe)
-		err = windows.Process32Next(h, &pe)
-		if err != nil {
-			break
-		}
-	}
-	return procs, nil
-}
-
-// Find 根据可执行文件名（模糊匹配）查找进程
+// A Process holds a handle to the process until Close releases it. A method
+// that needs rights beyond the query right opens a second handle for the
+// time of the call.
 //
-//	name - 可执行文件名（支持模糊匹配）
-//	返回 - 匹配的进程条目列表
-//	返回 - 错误信息
-func Find(name string) ([]windows.ProcessEntry32, error) {
-	procs, err := List()
-	if err != nil {
-		return nil, err
-	}
-	nameUpper := strings.ToUpper(name)
-	var matches []windows.ProcessEntry32
-	for _, p := range procs {
-		exeName := strings.ToUpper(windows.UTF16ToString(p.ExeFile[:]))
-		if strings.Contains(exeName, nameUpper) {
-			matches = append(matches, p)
-		}
-	}
-	return matches, nil
+// Opening the process of another account, a system service in particular,
+// takes an account with administrator rights and SeDebugPrivilege enabled,
+// which security.EnableDebugPrivilege does.
+type Process struct {
+	pid    uint32
+	handle windows.Handle
 }
 
-// openWithMinimalAccess opens a process handle with PROCESS_QUERY_LIMITED_INFORMATION.
-func openWithMinimalAccess(pid uint32) (windows.Handle, error) {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return 0, fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	return h, nil
+// NotExistError is the error that Open reports for an ID that names no
+// process. It matches fs.ErrNotExist.
+type NotExistError struct {
+	PID uint32
 }
 
-// getBasicInfo returns PROCESS_BASIC_INFORMATION for the given handle.
-func getBasicInfo(h windows.Handle) (windows.PROCESS_BASIC_INFORMATION, error) {
-	var retlen uint32
-	var pbi windows.PROCESS_BASIC_INFORMATION
-	err := windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&pbi), uint32(unsafe.Sizeof(pbi)), &retlen)
-	if err != nil {
-		return pbi, fmt.Errorf("NtQueryInformationProcess failed: %w", err)
-	}
-	return pbi, nil
+func (e NotExistError) Error() string {
+	return fmt.Sprintf("process %d does not exist", e.PID)
 }
 
-// CommandLine 返回指定PID进程的命令行参数
+// Is reports whether target is fs.ErrNotExist.
+func (NotExistError) Is(target error) bool {
+	return target == fs.ErrNotExist
+}
+
+// Open returns the process with the ID pid.
 //
-//	pid - 进程ID
-//	返回 - 命令行参数字符串
-//	返回 - 错误信息
-func CommandLine(pid uint32) (string, error) {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, pid)
-	if err != nil {
-		return "", fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
-
-	is32Bit := Is32BitProcess(h)
-
-	if is32Bit {
-		params, err := getUserProcessParams32(h)
-		if err != nil {
-			return "", fmt.Errorf("getUserProcessParams32 failed: %w", err)
-		}
-		if params.CommandLineAddress == 0 || params.CommandLineLength == 0 {
-			return "", nil
-		}
-		buf := readProcessMemory(syscall.Handle(h), true, uint64(params.CommandLineAddress), uint(params.CommandLineLength))
-		if buf == nil {
-			return "", fmt.Errorf("readProcessMemory command line failed")
-		}
-		return convertUTF16ToString(buf), nil
-	}
-
-	params, err := getUserProcessParams64(h)
-	if err != nil {
-		return "", fmt.Errorf("getUserProcessParams64 failed: %w", err)
-	}
-	if params.CommandLineAddress == 0 || params.CommandLineLength == 0 {
-		return "", nil
-	}
-	buf := readProcessMemory(syscall.Handle(h), false, params.CommandLineAddress, uint(params.CommandLineLength))
-	if buf == nil {
-		return "", fmt.Errorf("readProcessMemory command line failed")
-	}
-	return convertUTF16ToString(buf), nil
-}
-
-// MemoryInfo 返回指定PID进程的内存计数器信息
-//
-//	pid - 进程ID
-//	返回 - 进程内存计数器信息
-//	返回 - 错误信息
-func MemoryInfo(pid uint32) (nttypes.ProcessMemoryCounters, error) {
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return nttypes.ProcessMemoryCounters{}, err
-	}
-	defer windows.CloseHandle(h)
-	return getProcessMemoryInfo(h)
-}
-
-// HandleCount 返回指定PID进程的句柄数量
-//
-//	pid - 进程ID
-//	返回 - 当前句柄数
-//	返回 - 错误信息
-func HandleCount(pid uint32) (uint32, error) {
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return 0, err
-	}
-	defer windows.CloseHandle(h)
-
-	current, err := getProcessHandleCount(h)
-	if err != nil {
-		return 0, fmt.Errorf("GetProcessHandleCount failed: %w", err)
-	}
-	return current, nil
-}
-
-// Times 返回指定PID进程的时间信息
-//
-//	pid - 进程ID
-//	返回 - 进程时间信息（创建时间、退出时间、内核态时间、用户态时间）
-//	返回 - 错误信息
-func Times(pid uint32) (ProcessTimes, error) {
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return ProcessTimes{}, err
-	}
-	defer windows.CloseHandle(h)
-
-	var creationTime, exitTime, kernelTime, userTime windows.Filetime
-	err = windows.GetProcessTimes(h, &creationTime, &exitTime, &kernelTime, &userTime)
-	if err != nil {
-		return ProcessTimes{}, fmt.Errorf("GetProcessTimes failed: %w", err)
-	}
-	return ProcessTimes{
-		CreationTime: creationTime,
-		ExitTime:     exitTime,
-		KernelTime:   kernelTime,
-		UserTime:     userTime,
-	}, nil
-}
-
-// Path 返回指定PID进程的可执行文件路径
-//
-//	pid - 进程ID
-//	返回 - 可执行文件完整路径
-//	返回 - 错误信息
-func Path(pid uint32) (string, error) {
+// Windows keeps the ID of a process until the last handle to it is closed,
+// so Open also succeeds for a process that has ended while a handle to it is
+// still open. Exited tells the two apart.
+func Open(pid uint32) (*Process, error) {
+	// The idle process has an ID but no object that could be opened.
 	if pid == 0 {
-		return "System Idle Process", nil
+		return nil, NotExistError{PID: pid}
 	}
-	if pid == 4 {
-		return "System", nil
-	}
-
-	h, err := openWithMinimalAccess(pid)
+	handle, err := windows.OpenProcess(queryAccess(), false, pid)
 	if err != nil {
-		return "", err
+		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+			return nil, NotExistError{PID: pid}
+		}
+		return nil, fmt.Errorf("open process %d: %w", pid, err)
 	}
-	defer windows.CloseHandle(h)
-
-	var buf [maxPath + 1]uint16
-	err = windows.GetModuleFileNameEx(h, 0, &buf[0], maxPath)
-	if err == nil {
-		return windows.UTF16ToString(buf[:]), nil
-	}
-
-	// Fallback: QueryFullProcessImageName + NativePathToDosPath
-	var size uint32 = maxPath + 1
-	var nativeBuf [maxPath + 1]uint16
-	err = windows.QueryFullProcessImageName(h, windows.PROCESS_NAME_NATIVE, &nativeBuf[0], &size)
-	if err != nil {
-		return "", fmt.Errorf("QueryFullProcessImageName failed: %w", err)
-	}
-	nativePath := windows.UTF16ToString(nativeBuf[:size])
-	return file.NativePathToDOSPath(nativePath)
+	return &Process{pid: pid, handle: handle}, nil
 }
 
-// User 返回指定PID进程所属的域\用户名
-//
-//	pid - 进程ID
-//	返回 - 域名
-//	返回 - 用户名
-//	返回 - 错误信息
-func User(pid uint32) (domain, username string, err error) {
-	token, err := openToken(pid)
-	if err != nil {
-		return "", "", err
-	}
-	defer token.Close()
-
-	var size uint32
-	windows.GetTokenInformation(token, windows.TokenUser, nil, 0, &size)
-	if size == 0 {
-		return "", "", fmt.Errorf("GetTokenInformation failed to return size")
-	}
-
-	buffer := make([]byte, size)
-	err = windows.GetTokenInformation(token, windows.TokenUser, &buffer[0], size, &size)
-	if err != nil {
-		return "", "", fmt.Errorf("GetTokenInformation failed: %w", err)
-	}
-
-	tokenUser := (*windows.Tokenuser)(unsafe.Pointer(&buffer[0]))
-	return lookupSIDAccount(tokenUser.User.Sid)
+var queryAccessOnce struct {
+	sync.Once
+	right uint32
 }
 
-// lookupSIDAccount resolves a SID to domain\username.
-func lookupSIDAccount(sid *windows.SID) (domain, name string, err error) {
-	return winapi.LookupSIDAccount(sid)
+// queryAccess is the access right that the handle of a Process carries.
+func queryAccess() uint32 {
+	queryAccessOnce.Do(func() {
+		queryAccessOnce.right = windows.PROCESS_QUERY_LIMITED_INFORMATION
+		// Windows XP does not have the limited query right.
+		if version, err := sysinfo.OSVersion(); err != nil || !version.AtLeast(6, 0, 0) {
+			queryAccessOnce.right = windows.PROCESS_QUERY_INFORMATION
+		}
+	})
+	return queryAccessOnce.right
 }
 
-// IsTerminated 检查指定PID的进程是否已终止
-//
-//	pid - 进程ID
-//	返回 - 已终止返回true，否则返回false
-func IsTerminated(pid uint32) bool {
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return true
-	}
-	defer windows.CloseHandle(h)
-
-	event, err := windows.WaitForSingleObject(h, 0)
-	if err != nil {
-		return false
-	}
-	return event == windows.WAIT_OBJECT_0
+// PID returns the process ID.
+func (p *Process) PID() uint32 {
+	return p.pid
 }
 
-// ParentID 返回指定PID进程的父进程ID
-//
-//	pid - 进程ID
-//	返回 - 父进程ID，获取失败返回0
-func ParentID(pid uint32) uint32 {
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return 0
+// Close releases the handle to the process. It does not end the process.
+func (p *Process) Close() error {
+	if p.handle == 0 {
+		return nil
 	}
-	defer windows.CloseHandle(h)
-
-	pbi, err := getBasicInfo(h)
-	if err != nil {
-		return 0
+	handle := p.handle
+	p.handle = 0
+	if err := windows.CloseHandle(handle); err != nil {
+		return fmt.Errorf("close handle of process %d: %w", p.pid, err)
 	}
-	return uint32(pbi.InheritedFromUniqueProcessId)
+	return nil
 }
 
-// SessionID 返回指定PID进程的会话ID
-//
-//	pid - 进程ID
-//	返回 - 会话ID
-//	返回 - 错误信息
-func SessionID(pid uint32) (uint32, error) {
+// withAccess opens a second handle to the process with the access rights
+// access and calls query with it.
+func (p *Process) withAccess(access uint32, query func(windows.Handle) error) error {
+	handle, err := windows.OpenProcess(access, false, p.pid)
+	if err != nil {
+		return fmt.Errorf("open process %d: %w", p.pid, err)
+	}
+	defer windows.CloseHandle(handle)
+	return query(handle)
+}
+
+// Exited reports whether the process has ended.
+func (p *Process) Exited() (bool, error) {
+	event, err := windows.WaitForSingleObject(p.handle, 0)
+	if err != nil {
+		return false, fmt.Errorf("wait for process %d: %w", p.pid, err)
+	}
+	return event == windows.WAIT_OBJECT_0, nil
+}
+
+// ParentID returns the ID of the process that created the process. The ID
+// can belong to a different process by now: Windows reuses IDs, and the
+// parent may have ended.
+func (p *Process) ParentID() (uint32, error) {
+	var info windows.PROCESS_BASIC_INFORMATION
+	err := windows.NtQueryInformationProcess(
+		p.handle,
+		windows.ProcessBasicInformation,
+		unsafe.Pointer(&info),
+		uint32(unsafe.Sizeof(info)),
+		nil,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("query process %d: %w", p.pid, err)
+	}
+	return uint32(info.InheritedFromUniqueProcessId), nil
+}
+
+// SessionID returns the ID of the session that the process runs in.
+func (p *Process) SessionID() (uint32, error) {
 	var sessionID uint32
-	err := windows.ProcessIdToSessionId(pid, &sessionID)
-	if err != nil {
-		return 0, fmt.Errorf("ProcessIdToSessionId failed: %w", err)
+	if err := windows.ProcessIdToSessionId(p.pid, &sessionID); err != nil {
+		return 0, fmt.Errorf("query session of process %d: %w", p.pid, err)
 	}
 	return sessionID, nil
 }
 
-// Exists checks whether a process with the given PID exists.
-func Exists(pid uint32) (bool, error) {
-	if pid == 0 {
-		return true, nil
+// Path returns the path of the executable file of the process.
+func (p *Process) Path() (string, error) {
+	// Windows Vista and later answer the query for a handle with the query
+	// right alone.
+	path, err := fullPathName(p.handle)
+	if err == nil {
+		return path, nil
 	}
+	// Windows XP has no QueryFullProcessImageName. There the path comes
+	// from the module enumeration, which needs the right to read memory.
+	if !errors.Is(err, windows.ERROR_PROC_NOT_FOUND) && !errors.Is(err, windows.ERROR_MOD_NOT_FOUND) {
+		return "", fmt.Errorf("query image path of process %d: %w", p.pid, err)
+	}
+	err = p.withAccess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, func(handle windows.Handle) error {
+		path, err = imageNameByEnumeration(handle)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("query image path of process %d: %w", p.pid, err)
+	}
+	return path, nil
+}
 
-	procs, err := List()
+// fullPathName returns the Win32 path of the executable of the process that
+// handle opens, as QueryFullProcessImageName reports it.
+func fullPathName(handle windows.Handle) (string, error) {
+	buffer := make([]uint16, windows.MAX_PATH)
+	for {
+		size := uint32(len(buffer))
+		_, err := winapi.ProcQueryFullProcessImageNameW.CallRet(
+			uintptr(handle),
+			0, // a Win32 path, not an NT path
+			uintptr(unsafe.Pointer(&buffer[0])),
+			uintptr(unsafe.Pointer(&size)),
+		)
+		if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+			if err != nil {
+				return "", err
+			}
+			return windows.UTF16ToString(buffer[:size]), nil
+		}
+		// The path does not fit, and size is the length that it needs.
+		if int(size) <= len(buffer) {
+			return "", fmt.Errorf("query image path: the path does not fit into %d characters", size)
+		}
+		buffer = make([]uint16, size)
+	}
+}
+
+// imageNameByEnumeration returns the path of the executable as
+// GetModuleFileNameEx reports it for the process that handle opens.
+func imageNameByEnumeration(handle windows.Handle) (string, error) {
+	// The buffer is larger than MAX_PATH so that a long path is not cut
+	// off.
+	buffer := make([]uint16, 4*windows.MAX_PATH)
+	if err := windows.GetModuleFileNameEx(handle, 0, &buffer[0], uint32(len(buffer))); err != nil {
+		return "", err
+	}
+	return windows.UTF16ToString(buffer), nil
+}
+
+// User returns the account in which the process runs.
+func (p *Process) User() (security.Account, error) {
+	var token windows.Token
+	if err := windows.OpenProcessToken(p.handle, windows.TOKEN_QUERY, &token); err != nil {
+		return security.Account{}, fmt.Errorf("open token of process %d: %w", p.pid, err)
+	}
+	defer token.Close()
+
+	account, err := security.TokenUser(token)
+	if err != nil {
+		return security.Account{}, fmt.Errorf("user of process %d: %w", p.pid, err)
+	}
+	return account, nil
+}
+
+// isWow64 reports whether the process that handle opens is a 32-bit process
+// on 64-bit Windows.
+func isWow64(handle windows.Handle) (bool, error) {
+	if !sysinfo.Is64Bit() {
+		return false, nil
+	}
+	// The class reports the address of the 64-bit process environment
+	// block, which only a process under WoW64 has.
+	var peb uintptr
+	err := windows.NtQueryInformationProcess(
+		handle,
+		windows.ProcessWow64Information,
+		unsafe.Pointer(&peb),
+		uint32(unsafe.Sizeof(peb)),
+		nil,
+	)
 	if err != nil {
 		return false, err
 	}
-	for _, p := range procs {
-		if p.ProcessID == pid {
-			return true, nil
-		}
-	}
-	return false, nil
+	return peb != 0, nil
 }
 
-// Modules 返回指定PID进程加载的模块列表
+// Is64Bit reports whether the process is a 64-bit process. Every process is
+// 32-bit on 32-bit Windows.
+func (p *Process) Is64Bit() (bool, error) {
+	wow64, err := isWow64(p.handle)
+	if err != nil {
+		return false, fmt.Errorf("query process %d: %w", p.pid, err)
+	}
+	return !wow64, nil
+}
+
+// PriorityClass is the priority class of a process. It sets the base
+// priority of the threads of the process.
+type PriorityClass uint32
+
+const (
+	PriorityIdle        PriorityClass = windows.IDLE_PRIORITY_CLASS
+	PriorityBelowNormal PriorityClass = windows.BELOW_NORMAL_PRIORITY_CLASS
+	PriorityNormal      PriorityClass = windows.NORMAL_PRIORITY_CLASS
+	PriorityAboveNormal PriorityClass = windows.ABOVE_NORMAL_PRIORITY_CLASS
+	PriorityHigh        PriorityClass = windows.HIGH_PRIORITY_CLASS
+	PriorityRealtime    PriorityClass = windows.REALTIME_PRIORITY_CLASS
+)
+
+// String returns the name of the priority class.
+func (c PriorityClass) String() string {
+	switch c {
+	case PriorityIdle:
+		return "idle"
+	case PriorityBelowNormal:
+		return "below normal"
+	case PriorityNormal:
+		return "normal"
+	case PriorityAboveNormal:
+		return "above normal"
+	case PriorityHigh:
+		return "high"
+	case PriorityRealtime:
+		return "realtime"
+	}
+	return fmt.Sprintf("PriorityClass(%d)", uint32(c))
+}
+
+// PriorityClass returns the priority class of the process.
+func (p *Process) PriorityClass() (PriorityClass, error) {
+	class, err := windows.GetPriorityClass(p.handle)
+	if err != nil {
+		return 0, fmt.Errorf("query priority class of process %d: %w", p.pid, err)
+	}
+	return PriorityClass(class), nil
+}
+
+// ProtectionType is the extent to which Windows protects a process.
+type ProtectionType uint8
+
+const (
+	// ProtectionNone is a process that every process with the right access
+	// may open.
+	ProtectionNone ProtectionType = 0
+	// ProtectionLight lets only processes that Windows or an antimalware
+	// product signed open the process, except for a limited set of
+	// queries.
+	ProtectionLight ProtectionType = 1
+	// ProtectionFull lets only processes that Windows signed open the
+	// process, except for a limited set of queries.
+	ProtectionFull ProtectionType = 2
+)
+
+// ProtectionSigner is the kind of signature that a process must have to
+// open a protected process.
+type ProtectionSigner uint8
+
+const (
+	SignerNone         ProtectionSigner = 0
+	SignerAuthenticode ProtectionSigner = 1
+	SignerCodeGen      ProtectionSigner = 2
+	SignerAntimalware  ProtectionSigner = 3
+	SignerLsa          ProtectionSigner = 4
+	SignerWindows      ProtectionSigner = 5
+	SignerWinTcb       ProtectionSigner = 6
+	SignerWinSystem    ProtectionSigner = 7
+	SignerApp          ProtectionSigner = 8
+)
+
+// String returns the name of the signer kind.
+func (s ProtectionSigner) String() string {
+	switch s {
+	case SignerNone:
+		return "none"
+	case SignerAuthenticode:
+		return "Authenticode"
+	case SignerCodeGen:
+		return "code generation"
+	case SignerAntimalware:
+		return "antimalware"
+	case SignerLsa:
+		return "LSA"
+	case SignerWindows:
+		return "Windows"
+	case SignerWinTcb:
+		return "WinTcb"
+	case SignerWinSystem:
+		return "WinSystem"
+	case SignerApp:
+		return "app"
+	}
+	return fmt.Sprintf("ProtectionSigner(%d)", uint8(s))
+}
+
+// Protection describes how Windows protects a process. The zero value is a
+// process without protection.
+type Protection struct {
+	// Type is the extent of the protection.
+	Type ProtectionType
+	// Signer says which kind of signature a process needs to open the
+	// protected process.
+	Signer ProtectionSigner
+}
+
+// Protection returns how Windows protects the process.
 //
-//	pid - 进程ID
-//	返回 - 已加载模块信息列表
-//	返回 - 错误信息
-func Modules(pid uint32) ([]ModuleInfo, error) {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_INFORMATION|windows.PROCESS_VM_READ, false, pid)
+// Windows 8.1 introduced the query. On an earlier version of Windows it
+// reports an error.
+func (p *Process) Protection() (Protection, error) {
+	version, err := sysinfo.OSVersion()
 	if err != nil {
-		return nil, fmt.Errorf("OpenProcess failed: %w", err)
+		return Protection{}, err
 	}
-	defer windows.CloseHandle(h)
-
-	var needed uint32
-	err = windows.EnumProcessModulesEx(h, nil, 0, &needed, windows.LIST_MODULES_ALL)
-	if err != nil && err != windows.ERROR_INSUFFICIENT_BUFFER {
-		// EnumProcessModulesEx fails cross-bitness (32-bit watcher, 64-bit target).
-		// Fall back to walking the 64-bit PEB LDR chain via NtWow64* APIs.
-		return modules64(pid)
+	if !version.AtLeast(6, 3, 0) {
+		return Protection{}, fmt.Errorf("query protection of process %d: %s does not report process protection", p.pid, version)
 	}
-	if needed == 0 {
-		return nil, nil
-	}
-
-	moduleHandleSize := int(unsafe.Sizeof(windows.Handle(0)))
-	if moduleHandleSize == 0 {
-		return nil, nil
-	}
-	count := int(needed) / moduleHandleSize
-	if count == 0 {
-		return nil, nil
-	}
-	mods := make([]windows.Handle, count)
-	err = windows.EnumProcessModulesEx(h, &mods[0], uint32(len(mods))*uint32(moduleHandleSize), &needed, windows.LIST_MODULES_ALL)
+	var level uint8
+	err = windows.NtQueryInformationProcess(
+		p.handle,
+		processProtectionLevel,
+		unsafe.Pointer(&level),
+		uint32(unsafe.Sizeof(level)),
+		nil,
+	)
 	if err != nil {
-		return nil, fmt.Errorf("EnumProcessModulesEx failed: %w", err)
+		return Protection{}, fmt.Errorf("query protection of process %d: %w", p.pid, err)
 	}
-
-	modules := make([]ModuleInfo, 0, len(mods))
-	for _, mod := range mods {
-		var buf [maxPath + 1]uint16
-		err = windows.GetModuleFileNameEx(h, mod, &buf[0], maxPath)
-		if err != nil {
-			continue
-		}
-		path := windows.UTF16ToString(buf[:])
-		name := path[strings.LastIndex(path, "\\")+1:]
-
-		var modInfo windows.ModuleInfo
-		err = windows.GetModuleInformation(h, mod, &modInfo, uint32(unsafe.Sizeof(modInfo)))
-		if err != nil {
-			modules = append(modules, ModuleInfo{Base: mod, Path: path, Name: name})
-			continue
-		}
-		modules = append(modules, ModuleInfo{
-			Base: mod,
-			Size: modInfo.SizeOfImage,
-			Path: path,
-			Name: name,
-		})
-	}
-	return modules, nil
-}
-
-// FindByPath 根据可执行文件路径查找进程PID（不区分大小写）
-//
-//	path - 可执行文件完整路径
-//	返回 - 匹配的PID列表
-//	返回 - 错误信息
-func FindByPath(path string) ([]uint32, error) {
-	procs, err := List()
-	if err != nil {
-		return nil, err
-	}
-	target := strings.ToUpper(path)
-	var matches []uint32
-	for _, p := range procs {
-		pid := p.ProcessID
-		if pid == 0 || pid == 4 {
-			continue
-		}
-		pPath, err := Path(pid)
-		if err != nil {
-			continue
-		}
-		if strings.ToUpper(pPath) == target {
-			matches = append(matches, pid)
-		}
-	}
-	return matches, nil
-}
-
-// OpenToken opens the process token for the given PID.
-func openToken(pid uint32) (windows.Token, error) {
-	var token windows.Token
-	h, err := openWithMinimalAccess(pid)
-	if err != nil {
-		return 0, err
-	}
-	defer windows.CloseHandle(h)
-
-	err = windows.OpenProcessToken(h, windows.TOKEN_QUERY, &token)
-	if err != nil {
-		return 0, fmt.Errorf("OpenProcessToken failed: %w", err)
-	}
-	return token, nil
+	return Protection{Type: ProtectionType(level & 0x07), Signer: ProtectionSigner(level >> 4)}, nil
 }

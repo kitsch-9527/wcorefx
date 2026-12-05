@@ -9,52 +9,56 @@ import (
 	"log"
 	"os"
 	"sort"
+	"strconv"
 	"text/tabwriter"
 	"time"
 
 	"github.com/kitsch-9527/wcorefx/process"
-	"golang.org/x/sys/windows"
 )
 
 func main() {
-	procs, err := process.List()
-	if err != nil {
-		log.Fatal(err)
-	}
-	sort.Slice(procs, func(i, j int) bool { return procs[i].ProcessID < procs[j].ProcessID })
+	entries, err := process.List()
+	check(err)
+	sort.Slice(entries, func(i, j int) bool { return entries[i].PID < entries[j].PID })
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "PID\tPPID\tSession\tStarted\tName")
-	for _, p := range procs {
-		fmt.Fprintf(w, "%d\t%d\t%s\t%s\t%s\n",
-			p.ProcessID,
-			process.ParentID(p.ProcessID),
-			sessionOf(p.ProcessID),
-			startedAt(p.ProcessID),
-			windows.UTF16ToString(p.ExeFile[:]),
-		)
+	for _, entry := range entries {
+		session, started := "-", "-"
+		// The processes of other accounts and of other sessions stay
+		// closed to a caller without administrator rights.
+		if p, err := process.Open(entry.PID); err == nil {
+			session, started = sessionOf(p), startedAt(p)
+			p.Close()
+		}
+		fmt.Fprintf(w, "%d\t%d\t%s\t%s\t%s\n", entry.PID, entry.ParentPID, session, started, entry.Name)
 	}
-	if err := w.Flush(); err != nil {
+	check(w.Flush())
+}
+
+// sessionOf returns the ID of the session of the process, or "-" when
+// Windows does not report it.
+func sessionOf(p *process.Process) string {
+	id, err := p.SessionID()
+	if err != nil {
+		return "-"
+	}
+	return strconv.FormatUint(uint64(id), 10)
+}
+
+// startedAt returns the time at which the process was created, or "-" when
+// Windows does not report it.
+func startedAt(p *process.Process) string {
+	times, err := p.Times()
+	if err != nil {
+		return "-"
+	}
+	return times.Creation.Format(time.RFC3339)
+}
+
+// check exits the program when err reports a failure.
+func check(err error) {
+	if err != nil {
 		log.Fatal(err)
 	}
-}
-
-// sessionOf returns the session a process belongs to, or "-" when it cannot
-// be read, which is the case for processes the caller has no access to.
-func sessionOf(pid uint32) string {
-	id, err := process.SessionID(pid)
-	if err != nil {
-		return "-"
-	}
-	return fmt.Sprint(id)
-}
-
-// startedAt returns the creation time of a process in local time, or "-"
-// when it cannot be read.
-func startedAt(pid uint32) string {
-	t, err := process.Times(pid)
-	if err != nil {
-		return "-"
-	}
-	return time.Unix(0, t.CreationTime.Nanoseconds()).Format(time.RFC3339)
 }

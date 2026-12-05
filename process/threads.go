@@ -3,44 +3,46 @@
 package process
 
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-// Threads 返回指定进程的所有线程
-//
-//	pid - 进程ID
-//	返回 - 线程信息列表
-//	返回 - 错误信息
-func Threads(pid uint32) ([]ThreadInfo, error) {
-	h, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, pid)
-	if err != nil {
-		return nil, fmt.Errorf("CreateToolhelp32Snapshot failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
+// Thread is a thread of a process.
+type Thread struct {
+	// ID is the thread ID.
+	ID uint32
+	// BasePriority is the base priority of the thread.
+	BasePriority int32
+}
 
-	var te windows.ThreadEntry32
-	te.Size = uint32(unsafe.Sizeof(te))
-	err = windows.Thread32First(h, &te)
+// Threads returns the threads of the process.
+func (p *Process) Threads() ([]Thread, error) {
+	// The snapshot lists the threads of every process.
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Thread32First failed: %w", err)
+		return nil, fmt.Errorf("create thread snapshot: %w", err)
+	}
+	defer windows.CloseHandle(snapshot)
+
+	var entry windows.ThreadEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	if err := windows.Thread32First(snapshot, &entry); err != nil {
+		return nil, fmt.Errorf("read thread snapshot: %w", err)
 	}
 
-	var threads []ThreadInfo
+	var threads []Thread
 	for {
-		if te.OwnerProcessID == pid {
-			threads = append(threads, ThreadInfo{
-				ID:       te.ThreadID,
-				OwnerPID: te.OwnerProcessID,
-				BasePri:  te.BasePri,
-			})
+		if entry.OwnerProcessID == p.pid {
+			threads = append(threads, Thread{ID: entry.ThreadID, BasePriority: entry.BasePri})
 		}
-		err = windows.Thread32Next(h, &te)
-		if err != nil {
-			break
+		if err := windows.Thread32Next(snapshot, &entry); err != nil {
+			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+				return threads, nil
+			}
+			return nil, fmt.Errorf("read thread snapshot: %w", err)
 		}
 	}
-	return threads, nil
 }

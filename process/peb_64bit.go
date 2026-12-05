@@ -3,55 +3,91 @@
 package process
 
 import (
-	"syscall"
+	"errors"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"golang.org/x/sys/windows"
 )
 
-func queryPebAddress(procHandle syscall.Handle, is32BitTarget bool) (uint64, error) {
-	if is32BitTarget {
-		var wow64 uint32
-		var retLen uint32
-		_, err := winapi.ProcNtQueryInformationProcess.CallRet(
-			uintptr(procHandle),
-			processWow64Information,
-			uintptr(unsafe.Pointer(&wow64)),
-			uintptr(unsafe.Sizeof(wow64)),
-			uintptr(unsafe.Pointer(&retLen)),
-		)
-		if err != nil {
-			return 0, err
-		}
-		return uint64(wow64), nil
-	}
-	var pbi processBasicInformation64
-	var retLen uint32
-	_, err := winapi.ProcNtQueryInformationProcess.CallRet(
-		uintptr(procHandle),
-		processBasicInformation,
-		uintptr(unsafe.Pointer(&pbi)),
-		uintptr(unsafe.Sizeof(pbi)),
-		uintptr(unsafe.Pointer(&retLen)),
-	)
-	if err != nil {
+// A 64-bit process reads the memory of a 32-bit and of a 64-bit process
+// alike. The address of the process environment block is what differs: a
+// 32-bit process under WoW64 has a 32-bit one next to the 64-bit one.
+
+// pebAddress32 returns the address of the 32-bit process environment block
+// of the process that handle opens, which is a 32-bit process under WoW64.
+func pebAddress32(handle windows.Handle) (uint64, error) {
+	var peb uintptr
+	if err := windows.NtQueryInformationProcess(
+		handle,
+		windows.ProcessWow64Information,
+		unsafe.Pointer(&peb),
+		uint32(unsafe.Sizeof(peb)),
+		nil,
+	); err != nil {
 		return 0, err
 	}
-	return pbi.PebBaseAddress, nil
+	if peb == 0 {
+		return 0, errors.New("the process is not a 32-bit process")
+	}
+	return uint64(peb), nil
 }
 
-func readProcessMemory(h syscall.Handle, _ bool, address uint64, size uint) []byte {
-	buf := make([]byte, size)
-	var bytesRead uintptr
-	_, err := winapi.ProcNtReadVirtualMemory.CallRet(
-		uintptr(h),
-		uintptr(address),
-		uintptr(unsafe.Pointer(&buf[0])),
-		uintptr(size),
-		uintptr(unsafe.Pointer(&bytesRead)),
-	)
-	if err != nil {
-		return nil
+// pebAddress64 returns the address of the process environment block of the
+// 64-bit process that handle opens.
+func pebAddress64(handle windows.Handle) (uint64, error) {
+	var info processBasicInformation64
+	if err := windows.NtQueryInformationProcess(
+		handle,
+		windows.ProcessBasicInformation,
+		unsafe.Pointer(&info),
+		uint32(unsafe.Sizeof(info)),
+		nil,
+	); err != nil {
+		return 0, err
 	}
-	return buf[:bytesRead]
+	if info.PebBaseAddress == 0 {
+		return 0, errors.New("the process has no process environment block")
+	}
+	return uint64(info.PebBaseAddress), nil
+}
+
+// memoryBasicInformation mirrors the Win32 MEMORY_BASIC_INFORMATION
+// structure of a 64-bit process.
+type memoryBasicInformation struct {
+	BaseAddress       uintptr
+	AllocationBase    uintptr
+	AllocationProtect uint32
+	PartitionID       uint16
+	_                 uint16
+	RegionSize        uintptr
+	State             uint32
+	Protect           uint32
+	Type              uint32
+}
+
+// maxAddress is the first address that a process cannot query.
+const maxAddress uintptr = 0x7fffffff0000
+
+// readInto32 copies the memory at address in the 32-bit process that handle
+// opens into buffer and returns the number of bytes that it copied.
+func readInto32(handle windows.Handle, address uint32, buffer []byte) (int, error) {
+	return readInto64(handle, uint64(address), buffer)
+}
+
+// readInto64 copies the memory at address in the 64-bit process that handle
+// opens into buffer and returns the number of bytes that it copied.
+func readInto64(handle windows.Handle, address uint64, buffer []byte) (int, error) {
+	if len(buffer) == 0 {
+		return 0, nil
+	}
+	var read uintptr
+	_, err := winapi.ProcNtReadVirtualMemory.CallRet(
+		uintptr(handle),
+		uintptr(address),
+		uintptr(unsafe.Pointer(&buffer[0])),
+		uintptr(len(buffer)),
+		uintptr(unsafe.Pointer(&read)),
+	)
+	return int(read), err
 }

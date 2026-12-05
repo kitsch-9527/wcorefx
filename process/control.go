@@ -9,52 +9,46 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Suspend suspends the process with the given PID.
-func Suspend(pid uint32) error {
-	h, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, pid)
-	if err != nil {
-		return fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
+// Suspend stops the threads of the process until Resume continues them.
+// Windows Vista introduced the call that Suspend makes.
+func (p *Process) Suspend() error {
+	return p.suspendOrResume(winapi.ProcNtSuspendProcess, "suspend")
+}
 
-	err = winapi.ProcNtSuspendProcess.Call(uintptr(h))
+// Resume continues the threads of a process that Suspend stopped. Windows
+// Vista introduced the call that Resume makes.
+func (p *Process) Resume() error {
+	return p.suspendOrResume(winapi.ProcNtResumeProcess, "resume")
+}
+
+// suspendOrResume calls the NT function proc with a handle to the process.
+func (p *Process) suspendOrResume(proc *winapi.Proc, action string) error {
+	err := p.withAccess(windows.PROCESS_SUSPEND_RESUME, func(handle windows.Handle) error {
+		_, err := proc.CallRet(uintptr(handle))
+		return err
+	})
 	if err != nil {
-		return fmt.Errorf("NtSuspendProcess failed: %w", err)
+		return fmt.Errorf("%s process %d: %w", action, p.pid, err)
 	}
 	return nil
 }
 
-// Terminate terminates the process with the given PID and exit code.
-func Terminate(pid uint32, exitCode uint32) error {
-	h, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, pid)
+// Terminate ends the process. exitCode is the code that the process then
+// reports to whoever waits for it.
+//
+// Terminate does not let the process save its data or release what it holds,
+// and it ends every thread at once.
+func (p *Process) Terminate(exitCode uint32) error {
+	err := p.withAccess(windows.PROCESS_TERMINATE, func(handle windows.Handle) error {
+		return windows.TerminateProcess(handle, exitCode)
+	})
 	if err != nil {
-		return fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
-
-	err = winapi.ProcTerminateProcess.Call(uintptr(h), uintptr(exitCode))
-	if err != nil {
-		return fmt.Errorf("TerminateProcess failed: %w", err)
+		return fmt.Errorf("terminate process %d: %w", p.pid, err)
 	}
 	return nil
 }
 
-// Kill terminates the process with exit code 1.
-func Kill(pid uint32) error {
-	return Terminate(pid, 1)
-}
-
-// Resume resumes the process with the given PID.
-func Resume(pid uint32) error {
-	h, err := windows.OpenProcess(windows.PROCESS_SUSPEND_RESUME, false, pid)
-	if err != nil {
-		return fmt.Errorf("OpenProcess failed: %w", err)
-	}
-	defer windows.CloseHandle(h)
-
-	err = winapi.ProcNtResumeProcess.Call(uintptr(h))
-	if err != nil {
-		return fmt.Errorf("NtResumeProcess failed: %w", err)
-	}
-	return nil
+// Kill ends the process with the exit code 1.
+func (p *Process) Kill() error {
+	return p.Terminate(1)
 }

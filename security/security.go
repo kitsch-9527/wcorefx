@@ -176,6 +176,15 @@ func LookupAccount(sid *windows.SID) (Account, error) {
 	return Account{Domain: domain, Name: name}, nil
 }
 
+// TokenUser returns the account that token belongs to.
+func TokenUser(token windows.Token) (Account, error) {
+	user, err := token.GetTokenUser()
+	if err != nil {
+		return Account{}, fmt.Errorf("query token user: %w", err)
+	}
+	return LookupAccount(user.User.Sid)
+}
+
 // IsAdmin reports whether the effective token of the calling thread holds
 // membership in the built-in Administrators group. For a process that runs
 // with a filtered token under User Account Control it reports false.

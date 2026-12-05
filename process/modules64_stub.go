@@ -2,10 +2,14 @@
 
 package process
 
-import "fmt"
+import (
+	"errors"
 
-// modules64 is a no-op stub on amd64: EnumProcessModulesEx works natively,
-// so the 64-bit PEB walker is only needed on 386 builds.
-func modules64(pid uint32) ([]ModuleInfo, error) {
-	return nil, fmt.Errorf("modules64 not available on amd64")
+	"golang.org/x/sys/windows"
+)
+
+// A 64-bit process enumerates the modules of every process, so it does not
+// need to follow the loader list.
+func modules64(windows.Handle) ([]Module, error) {
+	return nil, errors.New("only a 32-bit process needs the loader list")
 }

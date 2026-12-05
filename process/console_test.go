@@ -3,102 +3,73 @@
 package process
 
 import (
+	"bufio"
 	"fmt"
-	"os"
-	"os/exec"
+	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 )
 
-// TestIsConsoleLaunched_Smoke 验证 IsConsoleLaunched 的基本调用行为：
-// 返回 (bool, error)，不 panic。
-// 在 test runner 通常运行在终端中的前提下，期望返回 true。
-func TestIsConsoleLaunched_Smoke(t *testing.T) {
-	launched, err := IsConsoleLaunched()
-	if err != nil {
-		t.Fatalf("IsConsoleLaunched() unexpected error: %v", err)
+func TestIsConsoleLaunched(t *testing.T) {
+	tests := []struct {
+		name string
+		task string
+		want bool
+	}{
+		{"a process without a console", "console none", false},
+		{"a console that the process has to itself", "console own", false},
+		{"a console that the process shares with another process", "console shared", true},
 	}
-	// 在 go test 环境中（控制台子系统），期望为 true
-	if !launched {
-		t.Log("IsConsoleLaunched()=false — 可能运行在无控制台环境或通过 IDE 启动")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := helperCommand(tt.task)
+			if tt.task == "console shared" {
+				// The helper attaches to the console of a peer that has one
+				// of its own.
+				peer := helperCommand("console hold")
+				peerOut, err := peer.StdoutPipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := peer.Start(); err != nil {
+					t.Fatalf("start the peer process: %v", err)
+				}
+				defer func() {
+					peer.Process.Kill()
+					peer.Wait()
+				}()
+				// The peer says when it has its console.
+				ready := bufio.NewScanner(peerOut)
+				for ready.Scan() && ready.Text() != "ready" {
+				}
+				cmd.Env = append(cmd.Env, helperPeer+"="+strconv.Itoa(peer.Process.Pid))
+			}
+
+			var out strings.Builder
+			cmd.Stdout = &out
+			if err := cmd.Run(); err != nil {
+				// Windows does not give a process a console everywhere, a
+				// service for example, which the helper reports.
+				t.Skipf("the helper process could not get a console: %v\n%s", err, out.String())
+			}
+			launched, consoleErr := parseConsoleReport(out.String())
+			if consoleErr != "" {
+				t.Fatalf("IsConsoleLaunched() in the helper process failed: %s", consoleErr)
+			}
+			if launched != tt.want {
+				t.Errorf("IsConsoleLaunched() = %v, want %v", launched, tt.want)
+			}
+		})
 	}
 }
 
-// childTestEnv 是子进程标志的环境变量名。
-const childTestEnv = "GO_TEST_CHILD_CONSOLE"
-
-// TestIsConsoleLaunched_ChildInheritedConsole 在子进程中验证
-// IsConsoleLaunched 返回 true（继承自父进程的控制台）。
-func TestIsConsoleLaunched_ChildInheritedConsole(t *testing.T) {
-	if os.Getenv(childTestEnv) == "1" {
-		launched, err := IsConsoleLaunched()
-		fmt.Printf("%v,%v", launched, err)
-		os.Exit(0)
+// parseConsoleReport returns what a console task of the helper process
+// prints: the result of IsConsoleLaunched and the message of its error, if
+// it has one.
+func parseConsoleReport(report string) (launched bool, consoleErr string) {
+	for _, line := range strings.Split(report, "\n") {
+		fmt.Sscanf(line, "launched %v", &launched)
+		fmt.Sscanf(line, "error %q", &consoleErr)
 	}
-
-	out, err := runChild(t, "^TestIsConsoleLaunched_ChildInheritedConsole$")
-	if err != nil {
-		t.Fatalf("child failed: %v\n%s", err, out)
-	}
-	launched, errStr := parseChildOutput(out)
-	if errStr != "" {
-		t.Fatalf("child got error: %s", errStr)
-	}
-	if !launched {
-		t.Fatal("expected IsConsoleLaunched()=true in child (inherited console)")
-	}
-}
-
-// TestIsConsoleLaunched_ChildFreeConsole 在子进程中先调用 FreeConsole
-// 然后验证 IsConsoleLaunched 返回 (false, nil)。
-func TestIsConsoleLaunched_ChildFreeConsole(t *testing.T) {
-	if os.Getenv(childTestEnv) == "1" {
-		// 使用 x/sys/windows 的 FreeConsole 需确保导入路径正确
-		// 此处直接调用 syscall 级别的 FreeConsole
-		mod := syscall.NewLazyDLL("kernel32.dll")
-		freeProc := mod.NewProc("FreeConsole")
-		freeProc.Call()
-
-		launched, err := IsConsoleLaunched()
-		fmt.Printf("%v,%v", launched, err)
-		os.Exit(0)
-	}
-
-	out, err := runChild(t, "^TestIsConsoleLaunched_ChildFreeConsole$")
-	if err != nil {
-		t.Fatalf("child failed: %v\n%s", err, out)
-	}
-	launched, errStr := parseChildOutput(out)
-	if errStr != "" {
-		t.Fatalf("child got error: %s", errStr)
-	}
-	if launched {
-		t.Fatal("expected IsConsoleLaunched()=false after FreeConsole")
-	}
-}
-
-// runChild 启动 test 二进制自身作为子进程，仅运行指定 testRegex 的测试。
-func runChild(t *testing.T, testRegex string) ([]byte, error) {
-	cmd := exec.Command(os.Args[0], "-test.run="+testRegex)
-	cmd.Env = append(os.Environ(), childTestEnv+"=1")
-	// 捕获 stdout；stderr 上可能还有其他测试日志
-	out, err := cmd.Output()
-	return out, err
-}
-
-// parseChildOutput 解析子进程输出的 "bool,errString" 格式。
-// errString 为空表示无 error。
-func parseChildOutput(out []byte) (launched bool, errStr string) {
-	s := strings.TrimSpace(string(out))
-	parts := strings.SplitN(s, ",", 2)
-	if len(parts) != 2 {
-		return false, fmt.Sprintf("unexpected output: %q", s)
-	}
-	launched = parts[0] == "true"
-	errStr = parts[1]
-	if errStr == "<nil>" {
-		errStr = ""
-	}
-	return
+	return launched, consoleErr
 }

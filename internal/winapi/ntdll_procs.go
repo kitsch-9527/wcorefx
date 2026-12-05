@@ -4,15 +4,12 @@ package winapi
 
 // ntdll.dll procedures.
 var (
-	ProcNtQueryObject             = NewProc("ntdll.dll", "NtQueryObject", ConvNTSTATUS)
-	ProcNtDuplicateObject         = NewProc("ntdll.dll", "NtDuplicateObject", ConvNTSTATUS)
-	ProcNtQueryInformationProcess = NewProc("ntdll.dll", "NtQueryInformationProcess", ConvNTSTATUS)
-	ProcNtReadVirtualMemory       = NewProc("ntdll.dll", "NtReadVirtualMemory", ConvNTSTATUS)
-	ProcNtSuspendProcess          = NewProc("ntdll.dll", "NtSuspendProcess", ConvNTSTATUS)
-	ProcNtResumeProcess           = NewProc("ntdll.dll", "NtResumeProcess", ConvNTSTATUS)
-	ProcNtQuerySystemInformation  = NewProc("ntdll.dll", "NtQuerySystemInformation", ConvNTSTATUS)
-	ProcNtQueryDirectoryObject    = NewProc("ntdll.dll", "NtQueryDirectoryObject", ConvNTSTATUS)
-	ProcNtOpenDirectoryObject     = NewProc("ntdll.dll", "NtOpenDirectoryObject", ConvNTSTATUS)
-	ProcRtlGetNtVersionNumbers    = NewProc("ntdll.dll", "RtlGetNtVersionNumbers")
-	ProcNtClose                   = NewProc("ntdll.dll", "NtClose", ConvNTSTATUS)
+	ProcNtQueryObject            = NewProc("ntdll.dll", "NtQueryObject", ConvNTSTATUS)
+	ProcNtReadVirtualMemory      = NewProc("ntdll.dll", "NtReadVirtualMemory", ConvNTSTATUS)
+	ProcNtQueryVirtualMemory     = NewProc("ntdll.dll", "NtQueryVirtualMemory", ConvNTSTATUS)
+	ProcNtSuspendProcess         = NewProc("ntdll.dll", "NtSuspendProcess", ConvNTSTATUS)
+	ProcNtResumeProcess          = NewProc("ntdll.dll", "NtResumeProcess", ConvNTSTATUS)
+	ProcNtQuerySystemInformation = NewProc("ntdll.dll", "NtQuerySystemInformation", ConvNTSTATUS)
+	ProcNtQueryDirectoryObject   = NewProc("ntdll.dll", "NtQueryDirectoryObject", ConvNTSTATUS)
+	ProcNtOpenDirectoryObject    = NewProc("ntdll.dll", "NtOpenDirectoryObject", ConvNTSTATUS)
 )

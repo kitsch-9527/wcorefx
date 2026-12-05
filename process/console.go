@@ -4,38 +4,33 @@ package process
 
 import (
 	"errors"
-	"syscall"
+	"fmt"
 	"unsafe"
 
 	"github.com/kitsch-9527/wcorefx/internal/winapi"
+	"golang.org/x/sys/windows"
 )
 
-// IsConsoleLaunched 检测当前进程是否在终端（控制台）中启动。
-//
-// 实现原理：调用 GetConsoleProcessList 检查当前控制台的进程共享数。
-//   - 返回值 > 1   → 控制台被多个进程共享（如从 cmd.exe 启动）→ true
-//   - 返回值 == 1  → 只有本进程拥有该控制台（如双击启动）     → false
-//   - 返回值 == 0  → 进程没有控制台（GUI 子系统程序）        → false
-//
-// XP 兼容性：GetConsoleProcessList 自 Windows XP 起可用。
+// IsConsoleLaunched reports whether a console launched the calling process.
+// The process of a shell that runs in a console window, cmd.exe or Windows
+// Terminal for example, shares its console with the shell. A process that a
+// user starts from a shortcut, or that a service or a scheduler starts, has
+// a console of its own or none.
 func IsConsoleLaunched() (bool, error) {
-	var list [2]uint32
-	ret, err := winapi.ProcGetConsoleProcessList.CallRet(
-		uintptr(unsafe.Pointer(&list[0])),
-		uintptr(len(list)),
+	var processes [2]uint32
+	count, err := winapi.ProcGetConsoleProcessList.CallRet(
+		uintptr(unsafe.Pointer(&processes[0])),
+		uintptr(len(processes)),
 	)
-	// 无控制台时 GetConsoleProcessList 返回 0：
-	//   - e1==0  → ConvWin32 映射为 EINVAL
-	//   - e1≠0   → 通常为 ERROR_INVALID_HANDLE(6)（FreeConsole 后）
-	// 两种情况都意味着进程没有关联的控制台，应返回 (false, nil)。
-	const errInvalidHandle = syscall.Errno(6)
-
 	if err != nil {
-		if errors.Is(err, syscall.EINVAL) ||
-			errors.Is(err, errInvalidHandle) {
+		if errors.Is(err, windows.ERROR_INVALID_HANDLE) {
+			// The process has no console.
 			return false, nil
 		}
-		return false, err
+		return false, fmt.Errorf("query the processes of the console: %w", err)
 	}
-	return ret > 1, nil
+	// A process has its console to itself unless another process is
+	// attached to it. The count is the number of processes attached to the
+	// console, also where they do not all fit into the list.
+	return count > 1, nil
 }

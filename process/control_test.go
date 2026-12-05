@@ -3,87 +3,124 @@
 package process
 
 import (
+	"bufio"
+	"errors"
 	"os/exec"
+	"sync"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
-func TestSuspendResume(t *testing.T) {
-	// Start a child process to test suspend/resume.
-	cmd := exec.Command("cmd.exe", "/c", "ping", "-n", "10", "127.0.0.1")
-	err := cmd.Start()
-	if err != nil {
-		t.Fatalf("failed to start child process: %v", err)
-	}
-	pid := uint32(cmd.Process.Pid)
-	defer cmd.Process.Kill()
+func TestProcessSuspendAndResume(t *testing.T) {
+	skipBefore(t, 6, 0, "the calls that Suspend and Resume make")
 
-	time.Sleep(500 * time.Millisecond)
-
-	err = Suspend(pid)
+	// The helper prints a line every 50 milliseconds: none while it is
+	// suspended, and one as soon as it runs again.
+	cmd := helperCommand("tick")
+	output, err := cmd.StdoutPipe()
 	if err != nil {
-		t.Skipf("Suspend not permitted (may need admin): %v", err)
-		return
+		t.Fatal(err)
 	}
-	t.Log("Suspend succeeded")
-
-	err = Resume(pid)
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start the helper process: %v", err)
+	}
+	p, err := Open(uint32(cmd.Process.Pid))
 	if err != nil {
-		t.Fatalf("Resume() failed after successful Suspend: %v", err)
+		t.Fatalf("Open() of the helper process failed: %v", err)
 	}
-	t.Log("Resume succeeded")
+
+	type line struct {
+		text string
+		err  error
+	}
+	lines := make(chan line)
+	done := make(chan struct{})
+	var reading sync.WaitGroup
+	reading.Add(1)
+	go func() {
+		defer reading.Done()
+		reader := bufio.NewReader(output)
+		for {
+			text, err := reader.ReadString('\n')
+			select {
+			case lines <- line{text, err}:
+			case <-done:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		// The end of the helper closes the pipe. Wait then needs the
+		// reader to have left it, which it does on the end or on done.
+		cmd.Process.Kill()
+		close(done)
+		reading.Wait()
+		p.Close()
+		cmd.Wait()
+	}()
+
+	if first := <-lines; first.err != nil {
+		t.Fatalf("the helper process printed no line: %v", first.err)
+	}
+
+	if err := p.Suspend(); err != nil {
+		t.Fatalf("Suspend() failed: %v", err)
+	}
+	// A line that the helper printed before the suspension took effect is
+	// still on its way.
+	suspended := false
+	for inFlight := 0; !suspended; inFlight++ {
+		select {
+		case <-lines:
+			if inFlight == 5 {
+				t.Fatal("the helper process went on printing after Suspend")
+			}
+		case <-time.After(500 * time.Millisecond):
+			// Nothing came in half a second, where a line came every 50
+			// milliseconds.
+			suspended = true
+		}
+	}
+
+	if err := p.Resume(); err != nil {
+		t.Fatalf("Resume() failed: %v", err)
+	}
+	select {
+	case resumed := <-lines:
+		if resumed.err != nil {
+			t.Fatalf("the helper process printed no line after Resume: %v", resumed.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the helper process printed no line within five seconds after Resume")
+	}
 }
 
-func TestTerminate(t *testing.T) {
-	cmd := exec.Command("cmd.exe", "/c", "ping", "-n", "10", "127.0.0.1")
-	err := cmd.Start()
-	if err != nil {
-		t.Fatalf("failed to start child process: %v", err)
+func TestProcessEnd(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(*Process) error
+		want int
+	}{
+		{"Terminate with the exit code 3", func(p *Process) error { return p.Terminate(3) }, 3},
+		{"Kill", (*Process).Kill, 1},
 	}
-	pid := uint32(cmd.Process.Pid)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd, helper := startHelper(t, "wait")
 
-	time.Sleep(500 * time.Millisecond)
-
-	err = Terminate(pid, 1)
-	if err != nil {
-		t.Skipf("Terminate not permitted (may need admin): %v", err)
-		return
-	}
-	t.Log("Terminate succeeded")
-
-	// Wait for the process to fully exit.
-	cmd.Wait()
-
-	// Process should no longer be accessible.
-	_, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err == nil {
-		t.Fatal("Process still exists after Terminate")
-	}
-}
-
-func TestKill(t *testing.T) {
-	cmd := exec.Command("cmd.exe", "/c", "ping", "-n", "10", "127.0.0.1")
-	err := cmd.Start()
-	if err != nil {
-		t.Fatalf("failed to start child process: %v", err)
-	}
-	pid := uint32(cmd.Process.Pid)
-
-	time.Sleep(500 * time.Millisecond)
-
-	err = Kill(pid)
-	if err != nil {
-		t.Skipf("Kill not permitted (may need admin): %v", err)
-		return
-	}
-	t.Log("Kill succeeded")
-
-	cmd.Wait()
-
-	_, err = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err == nil {
-		t.Fatal("Process still exists after Kill")
+			if err := tt.end(helper); err != nil {
+				t.Fatalf("ending the helper process failed: %v", err)
+			}
+			var exit *exec.ExitError
+			if err := cmd.Wait(); !errors.As(err, &exit) || exit.ExitCode() != tt.want {
+				t.Fatalf("the helper process ended with %v, want exit code %d", err, tt.want)
+			}
+			if exited, err := helper.Exited(); err != nil || !exited {
+				t.Errorf("Exited() after the end = %v, %v; want true, <nil>", exited, err)
+			}
+		})
 	}
 }
