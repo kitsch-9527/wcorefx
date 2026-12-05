@@ -4,6 +4,8 @@ package shimcache
 
 import (
 	"encoding/binary"
+	"os"
+	"path/filepath"
 	"testing"
 	"unicode/utf16"
 
@@ -116,5 +118,19 @@ func writeUTF16LE(buf []byte, s string) {
 	encoded := utf16.Encode([]rune(s + "\x00"))
 	for i, r := range encoded {
 		binary.LittleEndian.PutUint16(buf[i*2:], r)
+	}
+}
+
+func TestParseBlobTestdata(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "appcompatcache.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := parseBlob(data)
+	if len(entries) != 1 {
+		t.Fatalf("parseBlob() returned %d entries, want 1", len(entries))
+	}
+	if entries[0].Path != "notepad.exe" {
+		t.Errorf("Path = %q, want %q", entries[0].Path, "notepad.exe")
 	}
 }

@@ -202,3 +202,17 @@ func TestParseDir(t *testing.T) {
 		t.Errorf("ParseDir() = %+v, want the one good link", infos)
 	}
 }
+
+func TestParseTestdata(t *testing.T) {
+	path := filepath.Join("testdata", "notepad.lnk")
+	info, err := Parse(path)
+	if err != nil {
+		t.Fatalf("Parse(%q) failed: %v", path, err)
+	}
+	if info.TargetPath != `..\notepad.exe` {
+		t.Errorf("TargetPath = %q, want %q", info.TargetPath, `..\notepad.exe`)
+	}
+	if info.WorkingDir != `C:\Windows` {
+		t.Errorf("WorkingDir = %q, want %q", info.WorkingDir, `C:\Windows`)
+	}
+}

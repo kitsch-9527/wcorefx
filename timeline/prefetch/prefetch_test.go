@@ -148,3 +148,17 @@ func TestParseDir(t *testing.T) {
 		t.Errorf("ParseDir() = %+v, want the one good file", infos)
 	}
 }
+
+func TestParseFileTestdata(t *testing.T) {
+	path := filepath.Join("testdata", "NOTEPAD.EXE-1234.pf")
+	info, err := ParseFile(path)
+	if err != nil {
+		t.Fatalf("ParseFile(%q) failed: %v", path, err)
+	}
+	if info.Executable != "NOTEPAD.EXE" {
+		t.Errorf("Executable = %q, want %q", info.Executable, "NOTEPAD.EXE")
+	}
+	if info.RunCount != 4 {
+		t.Errorf("RunCount = %d, want 4", info.RunCount)
+	}
+}
